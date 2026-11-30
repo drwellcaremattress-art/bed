@@ -5,6 +5,8 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import type { Request, Response, NextFunction } from 'express';
 
+import type { UserRole } from '../src/types/inventory.ts';
+
 dotenv.config({ path: '.env.local', override: true });
 
 const COOKIE_NAME = 'alder_admin_token';
@@ -15,9 +17,13 @@ const RUNTIME_JWT_SECRET =
     ? process.env.JWT_SECRET.trim()
     : crypto.randomBytes(32).toString('hex');
 
+const VALID_ROLES: UserRole[] = ['user', 'admin', 'dealer', 'employee'];
+
 export interface AdminTokenPayload {
   sub: string;
-  role: 'admin';
+  role: UserRole;
+  email?: string;
+  name?: string;
 }
 
 export interface AuthenticatedRequest extends Request {
@@ -44,8 +50,17 @@ export function signAuthToken(payload: AdminTokenPayload): string {
 export function verifyAuthToken(token: string): AdminTokenPayload | null {
   try {
     const decoded = jwt.verify(token, RUNTIME_JWT_SECRET) as jwt.JwtPayload;
-    if (typeof decoded.sub === 'string' && decoded.role === 'admin') {
-      return { sub: decoded.sub, role: 'admin' };
+    if (
+      typeof decoded.sub === 'string' &&
+      typeof decoded.role === 'string' &&
+      VALID_ROLES.includes(decoded.role as UserRole)
+    ) {
+      return {
+        sub: decoded.sub,
+        role: decoded.role as UserRole,
+        email: typeof decoded.email === 'string' ? decoded.email : undefined,
+        name: typeof decoded.name === 'string' ? decoded.name : undefined,
+      };
     }
     return null;
   } catch {
@@ -138,23 +153,33 @@ function isSameOriginOrCustomHeader(req: Request): boolean {
   return false;
 }
 
-export function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
-  const { payload, method } = extractAuthFromRequest(req);
-  if (!payload || !method || payload.role !== 'admin') {
-    res.status(401).json({ error: 'Admin authentication required.' });
-    return;
-  }
+function authorizeRoles(roles?: UserRole[]) {
+  return (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
+    const { payload, method } = extractAuthFromRequest(req);
+    if (!payload || !method || (roles && !roles.includes(payload.role))) {
+      res.status(401).json({
+        error: roles?.includes('admin') && roles.length === 1
+          ? 'Admin authentication required.'
+          : 'Authentication required.',
+      });
+      return;
+    }
 
-  const isMutating = !['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase());
-  if (isMutating && method === 'cookie' && !isSameOriginOrCustomHeader(req)) {
-    res.status(403).json({ error: 'Cross-site request verification failed.' });
-    return;
-  }
+    const isMutating = !['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase());
+    if (isMutating && method === 'cookie' && !isSameOriginOrCustomHeader(req)) {
+      res.status(403).json({ error: 'Cross-site request verification failed.' });
+      return;
+    }
 
-  req.auth = payload;
-  req.authMethod = method;
-  next();
+    req.auth = payload;
+    req.authMethod = method;
+    next();
+  };
 }
+
+export const requireAdmin = authorizeRoles(['admin']);
+export const requireAuth = authorizeRoles();
+export const requireStaffOrAdmin = authorizeRoles(['admin', 'dealer', 'employee']);
 
 export function asSafeString(val: unknown, maxLen = 500): string {
   if (typeof val !== 'string') return '';

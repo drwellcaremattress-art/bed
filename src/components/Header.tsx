@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Bell, Heart, Menu, ShoppingBag, X } from 'lucide-react';
+import { AlertTriangle, Bell, Heart, Menu, ShoppingBag, User, X } from 'lucide-react';
 import type { BedVariant, WoodBedProduct } from '../types/inventory.ts';
 
-export type ActivePage = 'home' | 'storefront' | 'craft' | 'about' | 'contact' | 'track' | 'inventory' | 'wishlist' | 'admin';
+export type ActivePage = 'home' | 'storefront' | 'craft' | 'about' | 'contact' | 'track' | 'inventory' | 'wishlist' | 'admin' | 'profile' | 'cart' | 'dealer' | 'privacy' | 'terms' | 'warranty';
 
 export interface LowStockAlertItem {
   product: WoodBedProduct;
@@ -13,6 +13,7 @@ interface HeaderProps {
   activePage: ActivePage;
   cartCount: number;
   wishlistCount: number;
+  currentUserName?: string | null;
   lowStockAlerts: LowStockAlertItem[];
   onNavigate: (page: ActivePage) => void;
   onSelectProduct: (product: WoodBedProduct) => void;
@@ -23,6 +24,7 @@ export function Header({
   activePage,
   cartCount,
   wishlistCount,
+  currentUserName,
   lowStockAlerts,
   onNavigate,
   onSelectProduct,
@@ -91,8 +93,8 @@ export function Header({
                 type="button"
                 onClick={() => handleNavClick(item.id)}
                 className={`relative py-1 whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1F3A2E] ${isActive
-                    ? 'text-[#18181B] font-semibold'
-                    : 'text-[#57534E] hover:text-[#18181B]'
+                  ? 'text-[#18181B] font-semibold'
+                  : 'text-[#57534E] hover:text-[#18181B]'
                   }`}
               >
                 {item.label}
@@ -121,10 +123,10 @@ export function Header({
               aria-haspopup="true"
               aria-label={`Low stock notifications: ${lowStockAlerts.length} items under 5 units`}
               className={`relative inline-flex items-center justify-center h-9 px-2.5 rounded-lg border transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3A2E] ${alertsOpen
-                  ? 'border-[#1F3A2E] bg-[#1F3A2E]/8 text-[#18181B]'
-                  : lowStockAlerts.length > 0
-                    ? 'border-[#FCD34D] bg-[#FFFBEB] text-[#92400E] hover:bg-[#FEF3C7]'
-                    : 'border-[#E6E4DE] bg-white text-[#57534E] hover:bg-[#F3F2EE] hover:text-[#18181B]'
+                ? 'border-[#1F3A2E] bg-[#1F3A2E]/8 text-[#18181B]'
+                : lowStockAlerts.length > 0
+                  ? 'border-[#FCD34D] bg-[#FFFBEB] text-[#92400E] hover:bg-[#FEF3C7]'
+                  : 'border-[#E6E4DE] bg-white text-[#57534E] hover:bg-[#F3F2EE] hover:text-[#18181B]'
                 }`}
             >
               <Bell className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -227,11 +229,26 @@ export function Header({
 
           <button
             type="button"
+            onClick={() => handleNavClick('profile')}
+            aria-label={currentUserName ? `Profile (${currentUserName})` : 'Sign in to profile'}
+            className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-xs font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3A2E] ${activePage === 'profile'
+              ? 'border-[#1F3A2E] bg-[#1F3A2E]/8 text-[#18181B]'
+              : 'border-[#E6E4DE] bg-white text-[#18181B] hover:bg-[#F3F2EE]'
+              }`}
+          >
+            <User className="w-3.5 h-3.5 text-[#1F3A2E]" aria-hidden="true" />
+            <span className="hidden sm:inline">
+              {currentUserName ? currentUserName.split(' ')[0] : 'Profile'}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => handleNavClick('wishlist')}
             aria-label={`Open wishlist (${wishlistCount} saved)`}
             className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-xs font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3A2E] ${activePage === 'wishlist'
-                ? 'border-[#1F3A2E] bg-[#1F3A2E]/8 text-[#18181B]'
-                : 'border-[#E6E4DE] bg-white text-[#18181B] hover:bg-[#F3F2EE]'
+              ? 'border-[#1F3A2E] bg-[#1F3A2E]/8 text-[#18181B]'
+              : 'border-[#E6E4DE] bg-white text-[#18181B] hover:bg-[#F3F2EE]'
               }`}
           >
             <Heart
@@ -282,8 +299,8 @@ export function Header({
                 type="button"
                 onClick={() => handleNavClick(item.id)}
                 className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium whitespace-nowrap ${isActive
-                    ? 'bg-[#F3F2EE] text-[#18181B] font-semibold'
-                    : 'text-[#57534E] hover:bg-[#F3F2EE] hover:text-[#18181B]'
+                  ? 'bg-[#F3F2EE] text-[#18181B] font-semibold'
+                  : 'text-[#57534E] hover:bg-[#F3F2EE] hover:text-[#18181B]'
                   }`}
               >
                 {item.label}
@@ -294,12 +311,33 @@ export function Header({
             type="button"
             onClick={() => handleNavClick('wishlist')}
             className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium whitespace-nowrap flex items-center justify-between ${activePage === 'wishlist'
-                ? 'bg-[#F3F2EE] text-[#18181B] font-semibold'
-                : 'text-[#57534E] hover:bg-[#F3F2EE] hover:text-[#18181B]'
+              ? 'bg-[#F3F2EE] text-[#18181B] font-semibold'
+              : 'text-[#57534E] hover:bg-[#F3F2EE] hover:text-[#18181B]'
               }`}
           >
             <span>Wishlist</span>
             <span className="font-mono text-xs tabular-nums">({wishlistCount})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleNavClick('profile')}
+            className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium whitespace-nowrap flex items-center justify-between ${activePage === 'profile'
+              ? 'bg-[#F3F2EE] text-[#18181B] font-semibold'
+              : 'text-[#57534E] hover:bg-[#F3F2EE] hover:text-[#18181B]'
+              }`}
+          >
+            <span>{currentUserName ? `Profile (${currentUserName})` : 'Sign In / Profile'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleNavClick('cart')}
+            className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium whitespace-nowrap flex items-center justify-between ${activePage === 'cart'
+              ? 'bg-[#F3F2EE] text-[#18181B] font-semibold'
+              : 'text-[#57534E] hover:bg-[#F3F2EE] hover:text-[#18181B]'
+              }`}
+          >
+            <span>Cart</span>
+            <span className="font-mono text-xs tabular-nums">({cartCount})</span>
           </button>
         </nav>
       )}

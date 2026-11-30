@@ -216,3 +216,46 @@ BEGIN
   );
 END;
 $$;
+
+-- Public order lookup RPC by order number (safe with strict RLS on orders)
+CREATE OR REPLACE FUNCTION public.lookup_bed_order(p_order_number TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_result JSONB;
+BEGIN
+  SELECT jsonb_build_object(
+    'id', o.id,
+    'order_number', o.order_number,
+    'customer_name', o.customer_name,
+    'status', o.status,
+    'subtotal_cents', o.subtotal_cents,
+    'delivery_cents', o.delivery_cents,
+    'total_cents', o.total_cents,
+    'created_at', o.created_at,
+    'items', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+        'id', oi.id,
+        'product_name', oi.product_name,
+        'size_label', oi.size_label,
+        'sku', oi.sku,
+        'quantity', oi.quantity,
+        'unit_price_cents', oi.unit_price_cents
+      ))
+      FROM public.order_items oi
+      WHERE oi.order_id = o.id
+    ), '[]'::jsonb)
+  )
+  INTO v_result
+  FROM public.orders o
+  WHERE lower(o.order_number) = lower(trim(p_order_number))
+  LIMIT 1;
+
+  RETURN v_result;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.lookup_bed_order(TEXT) TO anon, authenticated;

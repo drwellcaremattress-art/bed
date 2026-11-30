@@ -2,6 +2,8 @@ export type BedCollection = 'Platform' | 'Canopy' | 'Storage' | 'Headboard';
 
 export type BedSize = 'Single' | 'Diwan' | 'Queen' | 'King' | 'Super King';
 
+export type UserRole = 'user' | 'admin' | 'dealer' | 'employee';
+
 export type OrderStatus =
   | 'Confirmed'
   | 'In Joinery'
@@ -10,6 +12,37 @@ export type OrderStatus =
   | 'Cancelled';
 
 export type PaymentMethod = 'Card' | 'UPI' | 'Cash on Delivery';
+
+export interface AppUser {
+  id: string;
+  name: string;
+  email: string;
+  username?: string;
+  phone: string;
+  role: UserRole;
+  address?: string;
+  city?: string;
+  state?: string;
+  postalCode?: string;
+  // Dealer fields
+  storeName?: string;
+  gstNumber?: string;
+  // Employee fields
+  department?: string;
+  designation?: string;
+  employeeCode?: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface SiteOffersConfig {
+  festiveBadgeText: string;
+  couponCode: string;
+  discountPercent: number;
+  heroHeadline: string;
+  heroVideoUrl: string;
+  bannerActive: boolean;
+}
 
 export interface BedVariant {
   id: string;
@@ -60,6 +93,9 @@ export interface OrderItem {
   sku: string;
   quantity: number;
   unitPriceCents: number;
+  isCustom?: boolean;
+  specsLabel?: string;
+  woodSpecies?: string;
 }
 
 export interface Order {
@@ -74,10 +110,30 @@ export interface Order {
   status: OrderStatus;
   subtotalCents: number;
   deliveryCents: number;
+  discountCents?: number;
+  advanceCents?: number;
+  balanceCents?: number;
+  isPaid?: boolean;
   totalCents: number;
   notes: string;
   createdAt: string;
   items: OrderItem[];
+  // Live dispatch tracking
+  courierPartner?: string;
+  trackingAwb?: string;
+  trackingUrl?: string;
+  // Creator attribution
+  createdByRole?: UserRole;
+  dealerId?: string;
+  dealerName?: string;
+  dealerStoreName?: string;
+  dealerPhone?: string;
+  dealerEmail?: string;
+  employeeId?: string;
+  employeeName?: string;
+  employeeEmail?: string;
+  employeePhone?: string;
+  employeeCode?: string;
 }
 
 export interface StockMovement {

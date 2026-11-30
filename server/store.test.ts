@@ -119,6 +119,129 @@ test('Express API enforces admin auth and serves Teak-In-Furnitures endpoints', 
     assert.equal(ordersAuthed.status, 200);
     const allOrders = await ordersAuthed.json();
     assert.ok(Array.isArray(allOrders));
+
+    // 5. Unauthenticated /api/users/profile is rejected (401)
+    const unauthProf = await fetch(`${base}/api/users/profile`);
+    assert.equal(unauthProf.status, 401);
+
+    // 6. Admin creates a Dealer, Dealer logs in & creates a Unified Customer Order, Customer updates profile & cancels order
+    const dealerEmail = `dealer-test-${Date.now()}@example.com`;
+    const custEmail = `cust-test-${Date.now()}@example.com`;
+    const dealerRes = await fetch(`${base}/api/admin/users`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookieHeader,
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({
+        role: 'dealer',
+        name: 'Test Dealer',
+        email: dealerEmail,
+        password: 'DealerPass123',
+        phone: '+91 98400 11111',
+        storeName: 'Pollachi Timber House',
+        city: 'Pollachi',
+      }),
+    });
+    assert.equal(dealerRes.status, 201);
+    const createdDealer = (await dealerRes.json()) as { id: string; role: string };
+    assert.equal(createdDealer.role, 'dealer');
+
+    // Dealer login
+    const dealerLogin = await fetch(`${base}/api/users/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier: dealerEmail, password: 'DealerPass123' }),
+    });
+    assert.equal(dealerLogin.status, 200);
+    const { token: dealerToken, user: loggedDealer } = (await dealerLogin.json()) as {
+      token: string;
+      user: { role: string };
+    };
+    assert.equal(loggedDealer.role, 'dealer');
+
+    // Dealer creates Unified Order + Customer Account (custom item so stock isn't altered)
+    const unifiedRes = await fetch(`${base}/api/staff/orders`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${dealerToken}`,
+      },
+      body: JSON.stringify({
+        customerName: 'Test Customer',
+        customerEmail: custEmail,
+        customerPhone: '+91 98400 22222',
+        customerPassword: 'CustPass123',
+        shippingAddress: '10 Guild Street, Pollachi',
+        postalCode: '642001',
+        paymentMethod: 'Cash on Delivery',
+        advanceCents: 100000,
+        items: [],
+        customItems: [{ name: 'Teak Bedside Stool', unitPriceCents: 500000, quantity: 1 }],
+      }),
+    });
+    assert.equal(unifiedRes.status, 201);
+    const createdOrder = (await unifiedRes.json()) as {
+      id: string;
+      createdByRole: string;
+      dealerStoreName: string;
+      balanceCents: number;
+    };
+    assert.equal(createdOrder.createdByRole, 'dealer');
+    assert.equal(createdOrder.dealerStoreName, 'Pollachi Timber House');
+
+    // Customer logs in via phone & updates profile
+    const custLogin = await fetch(`${base}/api/users/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier: '+91 98400 22222', password: 'CustPass123' }),
+    });
+    assert.equal(custLogin.status, 200);
+    const { token: custToken, user: loggedCust } = (await custLogin.json()) as {
+      token: string;
+      user: { id: string; role: string };
+    };
+    assert.equal(loggedCust.role, 'user');
+
+    const profPut = await fetch(`${base}/api/users/profile`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${custToken}`,
+      },
+      body: JSON.stringify({ city: 'Coimbatore' }),
+    });
+    assert.equal(profPut.status, 200);
+    const updatedProf = (await profPut.json()) as { city: string };
+    assert.equal(updatedProf.city, 'Coimbatore');
+
+    // Customer cancels their order
+    const cancelRes = await fetch(`${base}/api/orders/${createdOrder.id}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${custToken}`,
+      },
+      body: JSON.stringify({ status: 'Cancelled' }),
+    });
+    assert.equal(cancelRes.status, 200);
+    const cancelledOrd = (await cancelRes.json()) as { status: string };
+    assert.equal(cancelledOrd.status, 'Cancelled');
+
+    // Cleanup test records from store.json
+    await fetch(`${base}/api/orders/${createdOrder.id}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookieHeader, 'X-Requested-With': 'XMLHttpRequest' },
+    });
+    await fetch(`${base}/api/admin/users/${createdDealer.id}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookieHeader, 'X-Requested-With': 'XMLHttpRequest' },
+    });
+    await fetch(`${base}/api/admin/users/${loggedCust.id}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookieHeader, 'X-Requested-With': 'XMLHttpRequest' },
+    });
   } finally {
     server.close();
   }

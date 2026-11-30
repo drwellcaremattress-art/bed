@@ -1,12 +1,16 @@
 import { supabase } from './supabase.ts';
 import storeFallback from '../../data/store.json';
 import type {
+  AppUser,
   BedVariant,
   CreateBedPayload,
   Order,
   OrderStatus,
+  PaymentMethod,
   PlaceOrderPayload,
+  SiteOffersConfig,
   StockMovement,
+  UserRole,
   WoodBedProduct,
 } from '../types/inventory.ts';
 
@@ -335,6 +339,50 @@ export const storeApi = {
       if (orders[0]) return orders[0];
       throw new Error('Order created but could not be loaded.');
     }
+    if (
+      import.meta.env.VITE_STATIC_CATALOG === '1' ||
+      (typeof window !== 'undefined' && window.location.hostname.endsWith('.vercel.app'))
+    ) {
+      const allProducts = storeFallback.products as WoodBedProduct[];
+      const items = payload.items.map((item, idx) => {
+        for (const prod of allProducts) {
+          const v = prod.variants.find((x) => x.id === item.variantId);
+          if (v) {
+            return {
+              id: `oi-local-${Date.now()}-${idx}`,
+              orderId: `ord-local-${Date.now()}`,
+              productId: prod.id,
+              variantId: v.id,
+              productName: prod.name,
+              sizeLabel: v.sizeLabel,
+              sku: v.sku,
+              quantity: item.quantity,
+              unitPriceCents: v.priceCents,
+            };
+          }
+        }
+        throw new Error('Selected cot variant not found.');
+      });
+      const subtotalCents = items.reduce((s, i) => s + i.unitPriceCents * i.quantity, 0);
+      const deliveryCents = subtotalCents >= 5000000 ? 0 : 180000;
+      return {
+        id: `ord-local-${Date.now()}`,
+        orderNumber: `TIF-${Math.floor(1100 + Math.random() * 8800)}`,
+        customerName: payload.customerName,
+        customerEmail: payload.customerEmail,
+        customerPhone: payload.customerPhone,
+        shippingAddress: payload.shippingAddress,
+        postalCode: payload.postalCode,
+        paymentMethod: payload.paymentMethod,
+        status: 'Confirmed',
+        subtotalCents,
+        deliveryCents,
+        totalCents: subtotalCents + deliveryCents,
+        notes: payload.notes || '',
+        createdAt: new Date().toISOString(),
+        items,
+      };
+    }
     return apiJson<Order>('/api/orders', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -378,5 +426,120 @@ export const storeApi = {
 
   async logoutAdmin(): Promise<void> {
     await apiJson('/api/auth/logout', { method: 'POST' });
+  },
+
+  async listAdminProducts(): Promise<WoodBedProduct[]> {
+    try {
+      const data = await apiJson<WoodBedProduct[]>('/api/admin/products');
+      return Array.isArray(data) ? data : await storeApi.listProducts();
+    } catch {
+      return storeApi.listProducts();
+    }
+  },
+
+  async listUsers(): Promise<AppUser[]> {
+    try {
+      const data = await apiJson<AppUser[]>('/api/admin/users');
+      return Array.isArray(data) ? data : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async createStaffUser(payload: {
+    role: UserRole;
+    name: string;
+    email: string;
+    username?: string;
+    password: string;
+    phone: string;
+    storeName?: string;
+    city?: string;
+    state?: string;
+    gstNumber?: string;
+    address?: string;
+    department?: string;
+    designation?: string;
+    employeeCode?: string;
+  }): Promise<AppUser> {
+    return apiJson<AppUser>('/api/admin/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async deleteUser(userId: string): Promise<void> {
+    await apiJson(`/api/admin/users/${encodeURIComponent(userId)}`, { method: 'DELETE' });
+  },
+
+  async createUnifiedOrder(payload: {
+    customerName: string;
+    customerEmail: string;
+    customerPhone: string;
+    customerPassword?: string;
+    shippingAddress: string;
+    postalCode: string;
+    paymentMethod: PaymentMethod;
+    status?: OrderStatus;
+    notes?: string;
+    discountCents?: number;
+    advanceCents?: number;
+    isPaid?: boolean;
+    items: Array<{ variantId: string; quantity: number }>;
+    customItems?: Array<{ name: string; unitPriceCents: number; quantity: number; specsLabel?: string }>;
+  }): Promise<Order> {
+    return apiJson<Order>('/api/staff/orders', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async updateOrderAdmin(
+    orderId: string,
+    patch: {
+      status?: OrderStatus;
+      advanceCents?: number;
+      courierPartner?: string;
+      trackingAwb?: string;
+      trackingUrl?: string;
+    }
+  ): Promise<Order> {
+    return apiJson<Order>(`/api/orders/${encodeURIComponent(orderId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    });
+  },
+
+  async cancelOrder(orderId: string): Promise<Order> {
+    return apiJson<Order>(`/api/orders/${encodeURIComponent(orderId)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ status: 'Cancelled' }),
+    });
+  },
+
+  async deleteOrder(orderId: string): Promise<void> {
+    await apiJson(`/api/orders/${encodeURIComponent(orderId)}`, { method: 'DELETE' });
+  },
+
+  async getOffers(): Promise<SiteOffersConfig> {
+    try {
+      return await apiJson<SiteOffersConfig>('/api/offers');
+    } catch {
+      return {
+        festiveBadgeText: 'Tamil Nadu Heritage Guild · Free Delivery Over ₹50,000',
+        couponCode: 'TEAKGUILD',
+        discountPercent: 0,
+        heroHeadline: 'Tamil Nadu Solid Wood Cots — Pure Timber. Built to Last.',
+        heroVideoUrl: '',
+        bannerActive: true,
+      };
+    }
+  },
+
+  async saveOffers(offers: SiteOffersConfig): Promise<SiteOffersConfig> {
+    return apiJson<SiteOffersConfig>('/api/offers', {
+      method: 'PUT',
+      body: JSON.stringify(offers),
+    });
   },
 };

@@ -6,11 +6,14 @@ import {
   ClipboardList,
   Download,
   History,
+  Megaphone,
   Minus,
   PackagePlus,
   Plus,
   Search,
+  Store,
   Trash2,
+  UserCheck,
 } from 'lucide-react';
 import type {
   BedVariant,
@@ -24,8 +27,10 @@ import { formatCurrency, formatDateTime, storeApi } from '../lib/storeApi.ts';
 import { ResilientImage } from './ResilientImage.tsx';
 import { StockAdjustModal } from './StockAdjustModal.tsx';
 import { AddBedModal } from './AddBedModal.tsx';
+import { AdminCreateUserOrderModal } from './AdminCreateUserOrderModal.tsx';
+import { AdminOrdersPanel, OffersMediaPanel, StaffDirectoryPanel } from './AdminTabsSection.tsx';
 
-type InventoryTab = 'stock' | 'catalog' | 'orders' | 'ledger';
+type InventoryTab = 'stock' | 'catalog' | 'orders' | 'dealers' | 'employees' | 'offers' | 'ledger';
 
 interface InventoryWorkspaceProps {
   products: WoodBedProduct[];
@@ -61,6 +66,7 @@ export function InventoryWorkspace({
     variant: BedVariant;
   } | null>(null);
   const [addBedOpen, setAddBedOpen] = useState(false);
+  const [createOrderOpen, setCreateOrderOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
 
@@ -261,15 +267,21 @@ export function InventoryWorkspace({
 
   const navTabs: Array<{ id: InventoryTab; label: string; icon: typeof Boxes }> = [
     { id: 'stock', label: 'Overview & Stock', icon: Boxes },
-    { id: 'catalog', label: 'Wood Bed Models', icon: ArrowDownUp },
-    { id: 'orders', label: 'Orders & Fulfillment', icon: ClipboardList },
+    { id: 'catalog', label: 'Products & Inventory', icon: ArrowDownUp },
+    { id: 'orders', label: 'Orders & Dispatch', icon: ClipboardList },
+    { id: 'dealers', label: 'Authorized Dealers', icon: Store },
+    { id: 'employees', label: 'Staff & Employees', icon: UserCheck },
+    { id: 'offers', label: 'Offers & Hero Media', icon: Megaphone },
     { id: 'ledger', label: 'Stock Ledger', icon: History },
   ];
 
   const tabTitles: Record<InventoryTab, string> = {
     stock: 'Overview & Stock',
-    catalog: 'Wood Bed Models',
-    orders: 'Orders & Fulfillment',
+    catalog: 'Products & Inventory',
+    orders: 'Orders & Dispatch',
+    dealers: 'Authorized Dealers',
+    employees: 'Staff & Employees',
+    offers: 'Offers & Hero Media',
     ledger: 'Stock Ledger',
   };
 
@@ -812,76 +824,22 @@ export function InventoryWorkspace({
             )}
 
             {activeTab === 'orders' && (
-              <div className="border border-[#E6E4DE] rounded-xl overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-[#E6E4DE] bg-[#FAFAF8] text-[#57534E]">
-                      <th className="py-2.5 px-4 font-semibold">Order #</th>
-                      <th className="py-2.5 px-4 font-semibold">Customer</th>
-                      <th className="py-2.5 px-4 font-semibold">Line Items</th>
-                      <th className="py-2.5 px-4 font-semibold">Payment</th>
-                      <th className="py-2.5 px-4 font-semibold text-right">Total</th>
-                      <th className="py-2.5 px-4 font-semibold">Fulfillment Stage</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E6E4DE]">
-                    {filteredOrders.length === 0 ? (
-                      <tr>
-                        <td colSpan={6} className="py-8 text-center text-[#57534E]">
-                          No matching orders found.
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredOrders.map((order) => (
-                        <tr key={order.id} className="hover:bg-[#FAFAF8]">
-                          <td className="py-3 px-4 font-mono font-semibold text-[#18181B] whitespace-nowrap">
-                            <div>{order.orderNumber}</div>
-                            <div className="font-sans font-normal text-[11px] text-[#57534E]">
-                              {formatDateTime(order.createdAt)}
-                            </div>
-                          </td>
-                          <td className="py-3 px-4">
-                            <p className="font-semibold text-[#18181B]">{order.customerName}</p>
-                            <p className="text-[11px] text-[#57534E]">{order.shippingAddress}</p>
-                          </td>
-                          <td className="py-3 px-4">
-                            {order.items.map((item) => (
-                              <div key={item.id} className="text-[#18181B]">
-                                {item.quantity}× {item.productName}{' '}
-                                <span className="font-mono text-[#57534E]">({item.sizeLabel})</span>
-                              </div>
-                            ))}
-                          </td>
-                          <td className="py-3 px-4 text-[#57534E] whitespace-nowrap">
-                            {order.paymentMethod}
-                          </td>
-                          <td className="py-3 px-4 text-right font-mono font-semibold tabular-nums text-[#18181B]">
-                            {formatCurrency(order.totalCents)}
-                          </td>
-                          <td className="py-3 px-4">
-                            <select
-                              value={order.status}
-                              disabled={busyId === order.id}
-                              onChange={(e) =>
-                                handleOrderStatusChange(order.id, e.target.value as OrderStatus)
-                              }
-                              aria-label={`Order status for ${order.orderNumber}`}
-                              className="h-8 px-2.5 rounded-lg border border-[#E6E4DE] bg-white text-xs font-medium text-[#18181B] focus:outline-none focus:border-[#1F3A2E] cursor-pointer"
-                            >
-                              {ORDER_STATUSES.map((status) => (
-                                <option key={status} value={status}>
-                                  {status}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+              <AdminOrdersPanel
+                orders={orders}
+                onRefresh={onRefresh}
+                onOpenCreateModal={() => setCreateOrderOpen(true)}
+              />
             )}
+
+            {activeTab === 'dealers' && (
+              <StaffDirectoryPanel role="dealer" orders={orders} />
+            )}
+
+            {activeTab === 'employees' && (
+              <StaffDirectoryPanel role="employee" orders={orders} />
+            )}
+
+            {activeTab === 'offers' && <OffersMediaPanel />}
 
             {activeTab === 'ledger' && (
               <div className="border border-[#E6E4DE] rounded-xl overflow-x-auto">
@@ -955,6 +913,12 @@ export function InventoryWorkspace({
         isOpen={addBedOpen}
         onClose={() => setAddBedOpen(false)}
         onCreate={handleCreateBed}
+      />
+
+      <AdminCreateUserOrderModal
+        isOpen={createOrderOpen}
+        onClose={() => setCreateOrderOpen(false)}
+        onCreated={() => void onRefresh()}
       />
     </div>
   );

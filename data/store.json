@@ -839,5 +839,14 @@
       "referenceId": "TN-MILL-44",
       "createdAt": "2026-11-17T08:40:00.000Z"
     }
-  ]
+  ],
+  "users": [],
+  "offers": {
+    "festiveBadgeText": "Tamil Nadu Heritage Guild · Free Delivery Over ₹50,000",
+    "couponCode": "TEAKGUILD",
+    "discountPercent": 0,
+    "heroHeadline": "Tamil Nadu Solid Wood Cots — Pure Timber. Built to Last.",
+    "heroVideoUrl": "",
+    "bannerActive": true
+  }
 }

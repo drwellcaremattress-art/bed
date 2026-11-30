@@ -13,6 +13,7 @@ interface CartDrawerProps {
   onRemoveItem: (variantId: string) => void;
   onOrderCompleted: (order: Order) => void;
   onViewOrderTracking: (orderNumber: string) => void;
+  onOpenFullCart?: () => void;
 }
 
 export function CartDrawer({
@@ -24,6 +25,7 @@ export function CartDrawer({
   onRemoveItem,
   onOrderCompleted,
   onViewOrderTracking,
+  onOpenFullCart,
 }: CartDrawerProps) {
   const [step, setStep] = useState<'bag' | 'checkout' | 'confirmed'>('bag');
   const [customerName, setCustomerName] = useState('');
@@ -424,13 +426,27 @@ export function CartDrawer({
             </div>
 
             {step === 'bag' ? (
-              <button
-                type="button"
-                onClick={() => setStep('checkout')}
-                className="w-full h-11 rounded-lg bg-[#1F3A2E] text-white text-sm font-semibold hover:bg-[#162920] transition-colors cursor-pointer"
-              >
-                Proceed to Checkout
-              </button>
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => setStep('checkout')}
+                  className="w-full h-11 rounded-lg bg-[#1F3A2E] text-white text-sm font-semibold hover:bg-[#162920] transition-colors cursor-pointer"
+                >
+                  Proceed to Checkout
+                </button>
+                {onOpenFullCart && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleClose();
+                      onOpenFullCart();
+                    }}
+                    className="w-full h-9 rounded-lg border border-[#E6E4DE] bg-[#FAFAF8] text-xs font-semibold text-[#18181B] hover:bg-[#F3F2EE] transition-colors cursor-pointer"
+                  >
+                    View Full Cart Page →
+                  </button>
+                )}
+              </div>
             ) : (
               <button
                 type="submit"

@@ -1,11 +1,15 @@
+import { lazy, Suspense } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { ArrowRight, Award, Bug, Layers, Leaf, Play, Shield, ShieldCheck, Star, TreePine, Truck, Wrench } from 'lucide-react';
 import { ResilientImage } from './ResilientImage.tsx';
-import { WoodBed3DViewer } from './WoodBed3DViewer.tsx';
 import { CotAnatomySection } from './CotAnatomySection.tsx';
 import { ProductCard } from './ProductCard.tsx';
 import { getHighlightReviews } from '../lib/reviews.ts';
 import type { WoodBedProduct } from '../types/inventory.ts';
+
+const WoodBed3DViewer = lazy(() =>
+  import('./WoodBed3DViewer.tsx').then((m) => ({ default: m.WoodBed3DViewer }))
+);
 
 interface HomePageProps {
   products: WoodBedProduct[];
@@ -195,7 +199,15 @@ export function HomePage({
 
             {/* Interactive 3D Solid Wood Bed Frame Viewport */}
             <div className="lg:col-span-7">
-              <WoodBed3DViewer />
+              <Suspense
+                fallback={
+                  <div className="h-[380px] sm:h-[440px] rounded-3xl bg-[#FAF6EE]/60 border border-[#E5DCCF] flex items-center justify-center text-xs text-[#57534E]">
+                    Loading 3D Timber Frame…
+                  </div>
+                }
+              >
+                <WoodBed3DViewer />
+              </Suspense>
             </div>
           </div>
         </div>

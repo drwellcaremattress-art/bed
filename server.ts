@@ -8,24 +8,36 @@ import {
   asSafeString,
   clearAuthCookie,
   extractAuthFromRequest,
+  hashPassword,
   requireAdmin,
+  requireAuth,
+  requireStaffOrAdmin,
   sanitizeUrl,
   setAuthCookie,
   signAuthToken,
   timingSafeCompare,
+  verifyPassword,
   type AuthenticatedRequest,
 } from './server/auth.ts';
 import {
   adjustVariantStock,
   createProductRecord,
+  createUnifiedOrderRecord,
+  DEFAULT_OFFERS,
+  deleteOrderRecord,
   deleteProductRecord,
+  deleteUserRecord,
+  findUserByIdentifier,
   loadStore,
   placeOrderRecord,
+  sanitizePublicUser,
   saveStore,
+  updateOrderAdminRecord,
   updateOrderStatusRecord,
   updateVariantPricingRecord,
+  upsertUserRecord,
 } from './server/store.ts';
-import type { BedCollection, BedSize, OrderStatus, PaymentMethod } from './src/types/inventory.ts';
+import type { BedCollection, BedSize, OrderStatus, PaymentMethod, UserRole } from './src/types/inventory.ts';
 
 const ALLOWED_COLLECTIONS: BedCollection[] = ['Platform', 'Canopy', 'Storage', 'Headboard'];
 const ALLOWED_SIZES: BedSize[] = ['Single', 'Diwan', 'Queen', 'King', 'Super King'];
@@ -301,6 +313,292 @@ export function createApp() {
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to update order.' });
     }
+  });
+
+  // ---------------- MULTI-ROLE USER AUTH & PROFILE ----------------
+
+  app.post('/api/users/login', async (req, res) => {
+    const ip = req.ip || 'unknown';
+    if (!checkRateLimit(ip)) {
+      res.status(429).json({ error: 'Too many login attempts. Try again in 15 minutes.' });
+      return;
+    }
+    const identifier = asSafeString(req.body?.identifier || req.body?.email, 160);
+    const password = asSafeString(req.body?.password, 200);
+    if (!identifier || !password) {
+      res.status(400).json({ error: 'Email/username/phone and password are required.' });
+      return;
+    }
+    const store = loadStore();
+    const user = findUserByIdentifier(store, identifier);
+    if (!user || !user.isActive || !(await verifyPassword(password, user.passwordHash))) {
+      res.status(401).json({ error: 'Invalid credentials.' });
+      return;
+    }
+    const token = signAuthToken({ sub: user.id, role: user.role, email: user.email, name: user.name });
+    setAuthCookie(res, token);
+    res.json({ user: sanitizePublicUser(user), token });
+  });
+
+  app.post('/api/users/register', async (req, res) => {
+    const name = asSafeString(req.body?.name, 120);
+    const email = asSafeString(req.body?.email, 160).toLowerCase();
+    const phone = asSafeString(req.body?.phone, 40);
+    const password = asSafeString(req.body?.password, 200);
+    if (!name || !email || password.length < 6) {
+      res.status(400).json({ error: 'Name, email, and password (min 6 chars) are required.' });
+      return;
+    }
+    const store = loadStore();
+    if (findUserByIdentifier(store, email)) {
+      res.status(409).json({ error: 'An account with this email already exists.' });
+      return;
+    }
+    const passwordHash = await hashPassword(password);
+    const user = upsertUserRecord(store, {
+      name,
+      email,
+      phone,
+      role: 'user',
+      passwordHash,
+    });
+    saveStore(store);
+    const token = signAuthToken({ sub: user.id, role: user.role, email: user.email, name: user.name });
+    setAuthCookie(res, token);
+    res.status(201).json({ user: sanitizePublicUser(user), token });
+  });
+
+  app.get('/api/users/profile', requireAuth, (req: AuthenticatedRequest, res) => {
+    const store = loadStore();
+    const user = (store.users || []).find((u) => u.id === req.auth?.sub);
+    if (!user) {
+      res.status(404).json({ error: 'User profile not found.' });
+      return;
+    }
+    res.json(sanitizePublicUser(user));
+  });
+
+  app.put('/api/users/profile', requireAuth, (req: AuthenticatedRequest, res) => {
+    const store = loadStore();
+    const user = (store.users || []).find((u) => u.id === req.auth?.sub);
+    if (!user) {
+      res.status(404).json({ error: 'User profile not found.' });
+      return;
+    }
+    if (req.body?.name) user.name = asSafeString(req.body.name, 120);
+    if (typeof req.body?.phone === 'string') user.phone = asSafeString(req.body.phone, 40);
+    if (typeof req.body?.address === 'string') user.address = asSafeString(req.body.address, 300);
+    if (typeof req.body?.city === 'string') user.city = asSafeString(req.body.city, 80);
+    if (typeof req.body?.state === 'string') user.state = asSafeString(req.body.state, 80);
+    if (typeof req.body?.postalCode === 'string') user.postalCode = asSafeString(req.body.postalCode, 20);
+    saveStore(store);
+    res.json(sanitizePublicUser(user));
+  });
+
+  // ---------------- ADMIN: PRODUCTS, DEALERS, EMPLOYEES, ORDERS ----------------
+
+  app.get('/api/admin/products', requireStaffOrAdmin, (_req, res) => {
+    const store = loadStore();
+    res.json(store.products);
+  });
+
+  app.get('/api/admin/users', requireAdmin, (_req, res) => {
+    const store = loadStore();
+    res.json((store.users || []).map(sanitizePublicUser));
+  });
+
+  app.post('/api/admin/users', requireAdmin, async (req, res) => {
+    try {
+      const role = asSafeString(req.body?.role, 20) as UserRole;
+      if (!['dealer', 'employee', 'user'].includes(role)) {
+        res.status(400).json({ error: 'Invalid user role.' });
+        return;
+      }
+      const name = asSafeString(req.body?.name, 120);
+      const email = asSafeString(req.body?.email, 160).toLowerCase();
+      const phone = asSafeString(req.body?.phone, 40);
+      const password = asSafeString(req.body?.password, 200);
+      if (!name || !email || password.length < 6) {
+        res.status(400).json({ error: 'Name, email/username, and password (min 6 chars) are required.' });
+        return;
+      }
+      const store = loadStore();
+      const passwordHash = await hashPassword(password);
+      const created = upsertUserRecord(store, {
+        name,
+        email,
+        username: asSafeString(req.body?.username, 120) || email,
+        phone,
+        role,
+        passwordHash,
+        address: asSafeString(req.body?.address, 300),
+        city: asSafeString(req.body?.city, 80),
+        state: asSafeString(req.body?.state, 80),
+        postalCode: asSafeString(req.body?.postalCode, 20),
+        storeName: asSafeString(req.body?.storeName, 140),
+        gstNumber: asSafeString(req.body?.gstNumber, 40),
+        department: asSafeString(req.body?.department, 80),
+        designation: asSafeString(req.body?.designation, 80),
+        employeeCode: asSafeString(req.body?.employeeCode, 40),
+      });
+      saveStore(store);
+      res.status(201).json(sanitizePublicUser(created));
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to create user.' });
+    }
+  });
+
+  app.delete('/api/admin/users/:id', requireAdmin, (req, res) => {
+    const store = loadStore();
+    if (!deleteUserRecord(store, asSafeString(req.params.id, 100))) {
+      res.status(404).json({ error: 'User not found.' });
+      return;
+    }
+    saveStore(store);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/staff/orders', requireStaffOrAdmin, async (req: AuthenticatedRequest, res) => {
+    try {
+      const store = loadStore();
+      const customerName = asSafeString(req.body?.customerName, 120);
+      const customerEmail = asSafeString(req.body?.customerEmail, 160).toLowerCase();
+      const customerPhone = asSafeString(req.body?.customerPhone, 40);
+      const customerPassword = asSafeString(req.body?.customerPassword, 200);
+      const shippingAddress = asSafeString(req.body?.shippingAddress, 300);
+      const postalCode = asSafeString(req.body?.postalCode, 20);
+      const paymentMethod = asSafeString(req.body?.paymentMethod, 40) as PaymentMethod;
+
+      if (!customerName || !customerEmail || !customerPhone || !shippingAddress || !postalCode) {
+        res.status(400).json({ error: 'Customer name, email, phone, address, and PIN code are required.' });
+        return;
+      }
+
+      if (customerPassword) {
+        const passwordHash = await hashPassword(customerPassword);
+        upsertUserRecord(store, {
+          name: customerName,
+          email: customerEmail,
+          phone: customerPhone,
+          address: shippingAddress,
+          postalCode,
+          role: 'user',
+          passwordHash,
+        });
+      }
+
+      const actor = (store.users || []).find((u) => u.id === req.auth?.sub);
+      const role = req.auth?.role || 'admin';
+      const attribution =
+        role === 'dealer' && actor
+          ? {
+            createdByRole: 'dealer' as UserRole,
+            dealerId: actor.id,
+            dealerName: actor.name,
+            dealerStoreName: actor.storeName || actor.name,
+            dealerPhone: actor.phone,
+            dealerEmail: actor.email,
+          }
+          : role === 'employee' && actor
+            ? {
+              createdByRole: 'employee' as UserRole,
+              employeeId: actor.id,
+              employeeName: actor.name,
+              employeeEmail: actor.email,
+              employeePhone: actor.phone,
+              employeeCode: actor.employeeCode,
+            }
+            : { createdByRole: 'admin' as UserRole };
+
+      const order = createUnifiedOrderRecord(store, {
+        customerName,
+        customerEmail,
+        customerPhone,
+        shippingAddress,
+        postalCode,
+        paymentMethod: ALLOWED_PAYMENT_METHODS.includes(paymentMethod) ? paymentMethod : 'Cash on Delivery',
+        status: ALLOWED_ORDER_STATUSES.includes(req.body?.status) ? req.body.status : 'Confirmed',
+        notes: asSafeString(req.body?.notes, 500),
+        discountCents: asSafeNumber(req.body?.discountCents, 0, 0, 100000000),
+        advanceCents: asSafeNumber(req.body?.advanceCents, 0, 0, 100000000),
+        isPaid: Boolean(req.body?.isPaid),
+        items: Array.isArray(req.body?.items) ? req.body.items : [],
+        customItems: Array.isArray(req.body?.customItems) ? req.body.customItems : [],
+        attribution,
+      });
+
+      saveStore(store);
+      res.status(201).json(order);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to create order.' });
+    }
+  });
+
+  app.put('/api/orders/:id', requireAuth, (req: AuthenticatedRequest, res) => {
+    try {
+      const store = loadStore();
+      const orderId = asSafeString(req.params.id, 100);
+      const order = store.orders.find((o) => o.id === orderId);
+      if (!order) {
+        res.status(404).json({ error: 'Order not found.' });
+        return;
+      }
+      if (req.auth?.role === 'admin') {
+        const updated = updateOrderAdminRecord(store, orderId, {
+          status: ALLOWED_ORDER_STATUSES.includes(req.body?.status) ? req.body.status : undefined,
+          advanceCents: typeof req.body?.advanceCents === 'number' ? req.body.advanceCents : undefined,
+          courierPartner: typeof req.body?.courierPartner === 'string' ? req.body.courierPartner : undefined,
+          trackingAwb: typeof req.body?.trackingAwb === 'string' ? req.body.trackingAwb : undefined,
+          trackingUrl: typeof req.body?.trackingUrl === 'string' ? req.body.trackingUrl : undefined,
+        });
+        saveStore(store);
+        res.json(updated);
+        return;
+      }
+      // Customer self-cancellation
+      if (
+        req.body?.status === 'Cancelled' &&
+        req.auth?.email?.toLowerCase() === order.customerEmail.toLowerCase() &&
+        order.status !== 'Delivered'
+      ) {
+        order.status = 'Cancelled';
+        saveStore(store);
+        res.json(order);
+        return;
+      }
+      res.status(403).json({ error: 'Forbidden.' });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to update order.' });
+    }
+  });
+
+  app.delete('/api/orders/:id', requireAdmin, (req, res) => {
+    const store = loadStore();
+    if (!deleteOrderRecord(store, asSafeString(req.params.id, 100))) {
+      res.status(404).json({ error: 'Order not found.' });
+      return;
+    }
+    saveStore(store);
+    res.json({ ok: true });
+  });
+
+  app.get('/api/offers', (_req, res) => {
+    const store = loadStore();
+    res.json(store.offers || DEFAULT_OFFERS);
+  });
+
+  app.put('/api/offers', requireAdmin, (req, res) => {
+    const store = loadStore();
+    store.offers = {
+      festiveBadgeText: asSafeString(req.body?.festiveBadgeText, 160) || DEFAULT_OFFERS.festiveBadgeText,
+      couponCode: asSafeString(req.body?.couponCode, 40).toUpperCase(),
+      discountPercent: asSafeNumber(req.body?.discountPercent, 0, 0, 80),
+      heroHeadline: asSafeString(req.body?.heroHeadline, 200) || DEFAULT_OFFERS.heroHeadline,
+      heroVideoUrl: sanitizeUrl(req.body?.heroVideoUrl),
+      bannerActive: Boolean(req.body?.bannerActive),
+    };
+    saveStore(store);
+    res.json(store.offers);
   });
 
   return app;

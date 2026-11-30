@@ -2,20 +2,40 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type {
+  AppUser,
+  BedSize,
   CreateBedPayload,
   Order,
   OrderStatus,
+  PaymentMethod,
   PlaceOrderPayload,
+  SiteOffersConfig,
   StockMovement,
+  UserRole,
   WoodBedProduct,
 } from '../src/types/inventory.ts';
 import { SEED_MOVEMENTS, SEED_ORDERS, SEED_PRODUCTS } from '../src/data/seedCatalog.ts';
+
+export interface StoredUser extends AppUser {
+  passwordHash: string;
+}
 
 export interface StoreData {
   products: WoodBedProduct[];
   orders: Order[];
   movements: StockMovement[];
+  users?: StoredUser[];
+  offers?: SiteOffersConfig;
 }
+
+export const DEFAULT_OFFERS: SiteOffersConfig = {
+  festiveBadgeText: 'Tamil Nadu Heritage Guild · Free Delivery Over ₹50,000',
+  couponCode: 'TEAKGUILD',
+  discountPercent: 0,
+  heroHeadline: 'Tamil Nadu Solid Wood Cots — Pure Timber. Built to Last.',
+  heroVideoUrl: '',
+  bannerActive: true,
+};
 
 const DEFAULT_STORE_PATH = path.resolve(process.cwd(), 'data', 'store.json');
 
@@ -35,6 +55,8 @@ export function loadStore(storePath = DEFAULT_STORE_PATH): StoreData {
     products: Array.isArray(parsed.products) ? parsed.products : [],
     orders: Array.isArray(parsed.orders) ? parsed.orders : [],
     movements: Array.isArray(parsed.movements) ? parsed.movements : [],
+    users: Array.isArray(parsed.users) ? parsed.users : [],
+    offers: parsed.offers ? { ...DEFAULT_OFFERS, ...parsed.offers } : { ...DEFAULT_OFFERS },
   };
 }
 
@@ -251,4 +273,209 @@ export function updateOrderStatusRecord(
   if (!order) throw new Error('Order not found');
   order.status = status;
   return order;
+}
+
+export function sanitizePublicUser(user: StoredUser): AppUser {
+  const { passwordHash: _ph, ...pub } = user;
+  return pub;
+}
+
+export function findUserByIdentifier(store: StoreData, identifier: string): StoredUser | undefined {
+  const needle = identifier.trim().toLowerCase();
+  if (!needle) return undefined;
+  const users = store.users || [];
+  return users.find(
+    (u) =>
+      u.email.toLowerCase() === needle ||
+      (u.username && u.username.toLowerCase() === needle) ||
+      u.phone.replace(/\s+/g, '').toLowerCase() === needle.replace(/\s+/g, '')
+  );
+}
+
+export function upsertUserRecord(
+  store: StoreData,
+  input: Omit<StoredUser, 'id' | 'createdAt' | 'isActive'> & { isActive?: boolean }
+): StoredUser {
+  if (!store.users) store.users = [];
+  const existing = store.users.find((u) => u.email.toLowerCase() === input.email.trim().toLowerCase());
+  if (existing) {
+    Object.assign(existing, {
+      name: input.name.trim(),
+      phone: input.phone.trim(),
+      username: input.username?.trim() || existing.username,
+      address: input.address ?? existing.address,
+      city: input.city ?? existing.city,
+      state: input.state ?? existing.state,
+      postalCode: input.postalCode ?? existing.postalCode,
+      passwordHash: input.passwordHash || existing.passwordHash,
+    });
+    return existing;
+  }
+  const empCode =
+    input.role === 'employee'
+      ? input.employeeCode?.trim() || `EMP-${Math.floor(1000 + crypto.randomInt(9000))}`
+      : undefined;
+  const created: StoredUser = {
+    ...input,
+    id: `usr-${crypto.randomUUID().slice(0, 8)}`,
+    email: input.email.trim().toLowerCase(),
+    name: input.name.trim(),
+    phone: input.phone.trim(),
+    username: input.username?.trim() || input.email.trim().toLowerCase(),
+    employeeCode: empCode,
+    isActive: input.isActive ?? true,
+    createdAt: new Date().toISOString(),
+  };
+  store.users.unshift(created);
+  return created;
+}
+
+export function deleteUserRecord(store: StoreData, userId: string): boolean {
+  if (!store.users) return false;
+  const idx = store.users.findIndex((u) => u.id === userId);
+  if (idx === -1) return false;
+  store.users.splice(idx, 1);
+  return true;
+}
+
+export interface UnifiedOrderInput {
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  shippingAddress: string;
+  postalCode: string;
+  paymentMethod: PaymentMethod;
+  status?: OrderStatus;
+  notes?: string;
+  discountCents?: number;
+  advanceCents?: number;
+  isPaid?: boolean;
+  items: Array<{ variantId: string; quantity: number }>;
+  customItems?: Array<{ name: string; unitPriceCents: number; quantity: number; specsLabel?: string }>;
+  attribution?: {
+    createdByRole: UserRole;
+    dealerId?: string;
+    dealerName?: string;
+    dealerStoreName?: string;
+    dealerPhone?: string;
+    dealerEmail?: string;
+    employeeId?: string;
+    employeeName?: string;
+    employeeEmail?: string;
+    employeePhone?: string;
+    employeeCode?: string;
+  };
+}
+
+export function createUnifiedOrderRecord(store: StoreData, payload: UnifiedOrderInput): Order {
+  const hasCatalog = Array.isArray(payload.items) && payload.items.length > 0;
+  const hasCustom = Array.isArray(payload.customItems) && payload.customItems.length > 0;
+  if (!hasCatalog && !hasCustom) {
+    throw new Error('Order must contain at least one cot frame or custom item.');
+  }
+
+  let catalogOrder: Order | null = null;
+  if (hasCatalog) {
+    catalogOrder = placeOrderRecord(store, {
+      customerName: payload.customerName,
+      customerEmail: payload.customerEmail,
+      customerPhone: payload.customerPhone,
+      shippingAddress: payload.shippingAddress,
+      postalCode: payload.postalCode,
+      paymentMethod: payload.paymentMethod,
+      notes: payload.notes,
+      items: payload.items,
+    });
+  }
+
+  const orderId = catalogOrder?.id || `ord-${crypto.randomUUID().slice(0, 8)}`;
+  const orderNumber = catalogOrder?.orderNumber || `TIF-${Math.floor(1000 + crypto.randomInt(9000))}`;
+  const now = catalogOrder?.createdAt || new Date().toISOString();
+
+  const customOrderItems = (payload.customItems || []).map((ci) => ({
+    id: `oi-${crypto.randomUUID().slice(0, 8)}`,
+    orderId,
+    productId: 'custom-item',
+    variantId: `custom-${crypto.randomUUID().slice(0, 6)}`,
+    productName: ci.name.trim(),
+    sizeLabel: 'Queen' as BedSize,
+    sku: 'CUSTOM-ACC',
+    quantity: Math.max(1, Math.floor(ci.quantity)),
+    unitPriceCents: Math.max(0, Math.round(ci.unitPriceCents)),
+    isCustom: true,
+    specsLabel: ci.specsLabel || 'Custom Item',
+  }));
+
+  const items = [...(catalogOrder?.items || []), ...customOrderItems];
+  const subtotalCents = items.reduce((s, i) => s + i.unitPriceCents * i.quantity, 0);
+  const deliveryCents = subtotalCents >= 5000000 ? 0 : 180000;
+  const discountCents = Math.max(0, Math.min(subtotalCents, Math.round(payload.discountCents || 0)));
+  const totalCents = Math.max(0, subtotalCents + deliveryCents - discountCents);
+  const advanceCents = Math.max(0, Math.min(totalCents, Math.round(payload.advanceCents || 0)));
+  const balanceCents = Math.max(0, totalCents - advanceCents);
+  const isPaid = Boolean(payload.isPaid || balanceCents === 0);
+
+  const finalOrder: Order = {
+    id: orderId,
+    orderNumber: orderNumber.replace(/^AM-/, 'TIF-'),
+    customerName: payload.customerName.trim(),
+    customerEmail: payload.customerEmail.trim(),
+    customerPhone: payload.customerPhone.trim(),
+    shippingAddress: payload.shippingAddress.trim(),
+    postalCode: payload.postalCode.trim(),
+    paymentMethod: payload.paymentMethod,
+    status: payload.status || 'Confirmed',
+    subtotalCents,
+    deliveryCents,
+    discountCents,
+    advanceCents,
+    balanceCents,
+    isPaid,
+    totalCents,
+    notes: (payload.notes || '').trim(),
+    createdAt: now,
+    items,
+    ...payload.attribution,
+  };
+
+  if (catalogOrder) {
+    const idx = store.orders.findIndex((o) => o.id === catalogOrder!.id);
+    if (idx >= 0) store.orders[idx] = finalOrder;
+  } else {
+    store.orders.unshift(finalOrder);
+  }
+  return finalOrder;
+}
+
+export function updateOrderAdminRecord(
+  store: StoreData,
+  orderId: string,
+  patch: {
+    status?: OrderStatus;
+    advanceCents?: number;
+    courierPartner?: string;
+    trackingAwb?: string;
+    trackingUrl?: string;
+  }
+): Order {
+  const order = store.orders.find((o) => o.id === orderId);
+  if (!order) throw new Error('Order not found');
+  if (patch.status) order.status = patch.status;
+  if (typeof patch.advanceCents === 'number' && Number.isFinite(patch.advanceCents)) {
+    const clampedAdv = Math.max(0, Math.min(order.totalCents, Math.round(patch.advanceCents)));
+    order.advanceCents = clampedAdv;
+    order.balanceCents = Math.max(0, order.totalCents - clampedAdv);
+    order.isPaid = order.balanceCents === 0;
+  }
+  if (typeof patch.courierPartner === 'string') order.courierPartner = patch.courierPartner.trim();
+  if (typeof patch.trackingAwb === 'string') order.trackingAwb = patch.trackingAwb.trim();
+  if (typeof patch.trackingUrl === 'string') order.trackingUrl = patch.trackingUrl.trim();
+  return order;
+}
+
+export function deleteOrderRecord(store: StoreData, orderId: string): boolean {
+  const idx = store.orders.findIndex((o) => o.id === orderId);
+  if (idx === -1) return false;
+  store.orders.splice(idx, 1);
+  return true;
 }

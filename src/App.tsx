@@ -3,21 +3,29 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronRight, Leaf, LogOut, MapPin, Phone, Trees } from 'lucide-react';
 import { Header, type ActivePage, type LowStockAlertItem } from './components/Header.tsx';
 import { HomePage } from './components/HomePage.tsx';
 import { ProductsPage } from './components/ProductsPage.tsx';
-import { AboutPage } from './components/AboutPage.tsx';
-import { ContactPage } from './components/ContactPage.tsx';
-import { OrderTrackerView } from './components/OrderTrackerView.tsx';
-import { InventoryWorkspace } from './components/InventoryWorkspace.tsx';
-import { ProductFullPage } from './components/ProductFullPage.tsx';
-import { WishlistView } from './components/WishlistView.tsx';
 import { CartDrawer } from './components/CartDrawer.tsx';
-import { AdminLoginPage } from './components/AdminLoginPage.tsx';
+import { getCurrentCustomer, logoutCustomer, saveCustomerOrder, type CustomerUser } from './lib/customerAuth.ts';
 import { storeApi } from './lib/storeApi.ts';
 import { isSupabaseConfigured } from './lib/supabase.ts';
+
+const AboutPage = lazy(() => import('./components/AboutPage.tsx').then((m) => ({ default: m.AboutPage })));
+const ContactPage = lazy(() => import('./components/ContactPage.tsx').then((m) => ({ default: m.ContactPage })));
+const OrderTrackerView = lazy(() => import('./components/OrderTrackerView.tsx').then((m) => ({ default: m.OrderTrackerView })));
+const InventoryWorkspace = lazy(() => import('./components/InventoryWorkspace.tsx').then((m) => ({ default: m.InventoryWorkspace })));
+const ProductFullPage = lazy(() => import('./components/ProductFullPage.tsx').then((m) => ({ default: m.ProductFullPage })));
+const WishlistView = lazy(() => import('./components/WishlistView.tsx').then((m) => ({ default: m.WishlistView })));
+const CartPage = lazy(() => import('./components/CartPage.tsx').then((m) => ({ default: m.CartPage })));
+const CustomerAuthPage = lazy(() => import('./components/CustomerAuthPage.tsx').then((m) => ({ default: m.CustomerAuthPage })));
+const UserProfilePage = lazy(() => import('./components/UserProfilePage.tsx').then((m) => ({ default: m.UserProfilePage })));
+const DealerPortalView = lazy(() => import('./components/DealerPortalView.tsx').then((m) => ({ default: m.DealerPortalView })));
+const EmployeePortalView = lazy(() => import('./components/EmployeePortalView.tsx').then((m) => ({ default: m.EmployeePortalView })));
+const AdminLoginPage = lazy(() => import('./components/AdminLoginPage.tsx').then((m) => ({ default: m.AdminLoginPage })));
+const LegalPage = lazy(() => import('./components/LegalPage.tsx').then((m) => ({ default: m.LegalPage })));
 import type {
   BedVariant,
   CartItem,
@@ -69,6 +77,7 @@ export default function App() {
   const [cart, setCart] = useState<CartItem[]>(loadInitialCart);
   const [cartOpen, setCartOpen] = useState(false);
   const [trackingOrderNumber, setTrackingOrderNumber] = useState('');
+  const [currentUser, setCurrentUser] = useState<CustomerUser | null>(() => getCurrentCustomer());
 
   const loadAllData = useCallback(async (adminOverride?: boolean) => {
     setError('');
@@ -157,7 +166,13 @@ export default function App() {
         if (match) { setActivePage('storefront'); setSelectedProductId(match.id); }
       } else if (hash === '#wishlist') { setSelectedProductId(null); setActivePage('wishlist'); }
       else if (hash === '#track') { setSelectedProductId(null); setActivePage('track'); }
+      else if (hash === '#profile' || hash === '#account') { setSelectedProductId(null); setActivePage('profile'); }
+      else if (hash === '#dealer') { setSelectedProductId(null); setActivePage('dealer'); }
+      else if (hash === '#cart') { setSelectedProductId(null); setActivePage('cart'); }
       else if (hash === '#admin') { setSelectedProductId(null); setActivePage('admin'); }
+      else if (hash === '#privacy') { setSelectedProductId(null); setActivePage('privacy'); }
+      else if (hash === '#terms') { setSelectedProductId(null); setActivePage('terms'); }
+      else if (hash === '#warranty') { setSelectedProductId(null); setActivePage('warranty'); }
       else if (hash === '#inventory') { setSelectedProductId(null); setActivePage('inventory'); }
       else if (hash === '#about') { setSelectedProductId(null); setActivePage('about'); }
       else if (hash === '#contact') { setSelectedProductId(null); setActivePage('contact'); }
@@ -201,7 +216,13 @@ export default function App() {
       about: '#about',
       contact: '#contact',
       track: '#track',
+      profile: '#profile',
+      dealer: '#dealer',
+      cart: '#cart',
       admin: '#admin',
+      privacy: '#privacy',
+      terms: '#terms',
+      warranty: '#warranty',
       inventory: '#inventory',
       wishlist: '#wishlist',
     };
@@ -248,7 +269,11 @@ export default function App() {
     setCart((prev) => prev.filter((i) => i.variantId !== variantId));
   };
 
-  const handleOrderCompleted = () => { setCart([]); loadAllData(); };
+  const handleOrderCompleted = (order?: Order) => {
+    if (order) saveCustomerOrder(order);
+    setCart([]);
+    loadAllData();
+  };
 
   const handleViewOrderTracking = (orderNumber: string) => {
     setSelectedProductId(null);
@@ -260,10 +285,12 @@ export default function App() {
 
   if ((activePage === 'admin' || activePage === 'inventory') && !isAdmin) {
     return (
-      <AdminLoginPage
-        onLogin={handleAdminLogin}
-        onBack={() => handleNavigate('home')}
-      />
+      <Suspense fallback={<div className="min-h-screen bg-[#FAF6EE]" />}>
+        <AdminLoginPage
+          onLogin={handleAdminLogin}
+          onBack={() => handleNavigate('home')}
+        />
+      </Suspense>
     );
   }
 
@@ -280,6 +307,7 @@ export default function App() {
         activePage={activePage}
         cartCount={totalBagCount}
         wishlistCount={savedProducts.length}
+        currentUserName={currentUser?.name}
         lowStockAlerts={lowStockAlerts}
         onNavigate={handleNavigate}
         onSelectProduct={handleOpenProduct}
@@ -287,6 +315,13 @@ export default function App() {
       />
 
       <main id="main-content" className="flex-1">
+        <Suspense
+          fallback={
+            <div className="min-h-[60vh] flex items-center justify-center text-xs text-[#57534E]">
+              Loading…
+            </div>
+          }
+        >
         {/* HOME */}
         {activePage === 'home' && (
           <HomePage
@@ -348,6 +383,78 @@ export default function App() {
           <OrderTrackerView initialOrders={orders} initialLookupNumber={trackingOrderNumber} />
         )}
 
+        {/* CART SECTION */}
+        {activePage === 'cart' && (
+          <CartPage
+            cart={cart}
+            products={products}
+            currentUser={currentUser}
+            onUpdateQty={handleUpdateCartQty}
+            onRemoveItem={handleRemoveCartItem}
+            onContinueShopping={() => handleNavigate('storefront')}
+            onOrderCompleted={handleOrderCompleted}
+            onViewOrderTracking={handleViewOrderTracking}
+          />
+        )}
+
+        {/* USER / DEALER / EMPLOYEE PROFILE (Auth Guarded — without login, show CustomerAuthPage) */}
+        {(activePage === 'profile' || activePage === 'dealer') && !currentUser && (
+          <CustomerAuthPage
+            onAuthenticated={(user) => setCurrentUser(user)}
+            onBack={() => handleNavigate('home')}
+          />
+        )}
+        {(activePage === 'profile' || activePage === 'dealer') &&
+          currentUser &&
+          currentUser.role === 'dealer' && (
+            <DealerPortalView
+              dealer={currentUser}
+              orders={orders}
+              onRefresh={loadAllData}
+              onLogout={() => {
+                logoutCustomer();
+                setCurrentUser(null);
+                handleNavigate('home');
+              }}
+            />
+          )}
+        {activePage === 'profile' && currentUser && currentUser.role === 'employee' && (
+          <EmployeePortalView
+            employee={currentUser}
+            orders={orders}
+            onRefresh={loadAllData}
+            onLogout={() => {
+              logoutCustomer();
+              setCurrentUser(null);
+              handleNavigate('home');
+            }}
+          />
+        )}
+        {activePage === 'profile' &&
+          currentUser &&
+          (currentUser.role === 'user' || currentUser.role === 'admin') && (
+            <UserProfilePage
+              user={currentUser}
+              wishlistCount={savedProducts.length}
+              cartCount={totalBagCount}
+              onUserUpdated={(user) => setCurrentUser(user)}
+              onLogout={() => {
+                logoutCustomer();
+                setCurrentUser(null);
+                handleNavigate('home');
+              }}
+              onNavigateWishlist={() => handleNavigate('wishlist')}
+              onNavigateCart={() => handleNavigate('cart')}
+              onNavigateCollection={() => handleNavigate('storefront')}
+              onTrackOrder={handleViewOrderTracking}
+            />
+          )}
+
+        {/* LEGAL & WARRANTY POLICIES */}
+        {(activePage === 'privacy' || activePage === 'terms' || activePage === 'warranty') && (
+          <LegalPage doc={activePage} onBack={() => handleNavigate('home')} />
+        )}
+
         {/* ADMIN / INVENTORY */}
         {(activePage === 'inventory' || activePage === 'admin') && isAdmin && (
           <div>
@@ -372,6 +479,7 @@ export default function App() {
             />
           </div>
         )}
+        </Suspense>
       </main>
 
       {/* FOOTER */}
@@ -487,6 +595,17 @@ export default function App() {
 
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-white/60">
             <p>© 2026 Teak-In-Furnitures. All rights reserved.</p>
+            <div className="flex flex-wrap items-center gap-4">
+              <button type="button" onClick={() => handleNavigate('privacy')} className="hover:text-[#F5C56B] transition-colors cursor-pointer">
+                Privacy Policy
+              </button>
+              <button type="button" onClick={() => handleNavigate('terms')} className="hover:text-[#F5C56B] transition-colors cursor-pointer">
+                Terms
+              </button>
+              <button type="button" onClick={() => handleNavigate('warranty')} className="hover:text-[#F5C56B] transition-colors cursor-pointer">
+                25-Year Warranty &amp; Returns
+              </button>
+            </div>
             <p className="italic text-white/65">
               Handcrafted in Tamil Nadu — no veneers, no MDF, no shortcuts.
             </p>
@@ -503,6 +622,7 @@ export default function App() {
         onRemoveItem={handleRemoveCartItem}
         onOrderCompleted={handleOrderCompleted}
         onViewOrderTracking={handleViewOrderTracking}
+        onOpenFullCart={() => handleNavigate('cart')}
       />
     </div>
   );
