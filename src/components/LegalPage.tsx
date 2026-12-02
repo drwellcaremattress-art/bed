@@ -31,8 +31,8 @@ const LEGAL_CONTENT: Record<
     ],
   },
   terms: {
-    eyebrow: 'Terms of Sale',
-    title: 'Terms & Conditions',
+    eyebrow: 'Terms of Service',
+    title: 'Terms of Service',
     updated: 'Effective November 2026',
     sections: [
       {
@@ -50,8 +50,8 @@ const LEGAL_CONTENT: Record<
     ],
   },
   warranty: {
-    eyebrow: 'Heirloom Guarantee',
-    title: '25-Year Structural Warranty & Returns',
+    eyebrow: 'Store Policy',
+    title: 'Shipping, Warranty & Return Policy',
     updated: 'Effective November 2026',
     sections: [
       {

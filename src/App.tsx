@@ -114,8 +114,8 @@ export default function App() {
     try { window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart)); } catch { /* ignore */ }
   }, [cart]);
 
-  const handleAdminLogin = async (passcode: string) => {
-    await storeApi.loginAdmin(passcode);
+  const handleAdminLogin = async (identifier: string, password: string) => {
+    await storeApi.loginAdmin(identifier, password);
     await loadAllData(true);
     setActivePage('inventory');
     window.history.pushState(null, '', '#inventory');
@@ -172,7 +172,7 @@ export default function App() {
       else if (hash === '#admin') { setSelectedProductId(null); setActivePage('admin'); }
       else if (hash === '#privacy') { setSelectedProductId(null); setActivePage('privacy'); }
       else if (hash === '#terms') { setSelectedProductId(null); setActivePage('terms'); }
-      else if (hash === '#warranty') { setSelectedProductId(null); setActivePage('warranty'); }
+      else if (hash === '#warranty' || hash === '#policy') { setSelectedProductId(null); setActivePage('warranty'); }
       else if (hash === '#inventory') { setSelectedProductId(null); setActivePage('inventory'); }
       else if (hash === '#about') { setSelectedProductId(null); setActivePage('about'); }
       else if (hash === '#contact') { setSelectedProductId(null); setActivePage('contact'); }
@@ -600,10 +600,10 @@ export default function App() {
                 Privacy Policy
               </button>
               <button type="button" onClick={() => handleNavigate('terms')} className="hover:text-[#F5C56B] transition-colors cursor-pointer">
-                Terms
+                Terms of Service
               </button>
               <button type="button" onClick={() => handleNavigate('warranty')} className="hover:text-[#F5C56B] transition-colors cursor-pointer">
-                25-Year Warranty &amp; Returns
+                Policy
               </button>
             </div>
             <p className="italic text-white/65">

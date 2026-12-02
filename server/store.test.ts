@@ -70,7 +70,7 @@ test('placeOrderRecord deducts stock, logs movement, and applies delivery thresh
 
 test('Express API enforces admin auth and serves Teak-In-Furnitures endpoints', async () => {
   process.env.VITEST_NO_LISTEN = '1';
-  process.env.ADMIN_PASSCODE = 'test-passcode-123';
+  process.env.ADMIN_DEFAULT_PASSWORD = 'AdminTestPassword123';
 
   const app = createApp();
   const server = await new Promise<import('node:http').Server>((resolve) => {
@@ -94,19 +94,22 @@ test('Express API enforces admin auth and serves Teak-In-Furnitures endpoints', 
     const movUnauth = await fetch(`${base}/api/inventory/movements`);
     assert.equal(movUnauth.status, 401);
 
-    // 3. Wrong passcode fails
+    // 3. Wrong admin password fails
     const badLogin = await fetch(`${base}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ passcode: 'wrong' }),
+      body: JSON.stringify({ identifier: '2002dineshmurugan@gmail.com', password: 'wrong' }),
     });
     assert.equal(badLogin.status, 401);
 
-    // 4. Valid passcode sets HttpOnly cookie and grants access
+    // 4. Primary admin (2002dineshmurugan@gmail.com) logs in with password and receives HttpOnly cookie
     const goodLogin = await fetch(`${base}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ passcode: 'test-passcode-123' }),
+      body: JSON.stringify({
+        identifier: '2002dineshmurugan@gmail.com',
+        password: 'AdminTestPassword123',
+      }),
     });
     assert.equal(goodLogin.status, 200);
     const setCookie = goodLogin.headers.get('set-cookie') || '';

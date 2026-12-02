@@ -324,7 +324,7 @@ export function AdminOrdersPanel({
 /* ── 2. DEALERS & EMPLOYEES MANAGEMENT TAB ─────────────────────────────────── */
 
 interface StaffDirectoryPanelProps {
-  role: 'dealer' | 'employee';
+  role: 'admin' | 'dealer' | 'employee';
   orders: Order[];
 }
 
@@ -332,6 +332,7 @@ export function StaffDirectoryPanel({ role, orders }: StaffDirectoryPanelProps) 
   const [users, setUsers] = useState<AppUser[]>([]);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState(genPass());
   const [phone, setPhone] = useState('');
   const [storeName, setStoreName] = useState('');
@@ -361,6 +362,7 @@ export function StaffDirectoryPanel({ role, orders }: StaffDirectoryPanelProps) 
         role,
         name,
         email,
+        username: username.trim() || email.trim().toLowerCase(),
         password,
         phone,
         storeName,
@@ -374,6 +376,7 @@ export function StaffDirectoryPanel({ role, orders }: StaffDirectoryPanelProps) 
       setHandover({ user: created, password });
       setName('');
       setEmail('');
+      setUsername('');
       setPhone('');
       setStoreName('');
       setCity('');
@@ -392,10 +395,15 @@ export function StaffDirectoryPanel({ role, orders }: StaffDirectoryPanelProps) 
         <div className="rounded-2xl bg-[#ECFDF5] border border-[#A7F3D0] p-5 flex flex-wrap items-center justify-between gap-4">
           <div className="text-xs text-[#065F46] space-y-1">
             <p className="font-bold text-sm">
-              {role === 'dealer' ? 'Authorized Dealer' : 'Staff Employee'} Account Ready — {handover.user.name}
+              {role === 'admin'
+                ? 'Admin User'
+                : role === 'dealer'
+                  ? 'Authorized Dealer'
+                  : 'Staff Employee'}{' '}
+              Account Ready — {handover.user.name}
             </p>
             <p className="font-mono">
-              Login: {handover.user.email} · Password: {handover.password}
+              Login: {handover.user.username || handover.user.email} · Password: {handover.password}
               {handover.user.employeeCode ? ` · Code: ${handover.user.employeeCode}` : ''}
             </p>
           </div>
@@ -417,7 +425,13 @@ export function StaffDirectoryPanel({ role, orders }: StaffDirectoryPanelProps) 
       <form onSubmit={handleCreate} className="bg-white border border-[#E6E4DE] rounded-xl p-5 space-y-4">
         <h3 className="font-serif text-xl font-semibold text-[#18181B] flex items-center gap-2">
           <Users className="w-4 h-4 text-[#1F3A2E]" />
-          Create {role === 'dealer' ? 'Authorized Dealer' : 'Staff / Employee'} Account
+          Create{' '}
+          {role === 'admin'
+            ? 'Admin User'
+            : role === 'dealer'
+              ? 'Authorized Dealer'
+              : 'Staff / Employee'}{' '}
+          Account
         </h3>
         {error && <p className="text-xs text-[#B91C1C]">{error}</p>}
         <div className="grid sm:grid-cols-3 gap-3">
@@ -430,11 +444,18 @@ export function StaffDirectoryPanel({ role, orders }: StaffDirectoryPanelProps) 
             className="h-9 px-3 rounded-lg border border-[#E6E4DE] text-xs"
           />
           <input
-            type="text"
+            type="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="Email or Username *"
+            placeholder="Email Address *"
+            className="h-9 px-3 rounded-lg border border-[#E6E4DE] text-xs"
+          />
+          <input
+            type="text"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            placeholder="Username (optional, defaults to email)"
             className="h-9 px-3 rounded-lg border border-[#E6E4DE] text-xs"
           />
           <div className="flex gap-1.5">
@@ -502,7 +523,7 @@ export function StaffDirectoryPanel({ role, orders }: StaffDirectoryPanelProps) 
                 className="h-9 px-3 rounded-lg border border-[#E6E4DE] text-xs"
               />
             </>
-          ) : (
+          ) : role === 'employee' ? (
             <>
               <input
                 type="text"
@@ -519,13 +540,13 @@ export function StaffDirectoryPanel({ role, orders }: StaffDirectoryPanelProps) 
                 className="h-9 px-3 rounded-lg border border-[#E6E4DE] text-xs"
               />
             </>
-          )}
+          ) : null}
         </div>
         <button
           type="submit"
           className="px-5 py-2 rounded-lg bg-[#1F3A2E] text-white text-xs font-semibold cursor-pointer"
         >
-          Create {role === 'dealer' ? 'Dealer' : 'Employee'} Account
+          Create {role === 'admin' ? 'Admin' : role === 'dealer' ? 'Dealer' : 'Employee'} Account
         </button>
       </form>
 

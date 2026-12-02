@@ -11,6 +11,7 @@ import {
   PackagePlus,
   Plus,
   Search,
+  Shield,
   Store,
   Trash2,
   UserCheck,
@@ -30,7 +31,7 @@ import { AddBedModal } from './AddBedModal.tsx';
 import { AdminCreateUserOrderModal } from './AdminCreateUserOrderModal.tsx';
 import { AdminOrdersPanel, OffersMediaPanel, StaffDirectoryPanel } from './AdminTabsSection.tsx';
 
-type InventoryTab = 'stock' | 'catalog' | 'orders' | 'dealers' | 'employees' | 'offers' | 'ledger';
+type InventoryTab = 'stock' | 'catalog' | 'orders' | 'admins' | 'dealers' | 'employees' | 'offers' | 'ledger';
 
 interface InventoryWorkspaceProps {
   products: WoodBedProduct[];
@@ -269,6 +270,7 @@ export function InventoryWorkspace({
     { id: 'stock', label: 'Overview & Stock', icon: Boxes },
     { id: 'catalog', label: 'Products & Inventory', icon: ArrowDownUp },
     { id: 'orders', label: 'Orders & Dispatch', icon: ClipboardList },
+    { id: 'admins', label: 'Admin Users', icon: Shield },
     { id: 'dealers', label: 'Authorized Dealers', icon: Store },
     { id: 'employees', label: 'Staff & Employees', icon: UserCheck },
     { id: 'offers', label: 'Offers & Hero Media', icon: Megaphone },
@@ -279,6 +281,7 @@ export function InventoryWorkspace({
     stock: 'Overview & Stock',
     catalog: 'Products & Inventory',
     orders: 'Orders & Dispatch',
+    admins: 'Admin Users',
     dealers: 'Authorized Dealers',
     employees: 'Staff & Employees',
     offers: 'Offers & Hero Media',
@@ -829,6 +832,10 @@ export function InventoryWorkspace({
                 onRefresh={onRefresh}
                 onOpenCreateModal={() => setCreateOrderOpen(true)}
               />
+            )}
+
+            {activeTab === 'admins' && (
+              <StaffDirectoryPanel role="admin" orders={orders} />
             )}
 
             {activeTab === 'dealers' && (

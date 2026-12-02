@@ -76,6 +76,7 @@ export function ProductFullPage({
   const [quantity, setQuantity] = useState(1);
   const [activeImage, setActiveImage] = useState<string>(product.imageUrl);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [zoomLens, setZoomLens] = useState<{ xPct: number; yPct: number; px: number; py: number } | null>(null);
   const [pincode, setPincode] = useState('');
   const [deliveryEstimate, setDeliveryEstimate] = useState<{
     ok: boolean;
@@ -230,8 +231,19 @@ export function ProductFullPage({
                 })}
               </div>
 
-              {/* Main Large Viewport */}
-              <div className="relative flex-1 rounded-3xl overflow-hidden border-2 border-white bg-[#F6EFE5] shadow-[0_18px_45px_-15px_rgba(31,24,16,0.16)]">
+              {/* Main Large Viewport with Cursor Magnifying Loupe */}
+              <div
+                onMouseMove={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const px = e.clientX - rect.left;
+                  const py = e.clientY - rect.top;
+                  const xPct = Math.min(100, Math.max(0, (px / rect.width) * 100));
+                  const yPct = Math.min(100, Math.max(0, (py / rect.height) * 100));
+                  setZoomLens({ xPct, yPct, px, py });
+                }}
+                onMouseLeave={() => setZoomLens(null)}
+                className="relative flex-1 rounded-3xl overflow-hidden border-2 border-white bg-[#F6EFE5] shadow-[0_18px_45px_-15px_rgba(31,24,16,0.16)] cursor-crosshair"
+              >
                 <div className="aspect-[4/3] sm:aspect-[16/11] w-full overflow-hidden">
                   <ResilientImage
                     src={activeImage}
@@ -239,6 +251,24 @@ export function ProductFullPage({
                     className="w-full h-full object-cover"
                   />
                 </div>
+
+                {/* Cursor-Following Rounded Square Magnifier Loupe */}
+                {zoomLens && (
+                  <div
+                    aria-hidden="true"
+                    className="hidden sm:flex items-center justify-center pointer-events-none absolute z-20 w-48 h-48 rounded-2xl border-2 border-white shadow-[0_20px_50px_rgba(0,0,0,0.35)] bg-no-repeat"
+                    style={{
+                      left: `${zoomLens.px}px`,
+                      top: `${zoomLens.py}px`,
+                      transform: 'translate(-50%, -50%)',
+                      backgroundImage: `url("${activeImage}")`,
+                      backgroundSize: '240%',
+                      backgroundPosition: `${zoomLens.xPct}% ${zoomLens.yPct}%`,
+                    }}
+                  >
+                    <span className="w-3 h-3 rounded-full border border-white/90 bg-white/25 shadow-xs" />
+                  </div>
+                )}
 
                 {/* Expand Button */}
                 <button

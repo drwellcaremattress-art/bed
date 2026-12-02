@@ -417,10 +417,10 @@ export const storeApi = {
     }
   },
 
-  async loginAdmin(passcode: string): Promise<void> {
+  async loginAdmin(identifier: string, password: string): Promise<void> {
     await apiJson<{ authenticated: boolean }>('/api/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ passcode }),
+      body: JSON.stringify({ identifier, password }),
     });
   },
 

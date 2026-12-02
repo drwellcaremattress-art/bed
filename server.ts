@@ -82,40 +82,66 @@ export function createApp() {
 
   // ---------------- ADMIN AUTH ----------------
 
+  async function ensurePrimaryAdmin(): Promise<void> {
+    const store = loadStore();
+    const hasPrimary = (store.users || []).some(
+      (u) => u.email.toLowerCase() === '2002dineshmurugan@gmail.com' && u.role === 'admin'
+    );
+    if (!hasPrimary) {
+      const initialPass = process.env.ADMIN_DEFAULT_PASSWORD?.trim() || 'Admin@2026';
+      const passwordHash = await hashPassword(initialPass);
+      upsertUserRecord(store, {
+        name: 'Dinesh Murugan',
+        email: '2002dineshmurugan@gmail.com',
+        username: '2002dineshmurugan@gmail.com',
+        phone: '+91 94430 00011',
+        role: 'admin',
+        passwordHash,
+      });
+      saveStore(store);
+    }
+  }
+
   app.get('/api/auth/me', (req, res) => {
     const { payload } = extractAuthFromRequest(req);
     res.json({ authenticated: Boolean(payload?.role === 'admin') });
   });
 
-  app.post('/api/auth/login', (req, res) => {
+  app.post('/api/auth/login', async (req, res) => {
     const ip = req.ip || 'unknown';
     if (!checkRateLimit(ip)) {
       res.status(429).json({ error: 'Too many login attempts. Try again in 15 minutes.' });
       return;
     }
 
-    const passcode = asSafeString(req.body?.passcode, 200);
-    const configured = process.env.ADMIN_PASSCODE?.trim();
-    const expected =
-      configured && configured.length > 0
-        ? configured
-        : process.env.NODE_ENV === 'production'
-          ? ''
-          : 'alder-admin';
-
-    if (!expected) {
-      res.status(503).json({ error: 'ADMIN_PASSCODE is not configured on the server.' });
+    await ensurePrimaryAdmin();
+    const identifier = asSafeString(req.body?.identifier || req.body?.email, 160);
+    const password = asSafeString(req.body?.password, 200);
+    if (!identifier || !password) {
+      res.status(400).json({ error: 'Admin email/username and password are required.' });
       return;
     }
 
-    if (!passcode || !timingSafeCompare(passcode, expected)) {
-      res.status(401).json({ error: 'Invalid workshop passcode.' });
+    const store = loadStore();
+    const adminUser = findUserByIdentifier(store, identifier);
+    if (
+      !adminUser ||
+      adminUser.role !== 'admin' ||
+      !adminUser.isActive ||
+      !(await verifyPassword(password, adminUser.passwordHash))
+    ) {
+      res.status(401).json({ error: 'Invalid admin username/email or password.' });
       return;
     }
 
-    const token = signAuthToken({ sub: 'workshop-admin', role: 'admin' });
+    const token = signAuthToken({
+      sub: adminUser.id,
+      role: 'admin',
+      email: adminUser.email,
+      name: adminUser.name,
+    });
     setAuthCookie(res, token);
-    res.json({ authenticated: true });
+    res.json({ authenticated: true, user: sanitizePublicUser(adminUser) });
   });
 
   app.post('/api/auth/logout', (_req, res) => {
@@ -410,7 +436,7 @@ export function createApp() {
   app.post('/api/admin/users', requireAdmin, async (req, res) => {
     try {
       const role = asSafeString(req.body?.role, 20) as UserRole;
-      if (!['dealer', 'employee', 'user'].includes(role)) {
+      if (!['admin', 'dealer', 'employee', 'user'].includes(role)) {
         res.status(400).json({ error: 'Invalid user role.' });
         return;
       }
@@ -625,9 +651,6 @@ async function startServer() {
 
   const port = Number(process.env.PORT) || 3000;
   app.listen(port, '0.0.0.0', () => {
-    if (!process.env.ADMIN_PASSCODE?.trim() && !isProd) {
-      console.warn('[auth] ADMIN_PASSCODE not set — using dev passcode "alder-admin".');
-    }
     console.log(`Teak-In-Furnitures server running on http://0.0.0.0:${port}`);
   });
 }

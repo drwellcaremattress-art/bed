@@ -2,12 +2,13 @@ import { type FormEvent, useState } from 'react';
 import { Lock, LogIn, ArrowLeft } from 'lucide-react';
 
 interface AdminLoginPageProps {
-  onLogin: (passcode: string) => Promise<void>;
+  onLogin: (identifier: string, password: string) => Promise<void>;
   onBack: () => void;
 }
 
 export function AdminLoginPage({ onLogin, onBack }: AdminLoginPageProps) {
-  const [passcode, setPasscode] = useState('');
+  const [identifier, setIdentifier] = useState('2002dineshmurugan@gmail.com');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -16,8 +17,8 @@ export function AdminLoginPage({ onLogin, onBack }: AdminLoginPageProps) {
     setError('');
     setLoading(true);
     try {
-      await onLogin(passcode);
-      setPasscode('');
+      await onLogin(identifier, password);
+      setPassword('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign in failed.');
     } finally {
@@ -45,7 +46,6 @@ export function AdminLoginPage({ onLogin, onBack }: AdminLoginPageProps) {
       {/* Centred card */}
       <div className="flex-1 flex items-center justify-center px-4 py-16">
         <div className="w-full max-w-sm">
-          {/* Lock icon */}
           <div className="flex justify-center mb-8">
             <div className="w-16 h-16 rounded-2xl bg-[#1F3A2E] flex items-center justify-center shadow-lg">
               <Lock className="w-7 h-7 text-white" aria-hidden="true" />
@@ -53,10 +53,10 @@ export function AdminLoginPage({ onLogin, onBack }: AdminLoginPageProps) {
           </div>
 
           <h1 className="font-serif text-3xl font-semibold text-[#18181B] text-center mb-1">
-            Workshop Access
+            Admin Sign-In
           </h1>
           <p className="text-sm text-[#57534E] text-center mb-8">
-            Enter the workshop passcode to manage inventory, orders and the product catalogue.
+            Sign in with your Admin email or username to manage inventory, dealers, staff, and orders.
           </p>
 
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -71,18 +71,37 @@ export function AdminLoginPage({ onLogin, onBack }: AdminLoginPageProps) {
 
             <div>
               <label
-                htmlFor="admin-passcode"
+                htmlFor="admin-identifier"
                 className="block text-xs font-semibold text-[#18181B] mb-1.5"
               >
-                Workshop passcode
+                Admin Email or Username
               </label>
               <input
-                id="admin-passcode"
+                id="admin-identifier"
+                type="text"
+                autoComplete="username"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                placeholder="2002dineshmurugan@gmail.com"
+                required
+                className="w-full h-11 px-3.5 rounded-lg border border-[#D6D3CE] bg-white text-sm text-[#18181B] placeholder-[#A8A29E] focus:outline-none focus:ring-2 focus:ring-[#1F3A2E] focus:border-transparent transition"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="admin-password"
+                className="block text-xs font-semibold text-[#18181B] mb-1.5"
+              >
+                Password
+              </label>
+              <input
+                id="admin-password"
                 type="password"
                 autoComplete="current-password"
-                value={passcode}
-                onChange={(e) => setPasscode(e.target.value)}
-                placeholder="Enter passcode"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter admin password"
                 required
                 className="w-full h-11 px-3.5 rounded-lg border border-[#D6D3CE] bg-white text-sm text-[#18181B] placeholder-[#A8A29E] focus:outline-none focus:ring-2 focus:ring-[#1F3A2E] focus:border-transparent transition"
               />
@@ -90,7 +109,7 @@ export function AdminLoginPage({ onLogin, onBack }: AdminLoginPageProps) {
 
             <button
               type="submit"
-              disabled={loading || !passcode}
+              disabled={loading || !identifier || !password}
               className="w-full h-11 rounded-lg bg-[#1F3A2E] text-white text-sm font-semibold flex items-center justify-center gap-2 hover:bg-[#162920] disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               {loading ? (
@@ -98,12 +117,12 @@ export function AdminLoginPage({ onLogin, onBack }: AdminLoginPageProps) {
               ) : (
                 <LogIn className="w-4 h-4" aria-hidden="true" />
               )}
-              {loading ? 'Signing in…' : 'Enter workshop'}
+              {loading ? 'Signing in…' : 'Sign In to Admin Console'}
             </button>
           </form>
 
           <p className="mt-8 text-center text-[11px] text-[#A8A29E]">
-            Teak-In-Furnitures · Workshop admin portal
+            Teak-In-Furnitures · Admin portal
           </p>
         </div>
       </div>
