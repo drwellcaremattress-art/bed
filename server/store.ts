@@ -37,17 +37,23 @@ export const DEFAULT_OFFERS: SiteOffersConfig = {
   bannerActive: true,
 };
 
-const DEFAULT_STORE_PATH = path.resolve(process.cwd(), 'data', 'store.json');
+const BUNDLED_STORE_PATH = path.resolve(process.cwd(), 'data', 'store.json');
+// shortcut: /tmp/teak-store.json is ephemeral on Vercel serverless; upgrade to Postgres/Supabase for durable writes
+const DEFAULT_STORE_PATH = process.env.VERCEL ? '/tmp/teak-store.json' : BUNDLED_STORE_PATH;
 
 export function loadStore(storePath = DEFAULT_STORE_PATH): StoreData {
   if (!fs.existsSync(storePath)) {
-    const initial: StoreData = {
-      products: structuredClone(SEED_PRODUCTS),
-      orders: structuredClone(SEED_ORDERS),
-      movements: structuredClone(SEED_MOVEMENTS),
-    };
-    saveStore(initial, storePath);
-    return initial;
+    if (process.env.VERCEL && storePath === DEFAULT_STORE_PATH && fs.existsSync(BUNDLED_STORE_PATH)) {
+      fs.copyFileSync(BUNDLED_STORE_PATH, storePath);
+    } else {
+      const initial: StoreData = {
+        products: structuredClone(SEED_PRODUCTS),
+        orders: structuredClone(SEED_ORDERS),
+        movements: structuredClone(SEED_MOVEMENTS),
+      };
+      saveStore(initial, storePath);
+      return initial;
+    }
   }
   const raw = fs.readFileSync(storePath, 'utf-8');
   const parsed = JSON.parse(raw) as Partial<StoreData>;

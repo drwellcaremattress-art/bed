@@ -2,7 +2,6 @@ import 'dotenv/config';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createServer as createViteServer } from 'vite';
 import {
   asSafeNumber,
   asSafeString,
@@ -642,6 +641,7 @@ async function startServer() {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   } else {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -655,7 +655,7 @@ async function startServer() {
   });
 }
 
-if (process.env.VITEST_NO_LISTEN !== '1' && !process.argv.some((a) => a.includes('test'))) {
+if (!process.env.VERCEL && process.env.VITEST_NO_LISTEN !== '1' && !process.argv.some((a) => a.includes('test'))) {
   startServer().catch((err) => {
     console.error('Fatal server startup error:', err);
     process.exit(1);

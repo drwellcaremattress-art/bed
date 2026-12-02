@@ -13,9 +13,7 @@ const SESSION_KEY = 'teak_in_customer_session_v2';
 const CUSTOMER_ORDERS_KEY = 'teak_in_customer_orders_v1';
 
 const isStaticMode = () =>
-  !supabase &&
-  (import.meta.env.VITE_STATIC_CATALOG === '1' ||
-    (typeof window !== 'undefined' && window.location.hostname.endsWith('.vercel.app')));
+  !supabase && import.meta.env.VITE_STATIC_CATALOG === '1';
 
 async function hashPassword(password: string, salt: string): Promise<string> {
   const data = new TextEncoder().encode(`${salt}:${password}`);

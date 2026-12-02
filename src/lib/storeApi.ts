@@ -94,10 +94,7 @@ export const storeApi = {
       if (error) throw new Error(error.message);
       return (data || []).map((row) => mapSupabaseProduct(row as Record<string, unknown>));
     }
-    if (
-      import.meta.env.VITE_STATIC_CATALOG === '1' ||
-      (typeof window !== 'undefined' && window.location.hostname.endsWith('.vercel.app'))
-    ) {
+    if (import.meta.env.VITE_STATIC_CATALOG === '1') {
       return storeFallback.products as WoodBedProduct[];
     }
     try {
@@ -296,10 +293,7 @@ export const storeApi = {
         })),
       }));
     }
-    if (
-      import.meta.env.VITE_STATIC_CATALOG === '1' ||
-      (typeof window !== 'undefined' && window.location.hostname.endsWith('.vercel.app'))
-    ) {
+    if (import.meta.env.VITE_STATIC_CATALOG === '1') {
       const orders = storeFallback.orders as Order[];
       if (orderNumber?.trim()) {
         const needle = orderNumber.trim().toLowerCase();
@@ -339,10 +333,7 @@ export const storeApi = {
       if (orders[0]) return orders[0];
       throw new Error('Order created but could not be loaded.');
     }
-    if (
-      import.meta.env.VITE_STATIC_CATALOG === '1' ||
-      (typeof window !== 'undefined' && window.location.hostname.endsWith('.vercel.app'))
-    ) {
+    if (import.meta.env.VITE_STATIC_CATALOG === '1') {
       const allProducts = storeFallback.products as WoodBedProduct[];
       const items = payload.items.map((item, idx) => {
         for (const prod of allProducts) {
@@ -403,10 +394,7 @@ export const storeApi = {
 
   async checkAdminAuth(): Promise<boolean> {
     if (supabase) return true;
-    if (
-      import.meta.env.VITE_STATIC_CATALOG === '1' ||
-      (typeof window !== 'undefined' && window.location.hostname.endsWith('.vercel.app'))
-    ) {
+    if (import.meta.env.VITE_STATIC_CATALOG === '1') {
       return false;
     }
     try {
