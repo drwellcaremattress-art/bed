@@ -134,6 +134,7 @@ export function createApp() {
     : path.resolve(process.cwd(), 'public', 'uploads');
   fs.mkdirSync(uploadsDir, { recursive: true });
   app.use('/uploads', express.static(uploadsDir));
+  app.use('/api/uploads', express.static(uploadsDir));
 
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -145,6 +146,92 @@ export function createApp() {
 
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', service: 'teak-in-furnitures' });
+  });
+
+  // ---------------- RAZORPAY PAYMENTS ----------------
+
+  const getRazorpayCreds = () => ({
+    keyId: (
+      process.env.RAZORPAY_KEY_ID ||
+      process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID ||
+      process.env.VITE_RAZORPAY_KEY_ID ||
+      ''
+    ).trim(),
+    keySecret: (process.env.RAZORPAY_KEY_SECRET || '').trim(),
+  });
+
+  app.get('/api/payments/razorpay/config', (_req, res) => {
+    const { keyId, keySecret } = getRazorpayCreds();
+    res.json({
+      configured: Boolean(keyId),
+      keyId: keyId || undefined,
+      serverOrdersEnabled: Boolean(keyId && keySecret),
+    });
+  });
+
+  app.post('/api/payments/razorpay/order', async (req, res) => {
+    try {
+      const { keyId, keySecret } = getRazorpayCreds();
+      if (!keyId || !keySecret) {
+        res.status(503).json({ error: 'Razorpay live server credentials are not configured.' });
+        return;
+      }
+      const amountCents = Math.round(asSafeNumber(req.body?.amountCents, 0, 100, 1000000000));
+      if (amountCents < 100) {
+        res.status(400).json({ error: 'Invalid payment amount.' });
+        return;
+      }
+      const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+      const rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${auth}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          amount: amountCents,
+          currency: 'INR',
+          receipt: `tif-${Date.now().toString(36)}`,
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+      const rzpData = (await rzpRes.json()) as { id?: string; amount?: number; currency?: string; error?: { description?: string } };
+      if (!rzpRes.ok || !rzpData.id) {
+        throw new Error(rzpData.error?.description || 'Failed to initialize Razorpay order.');
+      }
+      res.status(201).json({
+        orderId: rzpData.id,
+        amount: rzpData.amount ?? amountCents,
+        currency: rzpData.currency ?? 'INR',
+        keyId,
+      });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to create Razorpay order.' });
+    }
+  });
+
+  app.post('/api/payments/razorpay/verify', (req, res) => {
+    const { keySecret } = getRazorpayCreds();
+    if (!keySecret) {
+      res.status(503).json({ error: 'Razorpay secret not configured.' });
+      return;
+    }
+    const orderId = asSafeString(req.body?.razorpay_order_id, 120);
+    const paymentId = asSafeString(req.body?.razorpay_payment_id, 120);
+    const signature = asSafeString(req.body?.razorpay_signature, 200);
+    if (!orderId || !paymentId || !signature) {
+      res.status(400).json({ error: 'Missing Razorpay signature fields.' });
+      return;
+    }
+    const expected = crypto
+      .createHmac('sha256', keySecret)
+      .update(`${orderId}|${paymentId}`)
+      .digest('hex');
+    if (!timingSafeCompare(expected, signature)) {
+      res.status(400).json({ error: 'Razorpay payment signature verification failed.' });
+      return;
+    }
+    res.json({ verified: true, paymentId, orderId });
   });
 
   // ---------------- ADMIN AUTH ----------------
@@ -254,9 +341,19 @@ export function createApp() {
         res.status(400).json({ error: 'File must be non-empty and under 20 MB.' });
         return;
       }
+
+      // On Vercel serverless, /tmp is ephemeral across instances; return persistent data URI for images <= 600 KB
+      const isImageExt = ['.jpg', '.jpeg', '.png', '.webp'].includes(ext);
+      if (process.env.VERCEL && isImageExt && buffer.length <= 600 * 1024) {
+        const outMime =
+          ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+        res.status(201).json({ url: `data:${outMime};base64,${buffer.toString('base64')}` });
+        return;
+      }
+
       const safeName = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}${ext}`;
       fs.writeFileSync(path.join(uploadsDir, safeName), buffer);
-      res.status(201).json({ url: `/uploads/${safeName}` });
+      res.status(201).json({ url: process.env.VERCEL ? `/api/uploads/${safeName}` : `/uploads/${safeName}` });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Upload failed.' });
     }
@@ -282,8 +379,8 @@ export function createApp() {
               sizeLabel: ALLOWED_SIZES.includes(v?.sizeLabel as BedSize)
                 ? (v.sizeLabel as BedSize)
                 : 'Queen',
-              ...(v?.woodChoice === 'Teak Wood' || v?.woodChoice === 'Magakani Wood'
-                ? { woodChoice: v.woodChoice as 'Teak Wood' | 'Magakani Wood' }
+              ...(v?.woodChoice === 'Teak Wood' || v?.woodChoice === 'Mahogany Wood'
+                ? { woodChoice: v.woodChoice as 'Teak Wood' | 'Mahogany Wood' }
                 : {}),
               dimensionsIn: asSafeString(v?.dimensionsIn, 80) || '60" W × 78" L × 40" H',
               weightLbs: asSafeNumber(v?.weightLbs, 180, 20, 1000),
@@ -294,13 +391,13 @@ export function createApp() {
           : [];
 
       const teakImageUrl = sanitizeUrl(req.body?.teakImageUrl);
-      const magakaniImageUrl = sanitizeUrl(req.body?.magakaniImageUrl);
-      const imageUrl = sanitizeUrl(req.body?.imageUrl) || teakImageUrl || magakaniImageUrl;
+      const mahoganyImageUrl = sanitizeUrl(req.body?.mahoganyImageUrl ?? req.body?.magakaniImageUrl);
+      const imageUrl = sanitizeUrl(req.body?.imageUrl) || teakImageUrl || mahoganyImageUrl;
       const teakGalleryImages = sanitizeUrlList(req.body?.teakGalleryImages);
-      const magakaniGalleryImages = sanitizeUrlList(req.body?.magakaniGalleryImages);
+      const mahoganyGalleryImages = sanitizeUrlList(req.body?.mahoganyGalleryImages ?? req.body?.magakaniGalleryImages);
       const galleryImages = sanitizeUrlList(req.body?.galleryImages);
       const teakVideoUrl = sanitizeUrl(req.body?.teakVideoUrl);
-      const magakaniVideoUrl = sanitizeUrl(req.body?.magakaniVideoUrl);
+      const mahoganyVideoUrl = sanitizeUrl(req.body?.mahoganyVideoUrl ?? req.body?.magakaniVideoUrl);
       const videoUrl = sanitizeUrl(req.body?.videoUrl);
       const variants = parseVariants(req.body?.variants);
 
@@ -327,11 +424,11 @@ export function createApp() {
         ...(typeof req.body?.teakFullWoodExtraCents === 'number'
           ? { teakFullWoodExtraCents: asSafeNumber(req.body.teakFullWoodExtraCents, 1200000, 0, 50000000) }
           : {}),
-        ...(magakaniImageUrl ? { magakaniImageUrl } : {}),
-        ...(magakaniGalleryImages?.length ? { magakaniGalleryImages } : {}),
-        ...(magakaniVideoUrl ? { magakaniVideoUrl } : {}),
-        ...(typeof req.body?.magakaniFullWoodExtraCents === 'number'
-          ? { magakaniFullWoodExtraCents: asSafeNumber(req.body.magakaniFullWoodExtraCents, 1000000, 0, 50000000) }
+        ...(mahoganyImageUrl ? { mahoganyImageUrl } : {}),
+        ...(mahoganyGalleryImages?.length ? { mahoganyGalleryImages } : {}),
+        ...(mahoganyVideoUrl ? { mahoganyVideoUrl } : {}),
+        ...(typeof req.body?.mahoganyFullWoodExtraCents === 'number'
+          ? { mahoganyFullWoodExtraCents: asSafeNumber(req.body.mahoganyFullWoodExtraCents, 1000000, 0, 50000000) }
           : {}),
         ...(galleryImages?.length ? { galleryImages } : {}),
         ...(videoUrl ? { videoUrl } : {}),
@@ -359,8 +456,8 @@ export function createApp() {
         Array.isArray(raw) ? raw.map((u) => sanitizeUrl(u)).filter(Boolean) : undefined;
       const collection = asSafeString(req.body?.collection, 40) as BedCollection;
       const teakImageUrl = sanitizeUrl(req.body?.teakImageUrl);
-      const magakaniImageUrl = sanitizeUrl(req.body?.magakaniImageUrl);
-      const imageUrl = sanitizeUrl(req.body?.imageUrl) || teakImageUrl || magakaniImageUrl;
+      const mahoganyImageUrl = sanitizeUrl(req.body?.mahoganyImageUrl ?? req.body?.magakaniImageUrl);
+      const imageUrl = sanitizeUrl(req.body?.imageUrl) || teakImageUrl || mahoganyImageUrl;
       const rawVariants = Array.isArray(req.body?.variants)
         ? req.body.variants.map((v: Record<string, unknown>) => ({
             ...(typeof v?.id === 'string' && v.id.trim() ? { id: asSafeString(v.id, 60) } : {}),
@@ -368,8 +465,8 @@ export function createApp() {
             sizeLabel: ALLOWED_SIZES.includes(v?.sizeLabel as BedSize)
               ? (v.sizeLabel as BedSize)
               : 'Queen',
-            ...(v?.woodChoice === 'Teak Wood' || v?.woodChoice === 'Magakani Wood'
-              ? { woodChoice: v.woodChoice as 'Teak Wood' | 'Magakani Wood' }
+            ...(v?.woodChoice === 'Teak Wood' || v?.woodChoice === 'Mahogany Wood'
+              ? { woodChoice: v.woodChoice as 'Teak Wood' | 'Mahogany Wood' }
               : {}),
             dimensionsIn: asSafeString(v?.dimensionsIn, 80) || '60" W × 78" L × 40" H',
             weightLbs: asSafeNumber(v?.weightLbs, 180, 20, 1000),
@@ -393,15 +490,15 @@ export function createApp() {
         ...(typeof req.body?.teakFullWoodExtraCents === 'number'
           ? { teakFullWoodExtraCents: asSafeNumber(req.body.teakFullWoodExtraCents, 1200000, 0, 50000000) }
           : {}),
-        ...(typeof req.body?.magakaniImageUrl === 'string' ? { magakaniImageUrl } : {}),
-        ...(Array.isArray(req.body?.magakaniGalleryImages)
-          ? { magakaniGalleryImages: sanitizeUrlList(req.body.magakaniGalleryImages) }
+        ...(typeof req.body?.mahoganyImageUrl === 'string' ? { mahoganyImageUrl } : {}),
+        ...(Array.isArray(req.body?.mahoganyGalleryImages)
+          ? { mahoganyGalleryImages: sanitizeUrlList(req.body.mahoganyGalleryImages) }
           : {}),
-        ...(typeof req.body?.magakaniVideoUrl === 'string'
-          ? { magakaniVideoUrl: sanitizeUrl(req.body.magakaniVideoUrl) }
+        ...(typeof req.body?.mahoganyVideoUrl === 'string'
+          ? { mahoganyVideoUrl: sanitizeUrl(req.body.mahoganyVideoUrl) }
           : {}),
-        ...(typeof req.body?.magakaniFullWoodExtraCents === 'number'
-          ? { magakaniFullWoodExtraCents: asSafeNumber(req.body.magakaniFullWoodExtraCents, 1000000, 0, 50000000) }
+        ...(typeof req.body?.mahoganyFullWoodExtraCents === 'number'
+          ? { mahoganyFullWoodExtraCents: asSafeNumber(req.body.mahoganyFullWoodExtraCents, 1000000, 0, 50000000) }
           : {}),
         ...(Array.isArray(req.body?.galleryImages)
           ? { galleryImages: sanitizeUrlList(req.body.galleryImages) }
@@ -579,7 +676,7 @@ export function createApp() {
         items: items.map((i: Record<string, unknown>) => ({
           variantId: asSafeString(i?.variantId, 100),
           quantity: asSafeNumber(i?.quantity, 1, 1, 50),
-          ...(i?.woodChoice === 'Teak Wood' || i?.woodChoice === 'Magakani Wood'
+          ...(i?.woodChoice === 'Teak Wood' || i?.woodChoice === 'Mahogany Wood'
             ? { woodChoice: i.woodChoice as WoodChoice }
             : {}),
           ...(i?.platformChoice === 'Base' || i?.platformChoice === 'Full Wood'

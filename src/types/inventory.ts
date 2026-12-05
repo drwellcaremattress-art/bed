@@ -2,7 +2,7 @@ export type BedCollection = 'Platform' | 'Canopy' | 'Storage' | 'Headboard';
 
 export type BedSize = 'Single' | 'Diwan' | 'Queen' | 'King' | 'Super King';
 
-export type WoodChoice = 'Teak Wood' | 'Magakani Wood';
+export type WoodChoice = 'Teak Wood' | 'Mahogany Wood';
 
 export type PlatformChoice = 'Plywood Platform' | 'Full Solid Wood';
 
@@ -86,10 +86,10 @@ export interface WoodBedProduct {
   teakGalleryImages?: string[];
   teakVideoUrl?: string;
   teakFullWoodExtraCents?: number;
-  magakaniImageUrl?: string;
-  magakaniGalleryImages?: string[];
-  magakaniVideoUrl?: string;
-  magakaniFullWoodExtraCents?: number;
+  mahoganyImageUrl?: string;
+  mahoganyGalleryImages?: string[];
+  mahoganyVideoUrl?: string;
+  mahoganyFullWoodExtraCents?: number;
   galleryImages?: string[];
   videoUrl?: string;
   suggestedMattressSlugs?: string[];
@@ -225,10 +225,10 @@ export interface CreateBedPayload {
   teakGalleryImages?: string[];
   teakVideoUrl?: string;
   teakFullWoodExtraCents?: number;
-  magakaniImageUrl?: string;
-  magakaniGalleryImages?: string[];
-  magakaniVideoUrl?: string;
-  magakaniFullWoodExtraCents?: number;
+  mahoganyImageUrl?: string;
+  mahoganyGalleryImages?: string[];
+  mahoganyVideoUrl?: string;
+  mahoganyFullWoodExtraCents?: number;
   galleryImages?: string[];
   videoUrl?: string;
   suggestedMattressSlugs?: string[];

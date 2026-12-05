@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,6 +12,7 @@ import {
   updateProductImagesRecord,
 } from './store.ts';
 import { createApp } from '../server.ts';
+import { sanitizeUrl } from './auth.ts';
 import {
   mattressExternalUrl,
   matchMattressVariant,
@@ -338,5 +340,71 @@ test('mattress matching, product suggestedMattressSlugs, and combo customItems o
     );
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('sanitizeUrl allows safe raster data URIs and rejects unsafe schemes', () => {
+  const sampleDataUri = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==';
+  assert.equal(sanitizeUrl(sampleDataUri), sampleDataUri);
+  assert.equal(sanitizeUrl('data:image/svg+xml;base64,PHN2Zz4='), '');
+  assert.equal(sanitizeUrl('javascript:alert(1)'), '');
+  assert.equal(sanitizeUrl('/uploads/test.jpg'), '/uploads/test.jpg');
+});
+
+test('Razorpay config exposes public key only and verify checks HMAC signature', async () => {
+  const prevKey = process.env.RAZORPAY_KEY_ID;
+  const prevSecret = process.env.RAZORPAY_KEY_SECRET;
+  process.env.RAZORPAY_KEY_ID = 'rzp_test_unit123';
+  process.env.RAZORPAY_KEY_SECRET = 'unit_secret_456789';
+
+  const app = createApp();
+  const server = app.listen(0);
+  try {
+    const { port } = server.address() as { port: number };
+    const base = `http://127.0.0.1:${port}`;
+
+    const cfgRes = await fetch(`${base}/api/payments/razorpay/config`);
+    assert.equal(cfgRes.status, 200);
+    const cfg = (await cfgRes.json()) as { configured: boolean; keyId?: string; keySecret?: string; serverOrdersEnabled: boolean };
+    assert.equal(cfg.configured, true);
+    assert.equal(cfg.keyId, 'rzp_test_unit123');
+    assert.equal(cfg.keySecret, undefined);
+    assert.equal(cfg.serverOrdersEnabled, true);
+
+    const orderId = 'order_unit_1';
+    const paymentId = 'pay_unit_1';
+    const validSig = crypto
+      .createHmac('sha256', 'unit_secret_456789')
+      .update(`${orderId}|${paymentId}`)
+      .digest('hex');
+
+    const okRes = await fetch(`${base}/api/payments/razorpay/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        razorpay_order_id: orderId,
+        razorpay_payment_id: paymentId,
+        razorpay_signature: validSig,
+      }),
+    });
+    assert.equal(okRes.status, 200);
+    assert.equal(((await okRes.json()) as { verified: boolean }).verified, true);
+
+    const badRes = await fetch(`${base}/api/payments/razorpay/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        razorpay_order_id: orderId,
+        razorpay_payment_id: paymentId,
+        razorpay_signature: 'deadbeef',
+      }),
+    });
+    assert.equal(badRes.status, 400);
+  } finally {
+    server.close();
+    if (prevKey === undefined) delete process.env.RAZORPAY_KEY_ID;
+    else process.env.RAZORPAY_KEY_ID = prevKey;
+    if (prevSecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+    else process.env.RAZORPAY_KEY_SECRET = prevSecret;
   }
 });

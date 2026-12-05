@@ -5,12 +5,12 @@
       "slug": "royal-cot-mxa0aqtz",
       "name": "royal cot",
       "collection": "Platform",
-      "woodSpecies": "Teak Wood & Magakani Wood",
+      "woodSpecies": "Teak Wood & Mahogany Wood",
       "timberOrigin": "Pollachi & Karaikudi Guild, Tamil Nadu",
       "joineryMethod": "Wedged mortise & tenon",
       "finishType": "Cold-pressed linseed & beeswax",
       "leadTimeDays": 8,
-      "description": "Handcrafted solid wood royal cot available in Teak Wood and Magakani Wood.",
+      "description": "Handcrafted solid wood royal cot available in Teak Wood and Mahogany Wood.",
       "imageUrl": "/src/assets/images/original/WhatsApp%20Image%202026-11-20%20at%204.46.11%20PM(1).jpeg",
       "teakImageUrl": "/src/assets/images/original/WhatsApp%20Image%202026-11-20%20at%204.46.11%20PM(1).jpeg",
       "teakGalleryImages": [
@@ -20,14 +20,14 @@
         "/uploads/1796450535744-8814e96d.jpg"
       ],
       "teakFullWoodExtraCents": 1200000,
-      "magakaniImageUrl": "/src/assets/images/original/WhatsApp%20Image%202026-12-03%20at%201.15.10%20PM(6).jpeg",
-      "magakaniGalleryImages": [
+      "mahoganyImageUrl": "/src/assets/images/original/WhatsApp%20Image%202026-12-03%20at%201.15.10%20PM(6).jpeg",
+      "mahoganyGalleryImages": [
         "/uploads/1796450558534-dce5780a.jpg",
         "/uploads/1796450562312-e6d38fb8.jpg",
         "/uploads/1796450566550-099f2bf5.jpg",
         "/uploads/1796450570218-71429878.jpg"
       ],
-      "magakaniFullWoodExtraCents": 1000000,
+      "mahoganyFullWoodExtraCents": 1000000,
       "isFeatured": true,
       "createdAt": "2026-12-05T06:03:10.295Z",
       "specs": {
@@ -35,7 +35,7 @@
         "legSideHeightIn": "20\"",
         "sideBarSize": "5\" × 2\"",
         "legThickness": "4\" × 4\"",
-        "baseSpec": "Plywood Platform (Full Wood +₹12000 Teak / +₹10000 Magakani)",
+        "baseSpec": "Plywood Platform (Full Wood +₹12000 Teak / +₹10000 Mahogany)",
         "crossBarsCount": 4
       },
       "variants": [
@@ -68,7 +68,7 @@
           "productId": "prod-3b1e41ab",
           "sku": "TN-ROYAL-MGK-QU-1",
           "sizeLabel": "Queen",
-          "woodChoice": "Magakani Wood",
+          "woodChoice": "Mahogany Wood",
           "dimensionsIn": "60\" W × 78\" L × 40\" H",
           "weightLbs": 185,
           "priceCents": 3300000,
@@ -80,7 +80,7 @@
           "productId": "prod-3b1e41ab",
           "sku": "TN-ROYAL-MGK-KI-2",
           "sizeLabel": "King",
-          "woodChoice": "Magakani Wood",
+          "woodChoice": "Mahogany Wood",
           "dimensionsIn": "72\" W × 78\" L × 40\" H",
           "weightLbs": 215,
           "priceCents": 3600000,
@@ -90,7 +90,9 @@
       ],
       "suggestedMattressSlugs": [
         "mona-softy",
-        "ecolatex-6"
+        "luxoria",
+        "memory-dump-6",
+        "memory-dump-8"
       ]
     },
     {
@@ -106,7 +108,7 @@
       "description": "Pure solid Burma Teak (Thekku) cot frame built with wedged mortise & tenon in Tamil Nadu.",
       "imageUrl": "/src/assets/images/original/WhatsApp%20Image%202026-11-20%20at%204.46.11%20PM(1).jpeg",
       "teakImageUrl": "/src/assets/images/original/WhatsApp%20Image%202026-11-20%20at%204.46.11%20PM(1).jpeg",
-      "magakaniImageUrl": "/src/assets/images/original/WhatsApp%20Image%202026-12-03%20at%201.15.10%20PM(6).jpeg",
+      "mahoganyImageUrl": "/src/assets/images/original/WhatsApp%20Image%202026-12-03%20at%201.15.10%20PM(6).jpeg",
       "galleryImages": [
         "/uploads/1796449328084-caee0eb1.jpg"
       ],

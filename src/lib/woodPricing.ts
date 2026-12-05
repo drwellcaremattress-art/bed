@@ -26,9 +26,9 @@ export const WOOD_OPTIONS: Record<WoodChoice, WoodSpecInfo> = {
       'Super King': 4600000,
     },
   },
-  'Magakani Wood': {
-    label: 'Magakani Wood',
-    speciesTitle: 'Magakani Wood (Seasoned Mahogany)',
+  'Mahogany Wood': {
+    label: 'Mahogany Wood',
+    speciesTitle: 'Mahogany Wood (Seasoned South Indian)',
     origin: 'South Indian Kiln-Seasoned Mahogany',
     finish: 'Deep Satin Walnut-Mahogany Lacquer',
     grainNote: 'Dense straight-to-interlocked grain with rich reddish-brown sheen and crisp carving hold.',
@@ -45,14 +45,15 @@ export const WOOD_OPTIONS: Record<WoodChoice, WoodSpecInfo> = {
 
 export function defaultWoodForProduct(woodSpecies: string): WoodChoice {
   const lower = (woodSpecies || '').toLowerCase();
-  if (lower.includes('mahogany') || lower.includes('magakani')) {
-    return 'Magakani Wood';
+  if (lower.includes('mahogany') || lower.includes('magakani') || lower.includes('mahagani')) {
+    return 'Mahogany Wood';
   }
   return 'Teak Wood';
 }
 
 export function normalizeWoodChoice(raw: unknown, fallbackSpecies = ''): WoodChoice {
-  if (raw === 'Teak Wood' || raw === 'Magakani Wood') return raw;
+  if (raw === 'Teak Wood' || raw === 'Mahogany Wood') return raw;
+  if (typeof raw === 'string' && /magakani|mahagani|mahogany/i.test(raw)) return 'Mahogany Wood';
   return defaultWoodForProduct(fallbackSpecies);
 }
 
@@ -71,7 +72,7 @@ export function computeWoodPlatformPriceCents(
 }
 
 export function getFullWoodExtraCents(
-  product: Pick<WoodBedProduct, 'teakFullWoodExtraCents' | 'magakaniFullWoodExtraCents'>,
+  product: Pick<WoodBedProduct, 'teakFullWoodExtraCents' | 'mahoganyFullWoodExtraCents'>,
   woodChoice: WoodChoice
 ): number {
   if (woodChoice === 'Teak Wood') {
@@ -79,9 +80,9 @@ export function getFullWoodExtraCents(
       ? product.teakFullWoodExtraCents
       : WOOD_OPTIONS['Teak Wood'].fullWoodExtraCents;
   }
-  return typeof product.magakaniFullWoodExtraCents === 'number'
-    ? product.magakaniFullWoodExtraCents
-    : WOOD_OPTIONS['Magakani Wood'].fullWoodExtraCents;
+  return typeof product.mahoganyFullWoodExtraCents === 'number'
+    ? product.mahoganyFullWoodExtraCents
+    : WOOD_OPTIONS['Mahogany Wood'].fullWoodExtraCents;
 }
 
 export function getVariantsForWood(product: WoodBedProduct, woodChoice: WoodChoice): BedVariant[] {
@@ -91,7 +92,7 @@ export function getVariantsForWood(product: WoodBedProduct, woodChoice: WoodChoi
 }
 
 export function computeProductVariantPriceCents(
-  product: Pick<WoodBedProduct, 'teakFullWoodExtraCents' | 'magakaniFullWoodExtraCents'>,
+  product: Pick<WoodBedProduct, 'teakFullWoodExtraCents' | 'mahoganyFullWoodExtraCents'>,
   variant: Pick<BedVariant, 'sizeLabel' | 'woodChoice' | 'priceCents'>,
   woodChoice: WoodChoice,
   platformChoice: PlatformChoice
@@ -106,13 +107,13 @@ export function computeProductVariantPriceCents(
 }
 
 export function resolveWoodImageUrl(
-  product: Pick<WoodBedProduct, 'imageUrl' | 'teakImageUrl' | 'magakaniImageUrl'>,
+  product: Pick<WoodBedProduct, 'imageUrl' | 'teakImageUrl' | 'mahoganyImageUrl'>,
   woodChoice: WoodChoice
 ): string {
   if (woodChoice === 'Teak Wood') {
     return product.teakImageUrl || product.imageUrl;
   }
-  return product.magakaniImageUrl || product.imageUrl;
+  return product.mahoganyImageUrl || product.imageUrl;
 }
 
 export function resolveWoodMedia(
@@ -122,9 +123,9 @@ export function resolveWoodMedia(
     | 'teakImageUrl'
     | 'teakGalleryImages'
     | 'teakVideoUrl'
-    | 'magakaniImageUrl'
-    | 'magakaniGalleryImages'
-    | 'magakaniVideoUrl'
+    | 'mahoganyImageUrl'
+    | 'mahoganyGalleryImages'
+    | 'mahoganyVideoUrl'
     | 'galleryImages'
     | 'videoUrl'
   >,
@@ -138,8 +139,8 @@ export function resolveWoodMedia(
     };
   }
   return {
-    mainImage: product.magakaniImageUrl || product.imageUrl,
-    galleryImages: product.magakaniGalleryImages ?? product.galleryImages ?? [],
-    videoUrl: product.magakaniVideoUrl ?? product.videoUrl,
+    mainImage: product.mahoganyImageUrl || product.imageUrl,
+    galleryImages: product.mahoganyGalleryImages ?? product.galleryImages ?? [],
+    videoUrl: product.mahoganyVideoUrl ?? product.videoUrl,
   };
 }

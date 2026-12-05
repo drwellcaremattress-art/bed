@@ -17,6 +17,42 @@ import type {
   WoodChoice,
 } from '../types/inventory.ts';
 
+async function compressImageToBase64(
+  file: File,
+  maxDim = 1280,
+  quality = 0.82
+): Promise<{ dataBase64: string; mimeType: string; ext: string }> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Invalid image file.'));
+      el.src = objectUrl;
+    });
+    const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+    const width = Math.max(1, Math.round(img.width * scale));
+    const height = Math.max(1, Math.round(img.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas unavailable');
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const outMime = file.type === 'image/png' ? 'image/webp' : 'image/jpeg';
+    const dataUrl = canvas.toDataURL(outMime, quality);
+    const commaIdx = dataUrl.indexOf(',');
+    return {
+      dataBase64: commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl,
+      mimeType: outMime,
+      ext: outMime === 'image/webp' ? '.webp' : '.jpg',
+    };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 export function formatCurrency(cents: number): string {
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
@@ -109,21 +145,36 @@ export const storeApi = {
   },
 
   async uploadMedia(file: File): Promise<string> {
-    const dataBase64 = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const res = String(reader.result || '');
-        const commaIdx = res.indexOf(',');
-        resolve(commaIdx >= 0 ? res.slice(commaIdx + 1) : res);
-      };
-      reader.onerror = () => reject(new Error('Failed to read file.'));
-      reader.readAsDataURL(file);
-    });
+    let uploadName = file.name;
+    let uploadMime = file.type;
+    let dataBase64: string;
+
+    // Resize & compress large raster photos client-side so uploads stay fast and within Vercel limits
+    if (/^image\/(jpeg|jpg|png|webp)$/i.test(file.type)) {
+      const compressed = await compressImageToBase64(file);
+      dataBase64 = compressed.dataBase64;
+      uploadMime = compressed.mimeType;
+      if (compressed.ext && !uploadName.toLowerCase().endsWith(compressed.ext)) {
+        uploadName = `${uploadName.replace(/\.[^.]+$/, '')}${compressed.ext}`;
+      }
+    } else {
+      dataBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const res = String(reader.result || '');
+          const commaIdx = res.indexOf(',');
+          resolve(commaIdx >= 0 ? res.slice(commaIdx + 1) : res);
+        };
+        reader.onerror = () => reject(new Error('Failed to read file.'));
+        reader.readAsDataURL(file);
+      });
+    }
+
     const res = await apiJson<{ url: string }>('/api/admin/upload', {
       method: 'POST',
       body: JSON.stringify({
-        filename: file.name,
-        mimeType: file.type,
+        filename: uploadName,
+        mimeType: uploadMime,
         dataBase64,
       }),
     });

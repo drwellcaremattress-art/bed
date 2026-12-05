@@ -75,8 +75,8 @@ export function resolveOrderItemImage(
     products.find((p) => p.id === item.productId) ||
     products.find((p) => p.variants.some((v) => v.id === item.variantId));
   if (cotMatch) {
-    if (item.woodChoice === 'Magakani Wood' && cotMatch.magakaniImageUrl) {
-      return cotMatch.magakaniImageUrl;
+    if (item.woodChoice === 'Mahogany Wood' && cotMatch.mahoganyImageUrl) {
+      return cotMatch.mahoganyImageUrl;
     }
     return cotMatch.teakImageUrl || cotMatch.imageUrl;
   }

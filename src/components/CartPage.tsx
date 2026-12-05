@@ -23,7 +23,7 @@ import type {
 } from '../types/inventory.ts';
 import { formatCurrency, storeApi } from '../lib/storeApi.ts';
 import { mattressExternalUrl, matchMattressVariant, resolveSuggestedMattresses } from '../lib/mattresses.ts';
-import { isRazorpayConfigured, openRazorpayCheckout } from '../lib/payment.ts';
+import { collectRazorpayPaymentNote } from '../lib/payment.ts';
 import { saveCustomerOrder, type CustomerUser } from '../lib/customerAuth.ts';
 import { OrderInvoiceModal } from './OrderInvoiceModal.tsx';
 import { ResilientImage } from './ResilientImage.tsx';
@@ -102,21 +102,13 @@ export function CartPage({
     setErrorMsg('');
     setSubmitting(true);
     try {
-      let paymentNote = notes.trim();
-      if (paymentMethod === 'Card' && isRazorpayConfigured()) {
-        const pay = await openRazorpayCheckout({
-          amountCents: totalCents,
-          customerName,
-          customerEmail,
-          customerPhone,
-          description: `Teak-In-Furnitures (${cart.length} cot frame${cart.length === 1 ? '' : 's'})`,
-        });
-        if (pay.paymentId) {
-          paymentNote = paymentNote
-            ? `${paymentNote} · Razorpay ID: ${pay.paymentId}`
-            : `Razorpay ID: ${pay.paymentId}`;
-        }
-      }
+      const paymentNote = await collectRazorpayPaymentNote(paymentMethod, notes, {
+        amountCents: totalCents,
+        customerName,
+        customerEmail,
+        customerPhone,
+        description: `Teak-In-Furnitures (${cart.length} item${cart.length === 1 ? '' : 's'})`,
+      });
       const cotCart = cart.filter((c) => c.itemType !== 'mattress');
       const mattressCart = cart.filter((c) => c.itemType === 'mattress');
       const order = await storeApi.placeOrder({

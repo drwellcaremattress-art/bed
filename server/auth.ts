@@ -192,15 +192,21 @@ export function asSafeNumber(val: unknown, fallback = 0, min = 0, max = 10000000
   return Math.min(max, Math.max(min, n));
 }
 
+const SAFE_DATA_IMAGE_RE = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i;
+
 export function sanitizeUrl(val: unknown): string {
   if (typeof val !== 'string') return '';
-  const trimmed = val.trim().slice(0, 1000);
+  const trimmed = val.trim();
   if (!trimmed) return '';
-  if (trimmed.startsWith('/')) return trimmed;
+  if (trimmed.length <= 800_000 && SAFE_DATA_IMAGE_RE.test(trimmed)) {
+    return trimmed;
+  }
+  const bounded = trimmed.slice(0, 1000);
+  if (bounded.startsWith('/')) return bounded;
   try {
-    const parsed = new URL(trimmed);
+    const parsed = new URL(bounded);
     if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-      return trimmed;
+      return bounded;
     }
     return '';
   } catch {

@@ -578,7 +578,7 @@ export function AdminCreateUserOrderModal({
                       className="w-full h-9 px-2.5 rounded-lg border border-[#E6E4DE] bg-white text-xs font-medium"
                     >
                       <option value="Teak Wood">Teak Wood</option>
-                      <option value="Magakani Wood">Magakani Wood</option>
+                      <option value="Mahogany Wood">Mahogany Wood</option>
                     </select>
                   </div>
                   <div>

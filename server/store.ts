@@ -106,13 +106,13 @@ export function createProductRecord(store: StoreData, payload: CreateBedPayload)
     ...(typeof payload.teakFullWoodExtraCents === 'number'
       ? { teakFullWoodExtraCents: Math.max(0, Math.round(payload.teakFullWoodExtraCents)) }
       : {}),
-    ...(payload.magakaniImageUrl ? { magakaniImageUrl: payload.magakaniImageUrl.trim() } : {}),
-    ...(Array.isArray(payload.magakaniGalleryImages) && payload.magakaniGalleryImages.length > 0
-      ? { magakaniGalleryImages: payload.magakaniGalleryImages.map((u) => u.trim()).filter(Boolean) }
+    ...(payload.mahoganyImageUrl ? { mahoganyImageUrl: payload.mahoganyImageUrl.trim() } : {}),
+    ...(Array.isArray(payload.mahoganyGalleryImages) && payload.mahoganyGalleryImages.length > 0
+      ? { mahoganyGalleryImages: payload.mahoganyGalleryImages.map((u) => u.trim()).filter(Boolean) }
       : {}),
-    ...(payload.magakaniVideoUrl?.trim() ? { magakaniVideoUrl: payload.magakaniVideoUrl.trim() } : {}),
-    ...(typeof payload.magakaniFullWoodExtraCents === 'number'
-      ? { magakaniFullWoodExtraCents: Math.max(0, Math.round(payload.magakaniFullWoodExtraCents)) }
+    ...(payload.mahoganyVideoUrl?.trim() ? { mahoganyVideoUrl: payload.mahoganyVideoUrl.trim() } : {}),
+    ...(typeof payload.mahoganyFullWoodExtraCents === 'number'
+      ? { mahoganyFullWoodExtraCents: Math.max(0, Math.round(payload.mahoganyFullWoodExtraCents)) }
       : {}),
     ...(Array.isArray(payload.galleryImages) && payload.galleryImages.length > 0
       ? { galleryImages: payload.galleryImages.map((u) => u.trim()).filter(Boolean) }
@@ -158,25 +158,25 @@ export function updateProductImagesRecord(
   if (patch.specs) product.specs = { ...product.specs, ...patch.specs };
   if (patch.imageUrl?.trim()) product.imageUrl = patch.imageUrl.trim();
 
-  const applyUrl = (key: 'teakImageUrl' | 'magakaniImageUrl' | 'teakVideoUrl' | 'magakaniVideoUrl' | 'videoUrl') => {
+  const applyUrl = (key: 'teakImageUrl' | 'mahoganyImageUrl' | 'teakVideoUrl' | 'mahoganyVideoUrl' | 'videoUrl') => {
     if (typeof patch[key] === 'string') {
       product[key] = patch[key]!.trim() || undefined;
     }
   };
   applyUrl('teakImageUrl');
-  applyUrl('magakaniImageUrl');
+  applyUrl('mahoganyImageUrl');
   applyUrl('teakVideoUrl');
-  applyUrl('magakaniVideoUrl');
+  applyUrl('mahoganyVideoUrl');
   applyUrl('videoUrl');
 
-  const applyList = (key: 'teakGalleryImages' | 'magakaniGalleryImages' | 'galleryImages') => {
+  const applyList = (key: 'teakGalleryImages' | 'mahoganyGalleryImages' | 'galleryImages') => {
     if (Array.isArray(patch[key])) {
       const cleaned = patch[key]!.map((u) => u.trim()).filter(Boolean);
       product[key] = cleaned.length > 0 ? cleaned : undefined;
     }
   };
   applyList('teakGalleryImages');
-  applyList('magakaniGalleryImages');
+  applyList('mahoganyGalleryImages');
   applyList('galleryImages');
 
   if (Array.isArray(patch.suggestedMattressSlugs)) {
@@ -189,8 +189,8 @@ export function updateProductImagesRecord(
   if (typeof patch.teakFullWoodExtraCents === 'number') {
     product.teakFullWoodExtraCents = Math.max(0, Math.round(patch.teakFullWoodExtraCents));
   }
-  if (typeof patch.magakaniFullWoodExtraCents === 'number') {
-    product.magakaniFullWoodExtraCents = Math.max(0, Math.round(patch.magakaniFullWoodExtraCents));
+  if (typeof patch.mahoganyFullWoodExtraCents === 'number') {
+    product.mahoganyFullWoodExtraCents = Math.max(0, Math.round(patch.mahoganyFullWoodExtraCents));
   }
 
   if (Array.isArray(patch.variants) && patch.variants.length > 0) {
@@ -381,7 +381,7 @@ export function placeOrderRecord(store: StoreData, payload: PlaceOrderPayload): 
           ? { specsLabel: `${r.woodChoice} · ${r.platformChoice}` }
           : {}),
         imageUrl:
-          (r.woodChoice === 'Magakani Wood' ? r.product.magakaniImageUrl : r.product.teakImageUrl) ||
+          (r.woodChoice === 'Mahogany Wood' ? r.product.mahoganyImageUrl : r.product.teakImageUrl) ||
           r.product.imageUrl,
       })),
       ...customItems.map((c) => ({

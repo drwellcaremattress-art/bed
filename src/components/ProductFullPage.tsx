@@ -385,7 +385,7 @@ export function ProductFullPage({
             {/* Gold Pill Badge */}
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-r from-[#F9E7BA] via-[#F2D794] to-[#E9C46A]/85 border border-[#D4A14A]/70 text-[11px] font-bold text-[#4A3310] shadow-2xs">
               <Crown className="w-3.5 h-3.5 text-[#8A5A14]" aria-hidden="true" />
-              <span>Premium {isTeak ? 'Teak' : 'Magakani'} Collection</span>
+              <span>Premium {isTeak ? 'Teak' : 'Mahogany'} Collection</span>
             </div>
 
             <div>
@@ -455,7 +455,7 @@ export function ProductFullPage({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {(['Teak Wood', 'Magakani Wood'] as WoodChoice[]).map((wc) => {
+                {(['Teak Wood', 'Mahogany Wood'] as WoodChoice[]).map((wc) => {
                   const opt = WOOD_OPTIONS[wc];
                   const active = selectedWood === wc;
                   const swatchSrc = resolveWoodImageUrl(product, wc);

@@ -22,7 +22,7 @@ interface AddBedModalProps {
 
 const DEFAULT_TEAK_PHOTO =
   '/src/assets/images/original/WhatsApp%20Image%202026-11-20%20at%204.46.11%20PM(1).jpeg';
-const DEFAULT_MAGAKANI_PHOTO =
+const DEFAULT_MAHOGANY_PHOTO =
   '/src/assets/images/original/WhatsApp%20Image%202026-12-03%20at%201.15.10%20PM(6).jpeg';
 
 const DIMENSIONS_BY_SIZE: Record<BedSize, { dimensionsIn: string; weightLbs: number }> = {
@@ -52,7 +52,7 @@ interface WoodBranchDraft {
 function makeDefaultBranch(wood: WoodChoice): WoodBranchDraft {
   const isTeak = wood === 'Teak Wood';
   return {
-    imageUrl: isTeak ? DEFAULT_TEAK_PHOTO : DEFAULT_MAGAKANI_PHOTO,
+    imageUrl: isTeak ? DEFAULT_TEAK_PHOTO : DEFAULT_MAHOGANY_PHOTO,
     galleryImages: [],
     videoUrl: '',
     fullWoodExtraRupees: String(WOOD_OPTIONS[wood].fullWoodExtraCents / 100),
@@ -98,17 +98,17 @@ function buildBranchFromProduct(product: WoodBedProduct, wood: WoodChoice): Wood
 
   const extraCents = isTeak
     ? (product.teakFullWoodExtraCents ?? WOOD_OPTIONS['Teak Wood'].fullWoodExtraCents)
-    : (product.magakaniFullWoodExtraCents ?? WOOD_OPTIONS['Magakani Wood'].fullWoodExtraCents);
+    : (product.mahoganyFullWoodExtraCents ?? WOOD_OPTIONS['Mahogany Wood'].fullWoodExtraCents);
 
   return {
     imageUrl:
-      (isTeak ? product.teakImageUrl : product.magakaniImageUrl) ||
+      (isTeak ? product.teakImageUrl : product.mahoganyImageUrl) ||
       product.imageUrl ||
-      (isTeak ? DEFAULT_TEAK_PHOTO : DEFAULT_MAGAKANI_PHOTO),
+      (isTeak ? DEFAULT_TEAK_PHOTO : DEFAULT_MAHOGANY_PHOTO),
     galleryImages: isTeak
       ? (product.teakGalleryImages ?? product.galleryImages ?? [])
-      : (product.magakaniGalleryImages ?? []),
-    videoUrl: (isTeak ? (product.teakVideoUrl ?? product.videoUrl) : product.magakaniVideoUrl) || '',
+      : (product.mahoganyGalleryImages ?? []),
+    videoUrl: (isTeak ? (product.teakVideoUrl ?? product.videoUrl) : product.mahoganyVideoUrl) || '',
     fullWoodExtraRupees: String(Math.round(extraCents / 100)),
     variants,
   };
@@ -119,7 +119,7 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
   const [collection, setCollection] = useState<BedCollection>('Platform');
   const [activeWoodTab, setActiveWoodTab] = useState<WoodChoice>('Teak Wood');
   const [teak, setTeak] = useState<WoodBranchDraft>(() => makeDefaultBranch('Teak Wood'));
-  const [magakani, setMagakani] = useState<WoodBranchDraft>(() => makeDefaultBranch('Magakani Wood'));
+  const [mahogany, setMahogany] = useState<WoodBranchDraft>(() => makeDefaultBranch('Mahogany Wood'));
   const [headSideHeightIn, setHeadSideHeightIn] = useState('40"');
   const [legSideHeightIn, setLegSideHeightIn] = useState('20"');
   const [sideBarSize, setSideBarSize] = useState('5" × 2"');
@@ -139,7 +139,7 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
       setName(editProduct.name);
       setCollection(editProduct.collection);
       setTeak(buildBranchFromProduct(editProduct, 'Teak Wood'));
-      setMagakani(buildBranchFromProduct(editProduct, 'Magakani Wood'));
+      setMahogany(buildBranchFromProduct(editProduct, 'Mahogany Wood'));
       setHeadSideHeightIn(editProduct.specs?.headSideHeightIn || '40"');
       setLegSideHeightIn(editProduct.specs?.legSideHeightIn || '20"');
       setSideBarSize(editProduct.specs?.sideBarSize || '5" × 2"');
@@ -149,7 +149,7 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
       setName('');
       setCollection('Platform');
       setTeak(makeDefaultBranch('Teak Wood'));
-      setMagakani(makeDefaultBranch('Magakani Wood'));
+      setMahogany(makeDefaultBranch('Mahogany Wood'));
       setHeadSideHeightIn('40"');
       setLegSideHeightIn('20"');
       setSideBarSize('5" × 2"');
@@ -161,10 +161,10 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
   if (!isOpen) return null;
 
   const isTeakTab = activeWoodTab === 'Teak Wood';
-  const branch = isTeakTab ? teak : magakani;
+  const branch = isTeakTab ? teak : mahogany;
   const setBranch = (updater: (prev: WoodBranchDraft) => WoodBranchDraft) => {
     if (isTeakTab) setTeak(updater);
-    else setMagakani(updater);
+    else setMahogany(updater);
   };
 
   const addVariantRow = () => {
@@ -216,7 +216,7 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
   ) => {
     if (!files || files.length === 0) return;
     setErrorMsg('');
-    const woodKey = isTeakTab ? 'teak' : 'magakani';
+    const woodKey = isTeakTab ? 'teak' : 'mahogany';
     setUploadingField(`${woodKey}-${target}`);
     try {
       for (const file of Array.from(files)) {
@@ -239,12 +239,12 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
-    if (!teak.imageUrl.trim() || !magakani.imageUrl.trim()) {
-      setErrorMsg('Please provide photos for both Teak Wood and Magakani Wood.');
+    if (!teak.imageUrl.trim() || !mahogany.imageUrl.trim()) {
+      setErrorMsg('Please provide photos for both Teak Wood and Mahogany Wood.');
       return;
     }
-    if (teak.variants.length === 0 || magakani.variants.length === 0) {
-      setErrorMsg('Both Teak Wood and Magakani Wood must have at least one size variant.');
+    if (teak.variants.length === 0 || mahogany.variants.length === 0) {
+      setErrorMsg('Both Teak Wood and Mahogany Wood must have at least one size variant.');
       return;
     }
     setSaving(true);
@@ -272,14 +272,14 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
       const payload: CreateBedPayload = {
         name: cleanName,
         collection,
-        woodSpecies: editProduct?.woodSpecies || 'Teak Wood & Magakani Wood',
+        woodSpecies: editProduct?.woodSpecies || 'Teak Wood & Mahogany Wood',
         timberOrigin: editProduct?.timberOrigin || 'Pollachi & Karaikudi Guild, Tamil Nadu',
         joineryMethod: editProduct?.joineryMethod || 'Wedged mortise & tenon',
         finishType: editProduct?.finishType || 'Cold-pressed linseed & beeswax',
         leadTimeDays: editProduct?.leadTimeDays || 8,
         description:
           editProduct?.description ||
-          `Handcrafted solid wood ${cleanName} available in Teak Wood and Magakani Wood.`,
+          `Handcrafted solid wood ${cleanName} available in Teak Wood and Mahogany Wood.`,
         imageUrl: teak.imageUrl.trim(),
         teakImageUrl: teak.imageUrl.trim(),
         teakGalleryImages: teak.galleryImages,
@@ -288,24 +288,24 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
           0,
           Math.round((Number(teak.fullWoodExtraRupees) || 0) * 100)
         ),
-        magakaniImageUrl: magakani.imageUrl.trim(),
-        magakaniGalleryImages: magakani.galleryImages,
-        magakaniVideoUrl: magakani.videoUrl.trim(),
-        magakaniFullWoodExtraCents: Math.max(
+        mahoganyImageUrl: mahogany.imageUrl.trim(),
+        mahoganyGalleryImages: mahogany.galleryImages,
+        mahoganyVideoUrl: mahogany.videoUrl.trim(),
+        mahoganyFullWoodExtraCents: Math.max(
           0,
-          Math.round((Number(magakani.fullWoodExtraRupees) || 0) * 100)
+          Math.round((Number(mahogany.fullWoodExtraRupees) || 0) * 100)
         ),
         specs: {
           headSideHeightIn: headSideHeightIn.trim() || '40"',
           legSideHeightIn: legSideHeightIn.trim() || '20"',
           sideBarSize: sideBarSize.trim() || '5" × 2"',
           legThickness: legThickness.trim() || '4" × 4"',
-          baseSpec: `Plywood Platform (Full Wood +₹${teak.fullWoodExtraRupees || '12000'} Teak / +₹${magakani.fullWoodExtraRupees || '10000'} Magakani)`,
+          baseSpec: `Plywood Platform (Full Wood +₹${teak.fullWoodExtraRupees || '12000'} Teak / +₹${mahogany.fullWoodExtraRupees || '10000'} Mahogany)`,
           crossBarsCount: 4,
         },
         variants: [
           ...mapVariants(teak.variants, 'Teak Wood', 'TEK'),
-          ...mapVariants(magakani.variants, 'Magakani Wood', 'MGK'),
+          ...mapVariants(mahogany.variants, 'Mahogany Wood', 'MHG'),
         ],
         suggestedMattressSlugs,
       };
@@ -394,12 +394,12 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
             </div>
           </div>
 
-          {/* Step 2: Wood Tabs (Everything Separate for Teak Wood vs Magakani Wood) */}
+          {/* Step 2: Wood Tabs (Everything Separate for Teak Wood vs Mahogany Wood) */}
           <div className="rounded-2xl bg-white border border-[#E2CFA8] overflow-hidden shadow-2xs">
             <div className="p-3 bg-[#FAF6EE] border-b border-[#E2CFA8] grid grid-cols-2 gap-2.5">
-              {(['Teak Wood', 'Magakani Wood'] as WoodChoice[]).map((wc) => {
+              {(['Teak Wood', 'Mahogany Wood'] as WoodChoice[]).map((wc) => {
                 const active = activeWoodTab === wc;
-                const b = wc === 'Teak Wood' ? teak : magakani;
+                const b = wc === 'Teak Wood' ? teak : mahogany;
                 return (
                   <button
                     key={wc}

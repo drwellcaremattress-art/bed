@@ -10,6 +10,7 @@ import type {
   WoodBedProduct,
 } from '../types/inventory.ts';
 import { formatCurrency, storeApi } from '../lib/storeApi.ts';
+import { collectRazorpayPaymentNote } from '../lib/payment.ts';
 import { mattressExternalUrl, matchMattressVariant, resolveSuggestedMattresses } from '../lib/mattresses.ts';
 import { ResilientImage } from './ResilientImage.tsx';
 
@@ -96,6 +97,13 @@ export function CartDrawer({
     setErrorMsg('');
     setSubmitting(true);
     try {
+      const paymentNote = await collectRazorpayPaymentNote(paymentMethod, notes, {
+        amountCents: totalCents,
+        customerName,
+        customerEmail,
+        customerPhone,
+        description: `Teak-In-Furnitures (${cart.length} item${cart.length === 1 ? '' : 's'})`,
+      });
       const cotCart = cart.filter((c) => c.itemType !== 'mattress');
       const mattressCart = cart.filter((c) => c.itemType === 'mattress');
       const order = await storeApi.placeOrder({
@@ -105,7 +113,7 @@ export function CartDrawer({
         shippingAddress,
         postalCode,
         paymentMethod,
-        notes,
+        notes: paymentNote,
         items: cotCart.map((c) => ({
           variantId: c.variantId,
           quantity: c.quantity,
