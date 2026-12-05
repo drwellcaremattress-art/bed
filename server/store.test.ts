@@ -8,8 +8,16 @@ import {
   loadStore,
   placeOrderRecord,
   updateOrderStatusRecord,
+  updateProductImagesRecord,
 } from './store.ts';
 import { createApp } from '../server.ts';
+import {
+  mattressExternalUrl,
+  matchMattressVariant,
+  resolveOrderItemImage,
+  resolveSuggestedMattresses,
+} from '../src/lib/mattresses.ts';
+import type { MattressProduct } from '../src/types/inventory.ts';
 
 test('placeOrderRecord deducts stock, logs movement, and applies delivery threshold', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alder-store-'));
@@ -71,6 +79,8 @@ test('placeOrderRecord deducts stock, logs movement, and applies delivery thresh
 test('Express API enforces admin auth and serves Teak-In-Furnitures endpoints', async () => {
   process.env.VITEST_NO_LISTEN = '1';
   process.env.ADMIN_DEFAULT_PASSWORD = 'AdminTestPassword123';
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alder-api-'));
+  process.env.STORE_PATH = path.join(tmpDir, 'store.json');
 
   const app = createApp();
   const server = await new Promise<import('node:http').Server>((resolve) => {
@@ -247,5 +257,86 @@ test('Express API enforces admin auth and serves Teak-In-Furnitures endpoints', 
     });
   } finally {
     server.close();
+    delete process.env.STORE_PATH;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('mattress matching, product suggestedMattressSlugs, and combo customItems order', () => {
+  const catalog: MattressProduct[] = [
+    {
+      slug: 'mona-softy',
+      name: 'Mona Softy',
+      category: 'Foam Mattress',
+      description: 'Soft foam',
+      benefits: ['Comfort'],
+      imageUrl: 'https://example.com/a.jpg',
+      variants: [
+        { size: 'Single', dimensions: '75" x 36"', thicknessCm: 12, priceRupees: 6500, mrpRupees: 8000, sku: 'MS-S' },
+        { size: 'Queen', dimensions: '78" x 60"', thicknessCm: 15, priceRupees: 11500, mrpRupees: 14000, sku: 'MS-Q' },
+      ],
+    },
+    {
+      slug: 'natural-latex-8',
+      name: 'Natural Latex 8',
+      category: 'Latex',
+      description: 'Organic latex',
+      benefits: ['Cool sleep'],
+      imageUrl: 'https://example.com/b.jpg',
+      variants: [
+        { size: 'King', dimensions: '78" x 72"', thicknessCm: 20, priceRupees: 24000, mrpRupees: 28000, sku: 'NL-K' },
+      ],
+    },
+  ];
+
+  assert.equal(matchMattressVariant(catalog[0], 'Queen')?.sku, 'MS-Q');
+  assert.equal(mattressExternalUrl('mona-softy'), 'https://www.drwellcaremattress.com/products/mona-softy');
+  assert.deepEqual(
+    resolveSuggestedMattresses({ suggestedMattressSlugs: ['natural-latex-8'] }, catalog).map((m) => m.slug),
+    ['natural-latex-8']
+  );
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alder-mattress-'));
+  try {
+    const store = loadStore(path.join(tmpDir, 'store.json'));
+    const product = store.products[0];
+    const variant = product.variants[0];
+    const updated = updateProductImagesRecord(store, product.id, {
+      suggestedMattressSlugs: ['mona-softy', 'natural-latex-8', 'mona-softy'],
+    });
+    assert.deepEqual(updated.suggestedMattressSlugs, ['mona-softy', 'natural-latex-8']);
+
+    const comboOrder = placeOrderRecord(store, {
+      customerName: 'Arjun',
+      customerEmail: 'arjun@example.com',
+      customerPhone: '9876543210',
+      shippingAddress: '12 Anna Nagar, Chennai',
+      postalCode: '600040',
+      paymentMethod: 'Card',
+      items: [{ variantId: variant.id, quantity: 1 }],
+      customItems: [
+        {
+          productId: 'dwc-mona-softy',
+          variantId: 'dwc-mona-softy-MS-Q',
+          name: 'Mona Softy Mattress (Dr. Well Care)',
+          sizeLabel: 'Queen',
+          sku: 'MS-Q',
+          quantity: 1,
+          unitPriceCents: 1150000,
+        },
+      ],
+    });
+    assert.equal(comboOrder.items.length, 2);
+    assert.equal(comboOrder.items[1].sku, 'MS-Q');
+    assert.equal(
+      resolveOrderItemImage(comboOrder.items[1], store.products, catalog),
+      'https://example.com/a.jpg'
+    );
+    assert.equal(
+      resolveOrderItemImage(comboOrder.items[0], store.products, catalog),
+      product.teakImageUrl || product.imageUrl
+    );
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

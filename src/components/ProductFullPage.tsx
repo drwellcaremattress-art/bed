@@ -1,33 +1,49 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
-  Award,
+  ArrowRight,
   BedDouble,
   Check,
   Crown,
   Heart,
   Layers,
-  Leaf,
   Maximize2,
   Minus,
-  PackageCheck,
+  MoveDiagonal2,
+  Play,
   Plus,
   Ruler,
   ShieldCheck,
   ShoppingCart,
+  Sparkles,
   Star,
-  Truck,
   X,
 } from 'lucide-react';
-import type { BedSize, BedVariant, WoodBedProduct } from '../types/inventory.ts';
+import type {
+  BedSize,
+  BedVariant,
+  MattressProduct,
+  MattressVariant,
+  PlatformChoice,
+  WoodBedProduct,
+  WoodChoice,
+} from '../types/inventory.ts';
 import { formatCurrency } from '../lib/storeApi.ts';
+import { mattressExternalUrl, matchMattressVariant, resolveSuggestedMattresses } from '../lib/mattresses.ts';
 import { getProductRatingStats } from '../lib/reviews.ts';
+import {
+  computeProductVariantPriceCents,
+  defaultWoodForProduct,
+  getFullWoodExtraCents,
+  getVariantsForWood,
+  resolveWoodImageUrl,
+  resolveWoodMedia,
+  WOOD_OPTIONS,
+} from '../lib/woodPricing.ts';
 import { ResilientImage } from './ResilientImage.tsx';
 import { ProductCard } from './ProductCard.tsx';
 import { ProductReviewsSection } from './ProductReviewsSection.tsx';
 import sideBarImg from '../assets/images/section view/Teak Wood Rail with Measurement Arrow.png';
-import legPostImg from '../assets/images/section view/Wooden Post with Width Measurement Arrow.png';
-import undersideImg from '../assets/images/section view/Wooden Bed Base Underside Supports.png';
 import plywoodImg from '../assets/images/section view/Layered Plywood Corner Close-Up.png';
 
 interface ProductFullPageProps {
@@ -35,10 +51,21 @@ interface ProductFullPageProps {
   allProducts: WoodBedProduct[];
   wishlistIds: string[];
   cartQuantitiesByVariant: Record<string, number>;
+  mattresses?: MattressProduct[];
   onBack: () => void;
   onSelectProduct: (product: WoodBedProduct) => void;
   onToggleWishlist: (productId: string) => void;
-  onAddToCart: (product: WoodBedProduct, variant: BedVariant, quantity: number) => void;
+  onAddToCart: (
+    product: WoodBedProduct,
+    variant: BedVariant,
+    quantity: number,
+    options?: { woodChoice: WoodChoice; platformChoice: PlatformChoice }
+  ) => void;
+  onAddMattressToCart?: (
+    mattress: MattressProduct,
+    variant: MattressVariant,
+    cotSize: BedSize
+  ) => void;
 }
 
 function getFeetWidthGroup(size: BedSize): {
@@ -67,35 +94,40 @@ export function ProductFullPage({
   allProducts,
   wishlistIds,
   cartQuantitiesByVariant,
+  mattresses = [],
   onBack,
   onSelectProduct,
   onToggleWishlist,
   onAddToCart,
+  onAddMattressToCart,
 }: ProductFullPageProps) {
   const [selectedVariantId, setSelectedVariantId] = useState<string>('');
   const [quantity, setQuantity] = useState(1);
   const [activeImage, setActiveImage] = useState<string>(product.imageUrl);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [zoomLens, setZoomLens] = useState<{ xPct: number; yPct: number; px: number; py: number } | null>(null);
-  const [pincode, setPincode] = useState('');
-  const [deliveryEstimate, setDeliveryEstimate] = useState<{
-    ok: boolean;
-    message: string;
-  } | null>(null);
+  const [selectedWood, setSelectedWood] = useState<WoodChoice>(() =>
+    defaultWoodForProduct(product.woodSpecies)
+  );
+  const [selectedPlatform, setSelectedPlatform] = useState<PlatformChoice>('Plywood Platform');
 
   useEffect(() => {
+    const initialWood = defaultWoodForProduct(product.woodSpecies);
+    const woodVars = getVariantsForWood(product, initialWood);
     const firstInStock =
-      product.variants.find((v) => v.stockQuantity > 0) || product.variants[0];
+      woodVars.find((v) => v.stockQuantity > 0) || woodVars[0] || product.variants[0];
     setSelectedVariantId(firstInStock?.id || '');
     setQuantity(1);
-    setActiveImage(product.imageUrl);
+    setSelectedWood(initialWood);
+    setActiveImage(resolveWoodMedia(product, initialWood).mainImage);
     setLightboxOpen(false);
-    setDeliveryEstimate(null);
+    setSelectedPlatform('Plywood Platform');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [product]);
 
+  const woodVariants = getVariantsForWood(product, selectedWood);
   const selectedVariant =
-    product.variants.find((v) => v.id === selectedVariantId) || product.variants[0];
+    woodVariants.find((v) => v.id === selectedVariantId) || woodVariants[0] || product.variants[0];
 
   if (!selectedVariant) return null;
 
@@ -114,58 +146,48 @@ export function ProductFullPage({
   const isOutOfStock = selectedVariant.stockQuantity === 0;
   const isMaxedInBag = !isOutOfStock && remainingAvailable === 0;
   const isWished = wishlistIds.includes(product.id);
-  const isTeak = product.woodSpecies.toLowerCase().includes('teak');
+  const woodSpec = WOOD_OPTIONS[selectedWood];
+  const isTeak = selectedWood === 'Teak Wood';
+  const woodMedia = resolveWoodMedia(product, selectedWood);
+  const suggestedMattresses = resolveSuggestedMattresses(product, mattresses, 3);
+  const woodImageUrl = woodMedia.mainImage;
+  const fullWoodExtraCents = getFullWoodExtraCents(product, selectedWood);
+  const activePriceCents = computeProductVariantPriceCents(
+    product,
+    selectedVariant,
+    selectedWood,
+    selectedPlatform
+  );
   const ratingStats = getProductRatingStats(product.id);
 
   // Subtle compare-at workshop MRP (+12% rounded to nearest 1000 rupees)
-  const compareAtCents = Math.round((selectedVariant.priceCents * 1.125) / 100000) * 100000;
-  const savingsCents = Math.max(0, compareAtCents - selectedVariant.priceCents);
+  const compareAtCents = Math.round((activePriceCents * 1.125) / 100000) * 100000;
+  const savingsCents = Math.max(0, compareAtCents - activePriceCents);
 
   const galleryThumbs = [
-    { src: product.imageUrl, label: product.name },
-    { src: sideBarImg, label: `Side Bar ${specs.sideBarSize}` },
-    { src: legPostImg, label: `Leg Thickness ${specs.legThickness}` },
-    { src: undersideImg, label: 'Underside Center Support Bars' },
-    { src: plywoodImg, label: '18 mm Solid Deck Layering' },
+    { src: woodImageUrl, label: `${product.name} (${selectedWood})`, isVideo: false },
+    ...woodMedia.galleryImages.map((gUrl, idx) => ({
+      src: gUrl,
+      label: `${product.name} View ${idx + 2}`,
+      isVideo: false,
+    })),
+    ...(woodMedia.videoUrl
+      ? [{ src: woodMedia.videoUrl, label: `${product.name} (${selectedWood}) Video`, isVideo: true }]
+      : []),
   ];
+
+  const isVideoActive = Boolean(woodMedia.videoUrl && activeImage === woodMedia.videoUrl);
+  const toYoutubeEmbed = (raw: string): string | null => {
+    const m = raw.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([A-Za-z0-9_-]{6,})/);
+    return m ? `https://www.youtube.com/embed/${m[1]}` : null;
+  };
 
   const handleConfirmAdd = () => {
     if (remainingAvailable <= 0) return;
-    onAddToCart(product, selectedVariant, Math.min(quantity, remainingAvailable));
-  };
-
-  const handleCheckPincode = () => {
-    const clean = pincode.replace(/\D/g, '');
-    if (clean.length !== 6) {
-      setDeliveryEstimate({
-        ok: false,
-        message: 'Enter a valid 6-digit Tamil Nadu pincode (e.g., 600018, 641002).',
-      });
-      return;
-    }
-    const prefix = Number(clean.slice(0, 2));
-    if (prefix >= 60 && prefix <= 64) {
-      const zone =
-        prefix === 60
-          ? 'Chennai & Northern TN'
-          : prefix === 64
-            ? 'Coimbatore, Pollachi & Western TN'
-            : prefix === 62
-              ? 'Madurai, Karaikudi & Southern TN'
-              : 'Central & Delta Tamil Nadu';
-      const freeEligible = selectedVariant.priceCents * quantity >= 5000000;
-      setDeliveryEstimate({
-        ok: true,
-        message: `${zone} (${clean}): Guild carpenter delivery & assembly in ${product.leadTimeDays}–${product.leadTimeDays + 3} days · ${
-          freeEligible ? 'Complimentary delivery' : '₹1,800 guild transit'
-        }`,
-      });
-    } else {
-      setDeliveryEstimate({
-        ok: true,
-        message: `Pincode ${clean}: Pan-India insured crated dispatch in ${product.leadTimeDays + 4}–${product.leadTimeDays + 7} days.`,
-      });
-    }
+    onAddToCart(product, selectedVariant, Math.min(quantity, remainingAvailable), {
+      woodChoice: selectedWood,
+      platformChoice: selectedPlatform,
+    });
   };
 
   const relatedProducts = allProducts
@@ -189,11 +211,10 @@ export function ProductFullPage({
           <button
             type="button"
             onClick={() => onToggleWishlist(product.id)}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer ${
-              isWished
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer ${isWished
                 ? 'border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]'
                 : 'border-[#E2CFA8] bg-white text-[#18181B] hover:bg-[#F3ECE1]'
-            }`}
+              }`}
           >
             <Heart className={`w-3.5 h-3.5 ${isWished ? 'fill-current' : ''}`} aria-hidden="true" />
             <span>{isWished ? 'Saved' : 'Save'}</span>
@@ -202,11 +223,119 @@ export function ProductFullPage({
 
         {/* Main 2-Column Showcase */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
-          {/* LEFT COLUMN: Gallery + Structural Callouts + 4-Card Anatomy + Banner */}
-          <div className="lg:col-span-7 space-y-5">
-            <div className="flex gap-3 sm:gap-4">
-              {/* Vertical Thumbnail Strip */}
-              <div className="hidden sm:flex flex-col gap-2.5 w-16 shrink-0">
+          {/* LEFT COLUMN: Properly Aligned Gallery + Dimensions Bar */}
+          <div className="lg:col-span-7 space-y-4">
+            {/* Main Large Viewport with Cursor Magnifying Loupe or Video Player */}
+            <div
+              onMouseMove={(e) => {
+                if (isVideoActive) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const px = e.clientX - rect.left;
+                const py = e.clientY - rect.top;
+                const xPct = Math.min(100, Math.max(0, (px / rect.width) * 100));
+                const yPct = Math.min(100, Math.max(0, (py / rect.height) * 100));
+                setZoomLens({ xPct, yPct, px, py });
+              }}
+              onMouseLeave={() => setZoomLens(null)}
+              className={`relative w-full rounded-3xl overflow-hidden border border-[#E2CFA8] bg-white shadow-[0_18px_45px_-15px_rgba(31,24,16,0.14)] ${
+                isVideoActive ? '' : 'cursor-crosshair'
+              }`}
+            >
+              <div className="aspect-[4/3] sm:aspect-[16/11] w-full overflow-hidden bg-white p-2 sm:p-4">
+                {isVideoActive ? (
+                  (() => {
+                    const yt = toYoutubeEmbed(activeImage);
+                    return yt ? (
+                      <iframe
+                        src={yt}
+                        title={`${product.name} Video`}
+                        className="w-full h-full rounded-2xl border-0"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                      />
+                    ) : (
+                      <video
+                        src={activeImage}
+                        controls
+                        playsInline
+                        className="w-full h-full rounded-2xl object-contain bg-black"
+                      />
+                    );
+                  })()
+                ) : (
+                  <ResilientImage
+                    src={activeImage}
+                    alt={product.name}
+                    className="w-full h-full object-contain"
+                  />
+                )}
+              </div>
+
+              {/* Cursor-Following Rounded Square Magnifier Loupe */}
+              {!isVideoActive && zoomLens && (
+                <div
+                  aria-hidden="true"
+                  className="hidden sm:flex items-center justify-center pointer-events-none absolute z-20 w-48 h-48 rounded-2xl border-2 border-white shadow-[0_20px_50px_rgba(0,0,0,0.35)] bg-no-repeat"
+                  style={{
+                    left: `${zoomLens.px}px`,
+                    top: `${zoomLens.py}px`,
+                    transform: 'translate(-50%, -50%)',
+                    backgroundImage: `url("${activeImage}")`,
+                    backgroundSize: '240%',
+                    backgroundPosition: `${zoomLens.xPct}% ${zoomLens.yPct}%`,
+                  }}
+                >
+                  <span className="w-3 h-3 rounded-full border border-white/90 bg-white/25 shadow-xs" />
+                </div>
+              )}
+
+              {/* Expand Button */}
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(true)}
+                aria-label="Expand image"
+                className="absolute top-3.5 right-3.5 w-9 h-9 rounded-full bg-white/90 backdrop-blur-sm border border-[#E6DFD3] text-[#18181B] flex items-center justify-center shadow-xs hover:bg-white cursor-pointer"
+              >
+                <Maximize2 className="w-4 h-4" aria-hidden="true" />
+              </button>
+
+              {/* Structural Dimension Callouts on Primary Wood Image */}
+              {activeImage === woodImageUrl && (
+                <>
+                  <div className="hidden sm:block absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#143326] to-[#0D231A] text-white text-center shadow-lg border border-[#D4A14A]/70">
+                    <p className="text-[9px] text-white/85 leading-tight">Head Size</p>
+                    <p className="font-mono text-sm font-bold text-[#F5C56B] mt-0.5">
+                      {specs.headSideHeightIn}
+                    </p>
+                  </div>
+
+                  <div className="hidden sm:block absolute left-[24%] bottom-3 pointer-events-none px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#143326] to-[#0D231A] text-white text-center shadow-lg border border-[#D4A14A]/70">
+                    <p className="text-[9px] text-white/85 leading-tight">Side Box</p>
+                    <p className="font-mono text-xs font-bold text-[#F5C56B]">
+                      {specs.sideBarSize}
+                    </p>
+                  </div>
+
+                  <div className="hidden sm:block absolute left-[52%] bottom-3 pointer-events-none px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#143326] to-[#0D231A] text-white text-center shadow-lg border border-[#D4A14A]/70">
+                    <p className="text-[9px] text-white/85 leading-tight">Leg Thickness</p>
+                    <p className="font-mono text-xs font-bold text-[#F5C56B]">
+                      {specs.legThickness}
+                    </p>
+                  </div>
+
+                  <div className="hidden sm:block absolute right-3 bottom-1/4 pointer-events-none px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#143326] to-[#0D231A] text-white text-center shadow-lg border border-[#D4A14A]/70">
+                    <p className="text-[9px] text-white/85 leading-tight">Leg Size</p>
+                    <p className="font-mono text-sm font-bold text-[#F5C56B] mt-0.5">
+                      {specs.legSideHeightIn}
+                    </p>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Clean Aligned Horizontal Gallery Thumbnails */}
+            {galleryThumbs.length > 1 && (
+              <div className="flex flex-wrap items-center gap-2.5">
                 {galleryThumbs.map((thumb) => {
                   const active = activeImage === thumb.src;
                   return (
@@ -215,178 +344,56 @@ export function ProductFullPage({
                       type="button"
                       onClick={() => setActiveImage(thumb.src)}
                       aria-label={`View ${thumb.label}`}
-                      className={`w-16 h-16 rounded-xl overflow-hidden border-2 transition-all cursor-pointer bg-white ${
+                      className={`w-20 h-16 rounded-xl overflow-hidden border-2 transition-all cursor-pointer bg-white p-0.5 shadow-2xs shrink-0 ${
                         active
-                          ? 'border-[#1F3A2E] ring-2 ring-[#1F3A2E]/20'
+                          ? 'border-[#143326] ring-2 ring-[#D4A14A]/50'
                           : 'border-[#E6DFD3] hover:border-[#C9924A]'
                       }`}
                     >
-                      <ResilientImage
-                        src={thumb.src}
-                        alt={thumb.label}
-                        className="w-full h-full object-cover"
-                      />
+                      {thumb.isVideo ? (
+                        <div className="w-full h-full rounded-lg bg-[#143326] text-[#F5C56B] flex flex-col items-center justify-center gap-0.5">
+                          <Play className="w-4 h-4 fill-current" aria-hidden="true" />
+                          <span className="text-[9px] font-bold uppercase tracking-wider">Video</span>
+                        </div>
+                      ) : (
+                        <ResilientImage
+                          src={thumb.src}
+                          alt={thumb.label}
+                          className="w-full h-full object-contain rounded-lg"
+                        />
+                      )}
                     </button>
                   );
                 })}
               </div>
+            )}
 
-              {/* Main Large Viewport with Cursor Magnifying Loupe */}
-              <div
-                onMouseMove={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const px = e.clientX - rect.left;
-                  const py = e.clientY - rect.top;
-                  const xPct = Math.min(100, Math.max(0, (px / rect.width) * 100));
-                  const yPct = Math.min(100, Math.max(0, (py / rect.height) * 100));
-                  setZoomLens({ xPct, yPct, px, py });
-                }}
-                onMouseLeave={() => setZoomLens(null)}
-                className="relative flex-1 rounded-3xl overflow-hidden border-2 border-white bg-[#F6EFE5] shadow-[0_18px_45px_-15px_rgba(31,24,16,0.16)] cursor-crosshair"
-              >
-                <div className="aspect-[4/3] sm:aspect-[16/11] w-full overflow-hidden">
-                  <ResilientImage
-                    src={activeImage}
-                    alt={product.name}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-
-                {/* Cursor-Following Rounded Square Magnifier Loupe */}
-                {zoomLens && (
-                  <div
-                    aria-hidden="true"
-                    className="hidden sm:flex items-center justify-center pointer-events-none absolute z-20 w-48 h-48 rounded-2xl border-2 border-white shadow-[0_20px_50px_rgba(0,0,0,0.35)] bg-no-repeat"
-                    style={{
-                      left: `${zoomLens.px}px`,
-                      top: `${zoomLens.py}px`,
-                      transform: 'translate(-50%, -50%)',
-                      backgroundImage: `url("${activeImage}")`,
-                      backgroundSize: '240%',
-                      backgroundPosition: `${zoomLens.xPct}% ${zoomLens.yPct}%`,
-                    }}
-                  >
-                    <span className="w-3 h-3 rounded-full border border-white/90 bg-white/25 shadow-xs" />
-                  </div>
-                )}
-
-                {/* Expand Button */}
-                <button
-                  type="button"
-                  onClick={() => setLightboxOpen(true)}
-                  aria-label="Expand image"
-                  className="absolute top-3.5 right-3.5 w-9 h-9 rounded-full bg-white/90 backdrop-blur-sm border border-[#E6DFD3] text-[#18181B] flex items-center justify-center shadow-xs hover:bg-white cursor-pointer"
-                >
-                  <Maximize2 className="w-4 h-4" aria-hidden="true" />
-                </button>
-
-                {/* Structural Dimension Callouts on Primary Image */}
-                {activeImage === product.imageUrl && (
-                  <>
-                    <div className="hidden sm:block absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none px-2.5 py-1.5 rounded-xl bg-[#1F3A2E]/95 text-white text-center shadow-md border border-[#C9924A]/50">
-                      <p className="text-[9px] text-white/80 leading-tight">Head Side</p>
-                      <p className="text-[9px] text-white/80 leading-tight">Height</p>
-                      <p className="font-mono text-sm font-bold text-[#F5C56B] mt-0.5">
-                        {specs.headSideHeightIn}
-                      </p>
-                    </div>
-
-                    <div className="hidden sm:block absolute left-[24%] bottom-3 pointer-events-none px-2.5 py-1 rounded-xl bg-[#1F3A2E]/95 text-white text-center shadow-md border border-[#C9924A]/50">
-                      <p className="text-[9px] text-white/80 leading-tight">Side Bar</p>
-                      <p className="font-mono text-xs font-bold text-[#F5C56B]">
-                        {specs.sideBarSize}
-                      </p>
-                    </div>
-
-                    <div className="hidden sm:block absolute left-[52%] bottom-3 pointer-events-none px-2.5 py-1 rounded-xl bg-[#1F3A2E]/95 text-white text-center shadow-md border border-[#C9924A]/50">
-                      <p className="text-[9px] text-white/80 leading-tight">Leg Thickness</p>
-                      <p className="font-mono text-xs font-bold text-[#F5C56B]">
-                        {specs.legThickness}
-                      </p>
-                    </div>
-
-                    <div className="hidden sm:block absolute right-3 bottom-1/4 pointer-events-none px-2.5 py-1.5 rounded-xl bg-[#1F3A2E]/95 text-white text-center shadow-md border border-[#C9924A]/50">
-                      <p className="text-[9px] text-white/80 leading-tight">Leg Side</p>
-                      <p className="text-[9px] text-white/80 leading-tight">Height</p>
-                      <p className="font-mono text-sm font-bold text-[#F5C56B] mt-0.5">
-                        {specs.legSideHeightIn}
-                      </p>
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
-
-            {/* Mobile Horizontal Thumbnails */}
-            <div className="flex sm:hidden gap-2 overflow-x-auto pb-1">
-              {galleryThumbs.map((thumb) => {
-                const active = activeImage === thumb.src;
-                return (
-                  <button
-                    key={thumb.label}
-                    type="button"
-                    onClick={() => setActiveImage(thumb.src)}
-                    className={`w-14 h-14 rounded-xl overflow-hidden border-2 shrink-0 ${
-                      active ? 'border-[#1F3A2E]' : 'border-[#E6DFD3]'
-                    }`}
-                  >
-                    <ResilientImage src={thumb.src} alt={thumb.label} className="w-full h-full object-cover" />
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* 4-Card Structural Anatomy Strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {[
-                { img: sideBarImg, label: 'Side Bar', value: specs.sideBarSize },
-                { img: legPostImg, label: 'Leg Thickness', value: specs.legThickness },
-                { img: undersideImg, label: widthRule.feetLabel, value: widthRule.centerBarsText },
-                { img: plywoodImg, label: '18 mm Solid Deck', value: `${specs.crossBarsCount} Cross Bars` },
-              ].map((card) => (
-                <div
-                  key={card.label}
-                  className="rounded-2xl overflow-hidden border-2 border-white bg-[#FAF6EE] shadow-2xs flex flex-col"
-                >
-                  <div className="h-24 bg-[#F7F2E8] flex items-center justify-center overflow-hidden">
-                    <img
-                      src={card.img}
-                      alt={card.label}
-                      className="w-full h-full object-contain"
-                      loading="lazy"
-                    />
-                  </div>
-                  <div className="py-2 px-2 text-center bg-white">
-                    <p className="text-[11px] font-medium text-[#57534E] leading-tight">{card.label}</p>
-                    <p className="text-xs font-bold text-[#18181B] leading-tight mt-0.5">{card.value}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Full-Width Dark Green Base Banner */}
-            <div className="rounded-2xl bg-[#1F3A2E] text-white px-4 py-3 flex items-center gap-2.5 shadow-xs">
-              <ShieldCheck className="w-4 h-4 text-[#F5C56B] shrink-0" aria-hidden="true" />
-              <p className="text-xs font-medium">
-                <span className="font-semibold">Full Bed Base:</span> {specs.baseSpec} with Bottom Cross Support ({specs.crossBarsCount} Cross Bars)
-              </p>
+            {/* Overall Dimensions Bar (in place of Full Bed Base banner) */}
+            <div className="rounded-2xl bg-white border border-[#E2CFA8] px-5 py-3.5 flex items-center justify-between gap-4 text-xs sm:text-sm shadow-2xs">
+              <span className="inline-flex items-center gap-2.5 text-[#57534E] font-medium">
+                <Ruler className="w-4 h-4 text-[#143326]" aria-hidden="true" />
+                <span>Overall Dimensions</span>
+              </span>
+              <span className="font-mono font-bold text-[#143326] text-right">
+                {selectedVariant.dimensionsIn}
+              </span>
             </div>
           </div>
 
-          {/* RIGHT COLUMN: Buy Box, Specs & Pincode Checker */}
-          <div className="lg:col-span-5 space-y-5">
+          {/* RIGHT COLUMN: Royal Luxury Buy Box */}
+          <div className="lg:col-span-5 space-y-4">
             {/* Gold Pill Badge */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#F5E6C4] border border-[#E2CFA8] text-[11px] font-semibold text-[#5A421C]">
-              <Crown className="w-3.5 h-3.5 text-[#9A6B21]" aria-hidden="true" />
-              <span>Premium {isTeak ? 'Teak' : 'Mahogany'} Collection</span>
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-r from-[#F9E7BA] via-[#F2D794] to-[#E9C46A]/85 border border-[#D4A14A]/70 text-[11px] font-bold text-[#4A3310] shadow-2xs">
+              <Crown className="w-3.5 h-3.5 text-[#8A5A14]" aria-hidden="true" />
+              <span>Premium {isTeak ? 'Teak' : 'Magakani'} Collection</span>
             </div>
 
             <div>
-              <h1 className="font-serif text-3xl sm:text-4xl lg:text-[2.65rem] font-bold text-[#18181B] leading-[1.08]">
+              <h1 className="font-serif text-3xl sm:text-4xl lg:text-[2.65rem] font-bold text-[#143326] leading-[1.08] tracking-tight">
                 {product.name}
               </h1>
 
-              {/* Rating & Stock Status Row */}
+              {/* Rating & IN STOCK Pill Row */}
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                 <a
                   href="#product-reviews"
@@ -396,91 +403,88 @@ export function ProductFullPage({
                     {Array.from({ length: 5 }).map((_, i) => (
                       <Star
                         key={i}
-                        className={`w-3.5 h-3.5 ${
-                          i < Math.round(ratingStats.average)
+                        className={`w-4 h-4 ${i < Math.round(ratingStats.average)
                             ? 'fill-[#D4A14A] text-[#D4A14A]'
                             : 'text-[#D6D3CE]'
-                        }`}
+                          }`}
                         aria-hidden="true"
                       />
                     ))}
                   </span>
-                  <span className="font-bold">{ratingStats.average.toFixed(1)}</span>
+                  <span className="font-bold text-[#143326]">{ratingStats.average.toFixed(1)}</span>
                   <span className="text-[#57534E]">({ratingStats.count} Reviews)</span>
                 </a>
 
                 <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider ${
-                    isOutOfStock
-                      ? 'bg-[#FEF2F2] text-[#B91C1C]'
-                      : 'bg-[#ECFDF5] text-[#15803D]'
-                  }`}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider shadow-2xs ${isOutOfStock
+                      ? 'bg-[#B91C1C] text-white'
+                      : 'bg-gradient-to-r from-[#143326] to-[#1D4A37] text-white border border-[#D4A14A]/50'
+                    }`}
                 >
-                  <Check className="w-3 h-3" aria-hidden="true" />
+                  <Check className="w-3 h-3 text-[#F5C56B]" aria-hidden="true" />
                   {isOutOfStock ? 'Out of Stock' : 'In Stock'}
                 </span>
               </div>
 
-              {/* Price Row */}
-              <div className="mt-3 flex flex-wrap items-baseline gap-3">
-                <span className="font-sans text-3xl sm:text-4xl font-extrabold text-[#143326] tabular-nums">
-                  {formatCurrency(selectedVariant.priceCents)}
+              {/* Signature Emerald Price Pill Row */}
+              <div className="mt-3.5 flex flex-wrap items-center gap-3">
+                <span className="inline-flex items-center px-5 py-2 rounded-xl bg-gradient-to-r from-[#0F2A1F] via-[#143326] to-[#1D4836] border border-[#D4A14A]/70 shadow-md font-sans text-2xl sm:text-3xl font-extrabold text-[#F5C56B] tabular-nums">
+                  {formatCurrency(activePriceCents)}
                 </span>
-                <span className="text-base text-[#78716C] line-through tabular-nums">
+                <span className="text-base text-[#78716C] line-through tabular-nums font-medium">
                   {formatCurrency(compareAtCents)}
                 </span>
                 {savingsCents > 0 && (
-                  <span className="px-2.5 py-0.5 rounded-md bg-[#F5E6C4] text-[#7A5415] text-xs font-bold tabular-nums">
+                  <span className="px-3.5 py-1 rounded-full bg-gradient-to-r from-[#F9E7BA] to-[#EED18C] border border-[#D4A14A]/70 text-[#5C3D0E] text-xs font-bold tabular-nums shadow-2xs">
                     Save {formatCurrency(savingsCents)}
                   </span>
                 )}
               </div>
             </div>
 
-            <p className="text-sm text-[#57534E] leading-relaxed">{product.description}</p>
-
-            {/* Select Cot Size */}
-            <div>
-              <div className="flex items-center justify-between text-xs mb-2.5">
-                <span className="font-semibold text-[#18181B]">Select Cot Size</span>
-                <span className="inline-flex items-center gap-1 text-[#57534E]">
-                  <BedDouble className="w-3.5 h-3.5" aria-hidden="true" />
-                  {widthRule.feetLabel}
+            {/* Step 1: Select Wood Species */}
+            <div className="rounded-2xl border border-[#E2CFA8] bg-white p-3.5 space-y-2.5 shadow-2xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#143326] uppercase tracking-wider">
+                  <Layers className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
+                  1. Select Wood Species
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#143326] text-[#F5C56B] text-[10px] font-semibold">
+                  {woodSpec.speciesTitle}
                 </span>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                {product.variants.map((variant) => {
-                  const selected = variant.id === selectedVariant.id;
-                  const vFeet = getFeetWidthGroup(variant.sizeLabel).feetLabel;
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {(['Teak Wood', 'Magakani Wood'] as WoodChoice[]).map((wc) => {
+                  const opt = WOOD_OPTIONS[wc];
+                  const active = selectedWood === wc;
+                  const swatchSrc = resolveWoodImageUrl(product, wc);
                   return (
                     <button
-                      key={variant.id}
+                      key={wc}
                       type="button"
                       onClick={() => {
-                        setSelectedVariantId(variant.id);
-                        setQuantity(1);
+                        setSelectedWood(wc);
+                        setActiveImage(swatchSrc);
+                        const nextVars = getVariantsForWood(product, wc);
+                        const sameSize =
+                          nextVars.find((v) => v.sizeLabel === selectedVariant.sizeLabel) ||
+                          nextVars[0];
+                        if (sameSize) setSelectedVariantId(sameSize.id);
                       }}
-                      className={`relative text-left p-3 rounded-xl border-2 transition-all cursor-pointer flex items-center gap-3 ${
-                        selected
-                          ? 'border-[#1F3A2E] bg-white shadow-xs'
-                          : 'border-[#E6DFD3] bg-white/70 hover:border-[#C9924A]'
-                      }`}
+                      className={`relative text-left p-2 rounded-xl border-2 transition-all cursor-pointer flex items-center gap-2.5 ${active
+                          ? 'border-[#143326] bg-gradient-to-r from-[#0F2A1F] to-[#1A4332] text-white shadow-md'
+                          : 'border-[#E2CFA8] bg-[#FAF6EE] text-[#18181B] hover:border-[#C9924A]'
+                        }`}
                     >
-                      <BedDouble className="w-5 h-5 text-[#1F3A2E] shrink-0" aria-hidden="true" />
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#18181B] leading-tight">
-                          {variant.sizeLabel}{' '}
-                          <span className="font-normal text-[#57534E]">{vFeet}</span>
-                        </p>
-                        <p className="text-sm font-extrabold text-[#143326] tabular-nums mt-0.5">
-                          {formatCurrency(variant.priceCents)}
-                        </p>
-                        <p className="text-[10px] text-[#57534E] mt-0.5">
-                          {variant.stockQuantity} in stock
-                        </p>
-                      </div>
-                      {selected && (
-                        <span className="absolute top-2 right-2 w-4 h-4 rounded-full bg-[#1F3A2E] text-white flex items-center justify-center">
+                      <img
+                        src={swatchSrc}
+                        alt={opt.label}
+                        className="w-12 h-8 rounded-lg object-cover border border-white/40 shrink-0"
+                      />
+                      <span className="text-xs font-bold flex-1 truncate">{opt.label}</span>
+                      {active && (
+                        <span className="w-4 h-4 rounded-full bg-[#D4A14A] text-[#143326] flex items-center justify-center shrink-0">
                           <Check className="w-2.5 h-2.5" aria-hidden="true" />
                         </span>
                       )}
@@ -490,54 +494,143 @@ export function ProductFullPage({
               </div>
             </div>
 
-            {/* Clean Spec Table */}
-            <div className="rounded-2xl bg-white border border-[#E6DFD3] divide-y divide-[#F3ECE1] text-xs">
-              {[
-                { icon: Leaf, label: 'Hardwood Species', value: product.woodSpecies },
-                { icon: Award, label: 'Crafted By', value: product.timberOrigin },
-                { icon: Ruler, label: 'Overall Dimensions', value: selectedVariant.dimensionsIn },
-                { icon: Layers, label: 'Center Support Rule', value: widthRule.centerBarsText },
-                { icon: ShieldCheck, label: 'Joinery & Finish', value: `${product.joineryMethod}` },
-                {
-                  icon: PackageCheck,
-                  label: 'Workshop Stock',
-                  value: isOutOfStock ? 'Out of stock' : `In Stock · ${selectedVariant.stockQuantity} frames ready`,
-                  highlight: !isOutOfStock,
-                },
-              ].map((row) => (
-                <div key={row.label} className="px-4 py-2.5 flex items-center justify-between gap-4">
-                  <span className="inline-flex items-center gap-2 text-[#57534E]">
-                    <row.icon className="w-3.5 h-3.5 text-[#1F3A2E]" aria-hidden="true" />
-                    {row.label}
-                  </span>
-                  <span
-                    className={`font-semibold text-right ${
-                      row.highlight ? 'text-[#15803D]' : 'text-[#18181B]'
-                    }`}
-                  >
-                    {row.value}
-                  </span>
-                </div>
-              ))}
+            {/* Step 2: Select Platform Base */}
+            <div className="rounded-2xl border border-[#E2CFA8] bg-white p-3.5 space-y-2.5 shadow-2xs">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#143326] uppercase tracking-wider">
+                <BedDouble className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
+                2. Select Platform Base
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {(['Plywood Platform', 'Full Solid Wood'] as PlatformChoice[]).map((pc) => {
+                  const active = selectedPlatform === pc;
+                  const extraText =
+                    pc === 'Full Solid Wood'
+                      ? `+${formatCurrency(fullWoodExtraCents)} extra`
+                      : 'Standard Included';
+                  const deckImg = pc === 'Full Solid Wood' ? sideBarImg : plywoodImg;
+                  return (
+                    <button
+                      key={pc}
+                      type="button"
+                      onClick={() => setSelectedPlatform(pc)}
+                      className={`relative text-left p-2 rounded-xl border-2 transition-all cursor-pointer flex items-center gap-2.5 ${active
+                          ? 'border-[#143326] bg-gradient-to-r from-[#0F2A1F] to-[#1A4332] text-white shadow-md'
+                          : 'border-[#E2CFA8] bg-[#FAF6EE] text-[#18181B] hover:border-[#C9924A]'
+                        }`}
+                    >
+                      <img
+                        src={deckImg}
+                        alt={pc}
+                        className="w-11 h-8 rounded-lg object-cover bg-white border border-[#E2CFA8] shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold leading-tight truncate">{pc}</p>
+                        <p
+                          className={`text-[10px] font-semibold mt-0.5 ${active
+                              ? 'text-[#F5C56B]'
+                              : pc === 'Full Solid Wood'
+                                ? 'text-[#B45309]'
+                                : 'text-[#15803D]'
+                            }`}
+                        >
+                          {extraText}
+                        </p>
+                      </div>
+                      {active && (
+                        <span className="w-4 h-4 rounded-full bg-[#D4A14A] text-[#143326] flex items-center justify-center shrink-0">
+                          <Check className="w-2.5 h-2.5" aria-hidden="true" />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            {/* Quantity & Add Wood Frame CTA */}
-            <div className="flex items-center gap-3">
-              <div className="inline-flex items-center rounded-xl border border-[#E2CFA8] bg-white h-12 px-1">
+            {/* Step 3: Select Cot Size */}
+            <div className="rounded-2xl border border-[#E2CFA8] bg-white p-3.5 space-y-2.5 shadow-2xs">
+              <div className="flex items-center justify-between text-xs">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#143326] uppercase tracking-wider">
+                  <BedDouble className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
+                  3. Select Cot Size
+                </span>
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FAF6EE] border border-[#E2CFA8] text-[10px] font-semibold text-[#5A421C]">
+                  <BedDouble className="w-3 h-3" aria-hidden="true" />
+                  {widthRule.feetLabel}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                {woodVariants.map((variant) => {
+                  const selected = variant.id === selectedVariant.id;
+                  const vFeet = getFeetWidthGroup(variant.sizeLabel).feetLabel;
+                  const variantDynamicPrice = computeProductVariantPriceCents(
+                    product,
+                    variant,
+                    selectedWood,
+                    selectedPlatform
+                  );
+                  return (
+                    <button
+                      key={variant.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedVariantId(variant.id);
+                        setQuantity(1);
+                      }}
+                      className={`relative text-left p-3 rounded-xl border-2 transition-all cursor-pointer flex items-center gap-2.5 ${selected
+                          ? 'border-[#143326] bg-gradient-to-r from-[#0F2A1F] to-[#1A4332] text-white shadow-md'
+                          : 'border-[#E2CFA8] bg-[#FAF6EE] text-[#18181B] hover:border-[#C9924A]'
+                        }`}
+                    >
+                      <BedDouble
+                        className={`w-5 h-5 shrink-0 ${selected ? 'text-[#F5C56B]' : 'text-[#143326]'}`}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold leading-tight">
+                          {variant.sizeLabel}{' '}
+                          <span className={`font-normal ${selected ? 'text-white/75' : 'text-[#57534E]'}`}>
+                            {vFeet}
+                          </span>
+                        </p>
+                        <p
+                          className={`text-sm font-extrabold tabular-nums mt-0.5 ${selected ? 'text-[#F5C56B]' : 'text-[#143326]'
+                            }`}
+                        >
+                          {formatCurrency(variantDynamicPrice)}
+                        </p>
+                        <p className={`text-[10px] mt-0.5 ${selected ? 'text-white/75' : 'text-[#57534E]'}`}>
+                          {variant.stockQuantity} in stock
+                        </p>
+                      </div>
+                      {selected && (
+                        <span className="w-4 h-4 rounded-full bg-[#D4A14A] text-[#143326] flex items-center justify-center shrink-0">
+                          <Check className="w-2.5 h-2.5" aria-hidden="true" />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Primary Action Row: Quantity + Pill ADD TO CART + SAVE */}
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <div className="inline-flex items-center rounded-full border border-[#E2CFA8] bg-white h-12 px-1.5 shadow-2xs">
                 <button
                   type="button"
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                   aria-label="Decrease quantity"
-                  className="w-9 h-9 flex items-center justify-center text-[#18181B] hover:bg-[#FAF6EE] rounded-lg cursor-pointer"
+                  className="w-8 h-8 flex items-center justify-center text-[#18181B] hover:bg-[#FAF6EE] rounded-full cursor-pointer"
                 >
                   <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
-                <span className="w-8 text-center text-sm font-bold tabular-nums">{quantity}</span>
+                <span className="w-7 text-center text-sm font-bold tabular-nums">{quantity}</span>
                 <button
                   type="button"
                   onClick={() => setQuantity((q) => Math.min(Math.max(1, remainingAvailable), q + 1))}
                   aria-label="Increase quantity"
-                  className="w-9 h-9 flex items-center justify-center text-[#18181B] hover:bg-[#FAF6EE] rounded-lg cursor-pointer"
+                  className="w-8 h-8 flex items-center justify-center text-[#18181B] hover:bg-[#FAF6EE] rounded-full cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
@@ -547,55 +640,207 @@ export function ProductFullPage({
                 type="button"
                 disabled={isOutOfStock || isMaxedInBag}
                 onClick={handleConfirmAdd}
-                className="flex-1 h-12 rounded-xl bg-[#1F3A2E] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-md hover:bg-[#162920] disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                className="flex-1 min-w-[180px] h-12 rounded-full bg-gradient-to-r from-[#0F2A1F] via-[#143326] to-[#1D4836] text-white text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 border border-[#D4A14A]/70 shadow-md hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
               >
-                <ShoppingCart className="w-4 h-4" aria-hidden="true" />
+                <ShoppingCart className="w-4 h-4 text-[#F5C56B]" aria-hidden="true" />
                 <span>
                   {isOutOfStock
                     ? 'Out of Stock'
                     : isMaxedInBag
                       ? 'Max in Bag'
-                      : `Add Wood Frame · ${formatCurrency(selectedVariant.priceCents * quantity)}`}
+                      : `Add to Cart · ${formatCurrency(activePriceCents * quantity)}`}
                 </span>
               </button>
-            </div>
 
-            {/* Pincode Delivery Checker */}
-            <div className="rounded-2xl bg-white border border-[#E6DFD3] p-4 space-y-2.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#18181B]">
-                <Truck className="w-4 h-4 text-[#1F3A2E]" aria-hidden="true" />
-                <span>Check Tamil Nadu Carpenter Delivery</span>
-              </div>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  value={pincode}
-                  onChange={(e) => setPincode(e.target.value)}
-                  placeholder="Enter TN Pincode (e.g., 641002)"
-                  className="flex-1 h-10 px-3 rounded-lg border border-[#E6E4DE] bg-[#FAFAF8] text-xs focus:outline-none focus:border-[#1F3A2E]"
-                />
-                <button
-                  type="button"
-                  onClick={handleCheckPincode}
-                  className="px-4 h-10 rounded-lg border border-[#E2CFA8] bg-[#FAF6EE] text-xs font-semibold text-[#18181B] hover:bg-[#F3ECE1] cursor-pointer"
-                >
-                  Check
-                </button>
-              </div>
-              {deliveryEstimate && (
-                <p
-                  className={`text-[11px] font-medium ${
-                    deliveryEstimate.ok ? 'text-[#15803D]' : 'text-[#B91C1C]'
+              <button
+                type="button"
+                onClick={() => onToggleWishlist(product.id)}
+                className={`h-12 px-5 rounded-full border text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer ${isWished
+                    ? 'border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]'
+                    : 'border-[#E2CFA8] bg-white text-[#143326] hover:bg-[#FAF6EE]'
                   }`}
-                >
-                  {deliveryEstimate.message}
-                </p>
-              )}
+              >
+                <Heart className={`w-4 h-4 ${isWished ? 'fill-current' : ''}`} aria-hidden="true" />
+                <span>{isWished ? 'Saved' : 'Save'}</span>
+              </button>
             </div>
           </div>
         </div>
+
+        {/* Recommended Dr. Well Care Mattresses for this Cot */}
+        {suggestedMattresses.length > 0 && (
+          <section className="mt-14 pt-10 border-t border-[#E6DFD3]">
+            <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
+              <div>
+                <p className="inline-flex items-center gap-1.5 text-[11px] font-mono tracking-[0.2em] uppercase text-[#7A6348] mb-1">
+                  <Sparkles className="w-3.5 h-3.5 text-[#D4A14A]" aria-hidden="true" />
+                  Perfect Fit For {selectedVariant.sizeLabel} ({selectedVariant.dimensionsIn})
+                </p>
+                <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#18181B]">
+                  Recommended Dr. Well Care Mattresses
+                </h2>
+              </div>
+              <a
+                href="https://www.drwellcaremattress.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0077D7] hover:underline underline-offset-4"
+              >
+                <span>Explore Full Mattress Store</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </a>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {suggestedMattresses.map((mattress) => {
+                const matched = matchMattressVariant(mattress, selectedVariant.sizeLabel);
+                const variant = matched || mattress.variants[0];
+                if (!variant) return null;
+                const priceCents = Math.round(variant.priceRupees * 100);
+                const mrpCents = variant.mrpRupees ? Math.round(variant.mrpRupees * 100) : 0;
+                const inBagQty = cartQuantitiesByVariant[`dwc-${mattress.slug}-${variant.sku}`] || 0;
+                const thicknessInches = mattress.thicknessLabel
+                  ? `${mattress.thicknessLabel.replace(/\s*inch(es)?/i, '"')}`
+                  : `${Math.max(4, Math.round(variant.thicknessCm / 2.54))}"`;
+                const rating = mattress.ratingAvg ?? 4.8;
+                const reviewCount = mattress.ratingCount ?? 1200;
+                const warrantyYears = mattress.warrantyYears ?? 5;
+
+                return (
+                  <article
+                    key={mattress.slug}
+                    className="rounded-[26px] border border-[#E5E7EB] bg-white p-4 shadow-[0_10px_30px_-14px_rgba(15,23,42,0.14)] hover:shadow-[0_18px_38px_-14px_rgba(15,23,42,0.2)] transition-shadow flex flex-col justify-between gap-4"
+                  >
+                    <div className="space-y-3.5">
+                      {/* Rounded Photo Container */}
+                      <div className="relative aspect-[4/3] rounded-2xl bg-[#F8FAFC] overflow-hidden border border-[#F1F5F9]">
+                        {mattress.imageUrl && (
+                          <img
+                            src={mattress.imageUrl}
+                            alt={mattress.name}
+                            loading="lazy"
+                            className="w-full h-full object-cover"
+                          />
+                        )}
+                        {onAddMattressToCart && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onAddMattressToCart(mattress, variant, selectedVariant.sizeLabel)
+                            }
+                            title={`Quick add ${mattress.name} (${variant.size}) to bag`}
+                            aria-label={`Add ${mattress.name} (${variant.size}) to bag`}
+                            className={`absolute top-2.5 right-2.5 w-9 h-9 rounded-full shadow-md flex items-center justify-center transition-colors cursor-pointer ${
+                              inBagQty > 0
+                                ? 'bg-[#143326] text-white'
+                                : 'bg-white/95 text-[#334155] hover:bg-[#0077D7] hover:text-white'
+                            }`}
+                          >
+                            {inBagQty > 0 ? (
+                              <span className="text-[11px] font-bold font-mono">{inBagQty}</span>
+                            ) : (
+                              <Plus className="w-4 h-4" aria-hidden="true" />
+                            )}
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Title + Size Tag + MRP / Price Row */}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h3 className="text-xl font-bold text-[#0077D7] leading-tight truncate">
+                            {mattress.name}
+                          </h3>
+                          <div className="w-8 h-[2px] bg-[#0077D7] mt-1.5 rounded-full" />
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#0284C7] text-[10px] font-bold uppercase tracking-wider mb-1">
+                            {variant.size} FIT
+                          </span>
+                          <div className="flex items-baseline justify-end gap-1.5">
+                            {mrpCents > priceCents && (
+                              <span className="text-xs text-[#9CA3AF] line-through tabular-nums">
+                                {formatCurrency(mrpCents)}
+                              </span>
+                            )}
+                            <span className="text-[22px] font-extrabold text-[#0F172A] leading-none tabular-nums">
+                              {formatCurrency(priceCents)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* 3-Column Spec Box (Rating / Thickness / Warranty) */}
+                      <div className="rounded-2xl border border-[#F1F5F9] bg-[#F8FAFC]/70 py-2.5 px-2 grid grid-cols-3 divide-x divide-[#E2E8F0]">
+                        <div className="flex items-center justify-center gap-1.5 px-1">
+                          <Star
+                            className="w-3.5 h-3.5 text-[#F59E0B] fill-[#F59E0B] shrink-0"
+                            aria-hidden="true"
+                          />
+                          <div className="leading-tight text-left">
+                            <p className="text-xs font-bold text-[#0F172A] tabular-nums">
+                              {rating.toFixed(1)}
+                            </p>
+                            <p className="text-[10px] text-[#64748B] tabular-nums">
+                              ({reviewCount.toLocaleString('en-IN')})
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-center gap-1.5 px-1">
+                          <MoveDiagonal2
+                            className="w-3.5 h-3.5 text-[#0077D7] shrink-0"
+                            aria-hidden="true"
+                          />
+                          <div className="leading-tight text-left">
+                            <p className="text-xs font-bold text-[#0F172A]">{thicknessInches}</p>
+                            <p className="text-[10px] text-[#64748B]">Thickness</p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-center gap-1.5 px-1">
+                          <ShieldCheck
+                            className="w-3.5 h-3.5 text-[#0F766E] shrink-0"
+                            aria-hidden="true"
+                          />
+                          <div className="leading-tight text-left">
+                            <p className="text-xs font-bold text-[#0F766E]">{warrantyYears}-Yr</p>
+                            <p className="text-[10px] text-[#0F766E]">Warranty</p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Blue Pill View Details Button + Optional Quick Pair Button */}
+                    <div className="flex items-center gap-2">
+                      <a
+                        href={mattressExternalUrl(mattress.slug)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex-1 h-11 rounded-full bg-[#0077D7] hover:bg-[#0063B5] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm transition-colors"
+                      >
+                        <span>View Details</span>
+                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                      </a>
+                      {onAddMattressToCart && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onAddMattressToCart(mattress, variant, selectedVariant.sizeLabel)
+                          }
+                          className="h-11 px-4 rounded-full border border-[#BAE6FD] bg-[#F0F9FF] hover:bg-[#E0F2FE] text-xs font-bold text-[#0369A1] inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
+                        >
+                          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>{inBagQty > 0 ? `Added (${inBagQty})` : 'Pair'}</span>
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         {/* Product Customer Review System */}
         <ProductReviewsSection productId={product.id} productName={product.name} />

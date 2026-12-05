@@ -1,7 +1,20 @@
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Copy, FileText, Plus, RefreshCw, Share2, Trash2, X } from 'lucide-react';
-import type { Order, OrderStatus, PaymentMethod, WoodBedProduct } from '../types/inventory.ts';
+import type {
+  Order,
+  OrderStatus,
+  PaymentMethod,
+  PlatformChoice,
+  WoodBedProduct,
+  WoodChoice,
+} from '../types/inventory.ts';
 import { formatCurrency, storeApi } from '../lib/storeApi.ts';
+import {
+  computeProductVariantPriceCents,
+  defaultWoodForProduct,
+  getFullWoodExtraCents,
+  getVariantsForWood,
+} from '../lib/woodPricing.ts';
 import { OrderReceiptModal } from './OrderReceiptModal.tsx';
 
 interface AdminCreateUserOrderModalProps {
@@ -23,6 +36,8 @@ interface CatalogLineDraft {
   productName: string;
   variantId: string;
   sizeLabel: string;
+  woodChoice: WoodChoice;
+  platformChoice: PlatformChoice;
   unitPriceCents: number;
   quantity: number;
 }
@@ -50,6 +65,8 @@ export function AdminCreateUserOrderModal({
   // Catalog picker
   const [selectedModelName, setSelectedModelName] = useState('');
   const [selectedVariantId, setSelectedVariantId] = useState('');
+  const [selectedWood, setSelectedWood] = useState<WoodChoice>('Teak Wood');
+  const [selectedPlatform, setSelectedPlatform] = useState<PlatformChoice>('Plywood Platform');
   const [catalogQty, setCatalogQty] = useState(1);
   const [catalogLines, setCatalogLines] = useState<CatalogLineDraft[]>([]);
 
@@ -79,6 +96,7 @@ export function AdminCreateUserOrderModal({
       if (list.length > 0 && !selectedModelName) {
         setSelectedModelName(list[0].name);
         setSelectedVariantId(list[0].variants[0]?.id || '');
+        setSelectedWood(defaultWoodForProduct(list[0].woodSpecies));
       }
     });
   }, [isOpen]);
@@ -97,9 +115,17 @@ export function AdminCreateUserOrderModal({
     [uniqueModels, selectedModelName]
   );
 
+  const activeWoodVariants = useMemo(
+    () => (activeModel ? getVariantsForWood(activeModel, selectedWood) : []),
+    [activeModel, selectedWood]
+  );
+
   const activeVariant = useMemo(
-    () => activeModel?.variants.find((v) => v.id === selectedVariantId) || activeModel?.variants[0],
-    [activeModel, selectedVariantId]
+    () =>
+      activeWoodVariants.find((v) => v.id === selectedVariantId) ||
+      activeWoodVariants[0] ||
+      activeModel?.variants[0],
+    [activeWoodVariants, activeModel, selectedVariantId]
   );
 
   if (!isOpen) return null;
@@ -107,8 +133,20 @@ export function AdminCreateUserOrderModal({
   const handleModelChange = (modelName: string) => {
     setSelectedModelName(modelName);
     const model = uniqueModels.find((p) => p.name === modelName);
-    setSelectedVariantId(model?.variants[0]?.id || '');
+    if (model) {
+      const nextWood = defaultWoodForProduct(model.woodSpecies);
+      setSelectedWood(nextWood);
+      const nextVars = getVariantsForWood(model, nextWood);
+      setSelectedVariantId((nextVars[0] || model.variants[0])?.id || '');
+    } else {
+      setSelectedVariantId('');
+    }
   };
+
+  const activeCatalogUnitCents =
+    activeModel && activeVariant
+      ? computeProductVariantPriceCents(activeModel, activeVariant, selectedWood, selectedPlatform)
+      : 0;
 
   const handleAddCatalogLine = () => {
     if (!activeModel || !activeVariant) return;
@@ -120,7 +158,9 @@ export function AdminCreateUserOrderModal({
         productName: activeModel.name,
         variantId: activeVariant.id,
         sizeLabel: activeVariant.sizeLabel,
-        unitPriceCents: activeVariant.priceCents,
+        woodChoice: selectedWood,
+        platformChoice: selectedPlatform,
+        unitPriceCents: activeCatalogUnitCents,
         quantity: Math.max(1, catalogQty),
       },
     ]);
@@ -220,7 +260,12 @@ export function AdminCreateUserOrderModal({
         discountCents,
         advanceCents,
         isPaid: balanceDueCents === 0 && totalPayableCents > 0,
-        items: catalogLines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })),
+        items: catalogLines.map((l) => ({
+          variantId: l.variantId,
+          quantity: l.quantity,
+          woodChoice: l.woodChoice,
+          platformChoice: l.platformChoice,
+        })),
         customItems: finalCustom.map((c) => ({
           name: c.name,
           unitPriceCents: Math.round(c.unitPriceRupees * 100),
@@ -474,9 +519,20 @@ export function AdminCreateUserOrderModal({
                       onChange={(e) => setSelectedVariantId(e.target.value)}
                       className="w-full h-9 px-2.5 rounded-lg border border-[#E6E4DE] bg-white text-xs"
                     >
-                      {(activeModel?.variants || []).map((v) => (
+                      {activeWoodVariants.map((v) => (
                         <option key={v.id} value={v.id}>
-                          {v.sizeLabel} · {formatCurrency(v.priceCents)} ({v.stockQuantity} left)
+                          {v.sizeLabel} ·{' '}
+                          {activeModel
+                            ? formatCurrency(
+                                computeProductVariantPriceCents(
+                                  activeModel,
+                                  v,
+                                  selectedWood,
+                                  selectedPlatform
+                                )
+                              )
+                            : formatCurrency(v.priceCents)}{' '}
+                          ({v.stockQuantity} left)
                         </option>
                       ))}
                     </select>
@@ -504,11 +560,55 @@ export function AdminCreateUserOrderModal({
                   </div>
                 </div>
 
+                <div className="grid sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#57534E] mb-1">
+                      Wood Type
+                    </label>
+                    <select
+                      value={selectedWood}
+                      onChange={(e) => {
+                        const nextWood = e.target.value as WoodChoice;
+                        setSelectedWood(nextWood);
+                        if (activeModel) {
+                          const nextVars = getVariantsForWood(activeModel, nextWood);
+                          if (nextVars[0]) setSelectedVariantId(nextVars[0].id);
+                        }
+                      }}
+                      className="w-full h-9 px-2.5 rounded-lg border border-[#E6E4DE] bg-white text-xs font-medium"
+                    >
+                      <option value="Teak Wood">Teak Wood</option>
+                      <option value="Magakani Wood">Magakani Wood</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#57534E] mb-1">
+                      Platform Base
+                    </label>
+                    <select
+                      value={selectedPlatform}
+                      onChange={(e) => setSelectedPlatform(e.target.value as PlatformChoice)}
+                      className="w-full h-9 px-2.5 rounded-lg border border-[#E6E4DE] bg-white text-xs font-medium"
+                    >
+                      <option value="Plywood Platform">Plywood Platform (Standard)</option>
+                      <option value="Full Solid Wood">
+                        Full Solid Wood (+
+                        {activeModel
+                          ? formatCurrency(getFullWoodExtraCents(activeModel, selectedWood))
+                          : selectedWood === 'Teak Wood'
+                            ? '₹12,000'
+                            : '₹10,000'}
+                        )
+                      </option>
+                    </select>
+                  </div>
+                </div>
+
                 {activeVariant && (
                   <p className="text-[11px] text-[#57534E]">
-                    Preview: {activeVariant.dimensionsIn} ·{' '}
+                    Preview: {activeVariant.dimensionsIn} · {selectedWood} · {selectedPlatform} ·{' '}
                     <strong className="text-[#143326]">
-                      {formatCurrency(activeVariant.priceCents * catalogQty)}
+                      {formatCurrency(activeCatalogUnitCents * catalogQty)}
                     </strong>
                   </p>
                 )}
@@ -519,7 +619,7 @@ export function AdminCreateUserOrderModal({
                     className="flex items-center justify-between bg-white px-3 py-2 rounded-lg border border-[#E6DFD3] text-xs"
                   >
                     <span>
-                      <strong>{l.productName}</strong> ({l.sizeLabel}) × {l.quantity}
+                      <strong>{l.productName}</strong> ({l.sizeLabel} · {l.woodChoice} · {l.platformChoice}) × {l.quantity}
                     </span>
                     <div className="flex items-center gap-3">
                       <span className="font-semibold tabular-nums">

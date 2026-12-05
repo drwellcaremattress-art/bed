@@ -4,14 +4,17 @@ import type {
   AppUser,
   BedVariant,
   CreateBedPayload,
+  MattressProduct,
   Order,
   OrderStatus,
   PaymentMethod,
   PlaceOrderPayload,
+  PlatformChoice,
   SiteOffersConfig,
   StockMovement,
   UserRole,
   WoodBedProduct,
+  WoodChoice,
 } from '../types/inventory.ts';
 
 export function formatCurrency(cents: number): string {
@@ -103,6 +106,48 @@ export const storeApi = {
     } catch {
       return storeFallback.products as WoodBedProduct[];
     }
+  },
+
+  async uploadMedia(file: File): Promise<string> {
+    const dataBase64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const res = String(reader.result || '');
+        const commaIdx = res.indexOf(',');
+        resolve(commaIdx >= 0 ? res.slice(commaIdx + 1) : res);
+      };
+      reader.onerror = () => reject(new Error('Failed to read file.'));
+      reader.readAsDataURL(file);
+    });
+    const res = await apiJson<{ url: string }>('/api/admin/upload', {
+      method: 'POST',
+      body: JSON.stringify({
+        filename: file.name,
+        mimeType: file.type,
+        dataBase64,
+      }),
+    });
+    return res.url;
+  },
+
+  async updateProductImages(
+    productId: string,
+    payload: Partial<CreateBedPayload>
+  ): Promise<WoodBedProduct> {
+    return apiJson<WoodBedProduct>(`/api/products/${encodeURIComponent(productId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async updateProduct(
+    productId: string,
+    payload: CreateBedPayload
+  ): Promise<WoodBedProduct> {
+    return apiJson<WoodBedProduct>(`/api/products/${encodeURIComponent(productId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
   },
 
   async createProduct(payload: CreateBedPayload): Promise<WoodBedProduct> {
@@ -252,6 +297,16 @@ export const storeApi = {
       }));
     }
     return apiJson<StockMovement[]>('/api/inventory/movements');
+  },
+
+  async listMyOrders(): Promise<Order[]> {
+    if (import.meta.env.VITE_STATIC_CATALOG === '1') return [];
+    try {
+      const data = await apiJson<Order[]>('/api/users/orders');
+      return Array.isArray(data) ? data : [];
+    } catch {
+      return [];
+    }
   },
 
   async listOrders(orderNumber?: string): Promise<Order[]> {
@@ -473,7 +528,12 @@ export const storeApi = {
     discountCents?: number;
     advanceCents?: number;
     isPaid?: boolean;
-    items: Array<{ variantId: string; quantity: number }>;
+    items: Array<{
+      variantId: string;
+      quantity: number;
+      woodChoice?: WoodChoice;
+      platformChoice?: PlatformChoice;
+    }>;
     customItems?: Array<{ name: string; unitPriceCents: number; quantity: number; specsLabel?: string }>;
   }): Promise<Order> {
     return apiJson<Order>('/api/staff/orders', {
@@ -529,5 +589,14 @@ export const storeApi = {
       method: 'PUT',
       body: JSON.stringify(offers),
     });
+  },
+
+  async listMattresses(): Promise<MattressProduct[]> {
+    try {
+      const data = await apiJson<MattressProduct[]>('/api/mattresses');
+      return Array.isArray(data) ? data : [];
+    } catch {
+      return [];
+    }
   },
 };

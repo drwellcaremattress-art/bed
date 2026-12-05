@@ -1,16 +1,31 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowLeft, CheckCircle2, Minus, Plus, Trash2, X } from 'lucide-react';
-import type { CartItem, Order, PaymentMethod, WoodBedProduct } from '../types/inventory.ts';
+import { ArrowLeft, CheckCircle2, ExternalLink, Minus, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import type {
+  BedSize,
+  CartItem,
+  MattressProduct,
+  MattressVariant,
+  Order,
+  PaymentMethod,
+  WoodBedProduct,
+} from '../types/inventory.ts';
 import { formatCurrency, storeApi } from '../lib/storeApi.ts';
+import { mattressExternalUrl, matchMattressVariant, resolveSuggestedMattresses } from '../lib/mattresses.ts';
 import { ResilientImage } from './ResilientImage.tsx';
 
 interface CartDrawerProps {
   isOpen: boolean;
   cart: CartItem[];
   products: WoodBedProduct[];
+  mattresses?: MattressProduct[];
   onClose: () => void;
   onUpdateQty: (variantId: string, nextQty: number) => void;
   onRemoveItem: (variantId: string) => void;
+  onAddMattressToCart?: (
+    mattress: MattressProduct,
+    variant: MattressVariant,
+    cotSize: BedSize
+  ) => void;
   onOrderCompleted: (order: Order) => void;
   onViewOrderTracking: (orderNumber: string) => void;
   onOpenFullCart?: () => void;
@@ -20,9 +35,11 @@ export function CartDrawer({
   isOpen,
   cart,
   products,
+  mattresses = [],
   onClose,
   onUpdateQty,
   onRemoveItem,
+  onAddMattressToCart,
   onOrderCompleted,
   onViewOrderTracking,
   onOpenFullCart,
@@ -41,13 +58,24 @@ export function CartDrawer({
 
   if (!isOpen) return null;
 
-  const getMaxStock = (variantId: string): number => {
+  const getMaxStock = (item: CartItem): number => {
+    if (item.itemType === 'mattress') return 20;
     for (const p of products) {
-      const v = p.variants.find((item) => item.id === variantId);
+      const v = p.variants.find((vItem) => vItem.id === item.variantId);
       if (v) return v.stockQuantity;
     }
     return 0;
   };
+
+  const firstCotItem = cart.find((c) => c.itemType !== 'mattress');
+  const hasMattressInCart = cart.some((c) => c.itemType === 'mattress');
+  const firstCotProduct = firstCotItem
+    ? products.find((p) => p.id === firstCotItem.productId)
+    : undefined;
+  const upsellMattresses =
+    firstCotItem && !hasMattressInCart && mattresses.length > 0
+      ? resolveSuggestedMattresses(firstCotProduct || {}, mattresses, 2)
+      : [];
 
   const subtotalCents = cart.reduce((sum, item) => sum + item.unitPriceCents * item.quantity, 0);
   // Complimentary across Tamil Nadu for orders >= ₹50,000 (5,000,000 paise), else ₹1,800
@@ -68,6 +96,8 @@ export function CartDrawer({
     setErrorMsg('');
     setSubmitting(true);
     try {
+      const cotCart = cart.filter((c) => c.itemType !== 'mattress');
+      const mattressCart = cart.filter((c) => c.itemType === 'mattress');
       const order = await storeApi.placeOrder({
         customerName,
         customerEmail,
@@ -76,7 +106,22 @@ export function CartDrawer({
         postalCode,
         paymentMethod,
         notes,
-        items: cart.map((c) => ({ variantId: c.variantId, quantity: c.quantity })),
+        items: cotCart.map((c) => ({
+          variantId: c.variantId,
+          quantity: c.quantity,
+          ...(c.woodChoice ? { woodChoice: c.woodChoice } : {}),
+          ...(c.platformChoice ? { platformChoice: c.platformChoice } : {}),
+        })),
+        ...(mattressCart.length > 0
+          ? {
+              mattressItems: mattressCart.map((m) => ({
+                slug: m.mattressSlug || m.productId.replace(/^dwc-/, ''),
+                variantSku: m.sku,
+                sizeLabel: m.sizeLabel,
+                quantity: m.quantity,
+              })),
+            }
+          : {}),
       });
       setConfirmedOrder(order);
       setStep('confirmed');
@@ -217,7 +262,8 @@ export function CartDrawer({
           ) : step === 'bag' ? (
             <div className="space-y-4">
               {cart.map((item) => {
-                const maxStock = getMaxStock(item.variantId);
+                const maxStock = getMaxStock(item);
+                const isMattress = item.itemType === 'mattress';
                 return (
                   <div
                     key={item.variantId}
@@ -238,10 +284,13 @@ export function CartDrawer({
                             {item.productName}
                           </h3>
                           <p className="text-xs text-[#57534E] mt-0.5">
-                            {item.sizeLabel} · {item.woodSpecies}
+                            {item.sizeLabel} · {item.woodChoice || item.woodSpecies}
+                            {item.platformChoice ? ` · ${item.platformChoice}` : ''}
                           </p>
                           <p className="font-mono text-[11px] text-[#57534E] mt-0.5">
-                            {item.sku} · {maxStock} available
+                            {isMattress
+                              ? `${item.sku} · Dr. Well Care Pair`
+                              : `${item.sku} · ${maxStock} available`}
                           </p>
                         </div>
                         <button
@@ -285,6 +334,60 @@ export function CartDrawer({
                   </div>
                 );
               })}
+
+              {upsellMattresses.length > 0 && firstCotItem && onAddMattressToCart && (
+                <div className="p-3.5 rounded-xl bg-[#FAF6EE] border border-[#E2CFA8] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#143326]">
+                      <Sparkles className="w-3.5 h-3.5 text-[#D4A14A]" aria-hidden="true" />
+                      Add {firstCotItem.sizeLabel} Mattress Pair
+                    </span>
+                    <span className="text-[10px] font-mono text-[#7A6348]">Dr. Well Care</span>
+                  </div>
+                  <div className="space-y-2">
+                    {upsellMattresses.map((m) => {
+                      const v = matchMattressVariant(m, firstCotItem.sizeLabel) || m.variants[0];
+                      if (!v) return null;
+                      return (
+                        <div
+                          key={m.slug}
+                          className="p-2.5 rounded-lg bg-white border border-[#E6DFD3] flex items-center gap-2.5"
+                        >
+                          {m.imageUrl && (
+                            <img
+                              src={m.imageUrl}
+                              alt={m.name}
+                              className="w-12 h-10 rounded-md object-cover shrink-0 bg-[#FAF6EE]"
+                            />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-semibold text-[#18181B] truncate">{m.name}</p>
+                            <p className="text-[11px] font-mono text-[#143326] font-bold">
+                              {formatCurrency(Math.round(v.priceRupees * 100))} · {v.size}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onAddMattressToCart(m, v, firstCotItem.sizeLabel)}
+                            className="h-7 px-2.5 rounded-full bg-[#143326] text-white text-[11px] font-semibold hover:bg-[#1D4836] cursor-pointer shrink-0"
+                          >
+                            + Add
+                          </button>
+                          <a
+                            href={mattressExternalUrl(m.slug)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`View ${m.name} on drwellcaremattress.com`}
+                            className="p-1.5 text-[#57534E] hover:text-[#143326]"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <form id="checkout-form" onSubmit={handleSubmitOrder} className="space-y-4">

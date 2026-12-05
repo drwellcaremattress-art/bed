@@ -15,12 +15,16 @@ import {
 } from 'lucide-react';
 import type {
   AppUser,
+  MattressProduct,
   Order,
   OrderStatus,
   SiteOffersConfig,
+  WoodBedProduct,
 } from '../types/inventory.ts';
 import { formatCurrency, formatDateTime, storeApi } from '../lib/storeApi.ts';
+import { resolveOrderItemImage } from '../lib/mattresses.ts';
 import { OrderReceiptModal } from './OrderReceiptModal.tsx';
+import { ResilientImage } from './ResilientImage.tsx';
 
 function genPass(): string {
   const c = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#';
@@ -31,12 +35,16 @@ function genPass(): string {
 
 interface AdminOrdersPanelProps {
   orders: Order[];
+  products: WoodBedProduct[];
+  mattresses?: MattressProduct[];
   onRefresh: () => Promise<void>;
   onOpenCreateModal: () => void;
 }
 
 export function AdminOrdersPanel({
   orders,
+  products,
+  mattresses = [],
   onRefresh,
   onOpenCreateModal,
 }: AdminOrdersPanelProps) {
@@ -106,14 +114,24 @@ export function AdminOrdersPanel({
           />
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenCreateModal}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#1F3A2E] text-white text-xs font-semibold hover:bg-[#162920] cursor-pointer"
-        >
-          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-          Create Customer Order &amp; Account
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onRefresh()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#E6E4DE] bg-white text-xs font-semibold text-[#18181B] hover:bg-[#F3F2EE] cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            Refresh
+          </button>
+          <button
+            type="button"
+            onClick={onOpenCreateModal}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#1F3A2E] text-white text-xs font-semibold hover:bg-[#162920] cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+            Create Customer Order &amp; Account
+          </button>
+        </div>
       </div>
 
       {/* Status + Creator Source Filter Pills */}
@@ -242,13 +260,46 @@ export function AdminOrdersPanel({
                 </div>
               </div>
 
-              <div className="text-xs text-[#57534E] flex flex-wrap justify-between gap-2 pt-2 border-t border-[#F3F2EE]">
-                <span>{ord.items.map((i) => `${i.productName} (${i.sizeLabel}) × ${i.quantity}`).join(', ')}</span>
-                <span className="font-mono text-[#18181B]">
-                  Total: <strong>{formatCurrency(ord.totalCents)}</strong> · Advance:{' '}
-                  <strong>{formatCurrency(ord.advanceCents || 0)}</strong> · Balance:{' '}
-                  <strong>{formatCurrency(ord.balanceCents ?? ord.totalCents)}</strong>
-                </span>
+              <div className="pt-2 border-t border-[#F3F2EE] space-y-2.5">
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {ord.items.map((item) => {
+                    const imgSrc = resolveOrderItemImage(item, products, mattresses);
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex items-center gap-2.5 rounded-lg border border-[#E6E4DE] bg-[#FAFAF8] p-2"
+                      >
+                        <div className="w-12 h-10 rounded-md overflow-hidden bg-white border border-[#E6E4DE] shrink-0">
+                          <ResilientImage
+                            src={imgSrc}
+                            alt={item.productName}
+                            className="w-full h-full object-contain"
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-semibold text-[#18181B] truncate">
+                            {item.productName}
+                          </p>
+                          <p className="text-[11px] text-[#57534E]">
+                            {item.sizeLabel} × {item.quantity} · {formatCurrency(item.unitPriceCents * item.quantity)}
+                          </p>
+                          {(item.woodChoice || item.platformChoice || item.specsLabel) && (
+                            <p className="text-[10px] font-medium text-[#143326] truncate">
+                              {item.specsLabel || `${item.woodChoice || ''} ${item.platformChoice ? `· ${item.platformChoice}` : ''}`}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="text-xs text-[#57534E] flex flex-wrap justify-end gap-2">
+                  <span className="font-mono text-[#18181B]">
+                    Total: <strong>{formatCurrency(ord.totalCents)}</strong> · Advance:{' '}
+                    <strong>{formatCurrency(ord.advanceCents || 0)}</strong> · Balance:{' '}
+                    <strong>{formatCurrency(ord.balanceCents ?? ord.totalCents)}</strong>
+                  </span>
+                </div>
               </div>
 
               {isEditing && (

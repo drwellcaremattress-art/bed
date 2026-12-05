@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -13,9 +13,11 @@ import {
   User,
   X,
 } from 'lucide-react';
-import type { Order } from '../types/inventory.ts';
+import type { MattressProduct, Order, WoodBedProduct } from '../types/inventory.ts';
 import { formatCurrency, formatDateTime, storeApi } from '../lib/storeApi.ts';
+import { resolveOrderItemImage } from '../lib/mattresses.ts';
 import { OrderReceiptModal } from './OrderReceiptModal.tsx';
+import { ResilientImage } from './ResilientImage.tsx';
 import {
   getCustomerOrders,
   saveCustomerOrder,
@@ -27,6 +29,8 @@ type ProfileTab = 'profile' | 'orders' | 'addresses' | 'reviews' | 'wishlist';
 
 interface UserProfilePageProps {
   user: CustomerUser;
+  products: WoodBedProduct[];
+  mattresses?: MattressProduct[];
   wishlistCount: number;
   cartCount: number;
   onUserUpdated: (user: CustomerUser) => void;
@@ -39,6 +43,8 @@ interface UserProfilePageProps {
 
 export function UserProfilePage({
   user,
+  products,
+  mattresses = [],
   wishlistCount,
   cartCount,
   onUserUpdated,
@@ -62,6 +68,27 @@ export function UserProfilePage({
   const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [toast, setToast] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    storeApi.listMyOrders().then((serverOrders) => {
+      if (!active) return;
+      const localOrders = getCustomerOrders(user.email);
+      const merged = new Map<string, Order>();
+      for (const o of localOrders) merged.set(o.orderNumber, o);
+      for (const o of serverOrders) {
+        merged.set(o.orderNumber, o);
+        saveCustomerOrder(o);
+      }
+      const sorted = Array.from(merged.values()).sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+      setOrders(sorted);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user.email]);
 
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
@@ -270,9 +297,9 @@ export function UserProfilePage({
                   return (
                     <div
                       key={ord.id}
-                      className="rounded-2xl border border-[#E6DFD3] bg-[#FAF6EE]/60 p-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                      className="rounded-2xl border border-[#E6DFD3] bg-[#FAF6EE]/60 p-4 space-y-3"
                     >
-                      <div>
+                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-mono text-xs font-bold text-[#143326]">
                             {ord.orderNumber}
@@ -289,41 +316,77 @@ export function UserProfilePage({
                           <span className="text-[11px] text-[#57534E]">
                             {formatDateTime(ord.createdAt)}
                           </span>
+                          {ord.trackingAwb && (
+                            <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-white border border-[#E6DFD3] text-[#143326]">
+                              AWB: {ord.trackingAwb}
+                            </span>
+                          )}
                         </div>
-                        <p className="text-xs text-[#18181B] font-medium mt-1">
-                          {ord.items.map((i) => `${i.productName} (${i.sizeLabel}) × ${i.quantity}`).join(', ')}
-                        </p>
-                      </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-bold text-sm text-[#143326] tabular-nums mr-2">
-                          {formatCurrency(ord.totalCents)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setReceiptOrder(ord)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[#E2CFA8] bg-white text-xs font-semibold text-[#18181B] hover:bg-[#F3ECE1] cursor-pointer"
-                        >
-                          <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-                          Invoice
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onTrackOrder(ord.orderNumber)}
-                          className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-[#143326] text-xs font-semibold text-white hover:bg-[#1E4735] cursor-pointer"
-                        >
-                          <Truck className="w-3.5 h-3.5" aria-hidden="true" />
-                          Track Live
-                        </button>
-                        {canCancel && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-sm text-[#143326] tabular-nums mr-2">
+                            {formatCurrency(ord.totalCents)}
+                          </span>
                           <button
                             type="button"
-                            onClick={() => setCancelTarget(ord)}
-                            className="px-3 py-1.5 rounded-full border border-[#FECACA] bg-[#FEF2F2] text-xs font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] cursor-pointer"
+                            onClick={() => setReceiptOrder(ord)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[#E2CFA8] bg-white text-xs font-semibold text-[#18181B] hover:bg-[#F3ECE1] cursor-pointer"
                           >
-                            Cancel Order
+                            <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                            Invoice
                           </button>
-                        )}
+                          <button
+                            type="button"
+                            onClick={() => onTrackOrder(ord.orderNumber)}
+                            className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-[#143326] text-xs font-semibold text-white hover:bg-[#1E4735] cursor-pointer"
+                          >
+                            <Truck className="w-3.5 h-3.5" aria-hidden="true" />
+                            Track Live
+                          </button>
+                          {canCancel && (
+                            <button
+                              type="button"
+                              onClick={() => setCancelTarget(ord)}
+                              className="px-3 py-1.5 rounded-full border border-[#FECACA] bg-[#FEF2F2] text-xs font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] cursor-pointer"
+                            >
+                              Cancel Order
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Order Items with Product Images */}
+                      <div className="grid sm:grid-cols-2 gap-2.5 pt-2 border-t border-[#E6DFD3]/70">
+                        {ord.items.map((item) => (
+                          <div
+                            key={item.id}
+                            className="flex items-center gap-3 rounded-xl bg-white border border-[#E6DFD3] p-2.5"
+                          >
+                            <div className="w-16 h-12 rounded-lg overflow-hidden bg-white border border-[#F3ECE1] shrink-0">
+                              <ResilientImage
+                                src={resolveOrderItemImage(item, products, mattresses)}
+                                alt={item.productName}
+                                className="w-full h-full object-contain"
+                              />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-semibold text-[#18181B] truncate">
+                                {item.productName}
+                              </p>
+                              <p className="text-[11px] text-[#57534E]">
+                                {item.sizeLabel} · Qty {item.quantity}
+                              </p>
+                              {(item.woodChoice || item.platformChoice || item.specsLabel) && (
+                                <p className="text-[10px] font-medium text-[#143326] truncate">
+                                  {item.specsLabel || `${item.woodChoice || ''} ${item.platformChoice ? `· ${item.platformChoice}` : ''}`}
+                                </p>
+                              )}
+                            </div>
+                            <span className="text-xs font-semibold text-[#143326] tabular-nums shrink-0">
+                              {formatCurrency(item.unitPriceCents * item.quantity)}
+                            </span>
+                          </div>
+                        ))}
                       </div>
                     </div>
                   );

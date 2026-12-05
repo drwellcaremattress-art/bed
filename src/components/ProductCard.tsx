@@ -1,4 +1,4 @@
-import { ArrowRight, Columns2, Heart, Layers, Leaf, Star, TreePine } from 'lucide-react';
+import { ArrowRight, Columns2, Heart, Layers, Star, TreePine } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import type { WoodBedProduct } from '../types/inventory.ts';
 import { formatCurrency } from '../lib/storeApi.ts';
@@ -43,17 +43,6 @@ export function ProductCard({
       {...fade}
       className="group relative rounded-3xl border border-[#E2CFA8] bg-gradient-to-b from-[#FAF6EE] via-[#FDFBF7] to-[#FAF3E6] shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 overflow-hidden flex flex-col"
     >
-      {/* Top-Left Corner Ribbon Badge */}
-      <div className="absolute top-0 left-0 z-10 rounded-br-2xl bg-[#143326] text-white px-3.5 py-2 inline-flex items-center gap-2 shadow-sm">
-        <Leaf className="w-4 h-4 text-[#D4A14A] shrink-0" aria-hidden="true" />
-        <div className="leading-tight">
-          <p className="text-[10px] text-white/80 font-medium">Premium</p>
-          <p className="text-[11px] font-semibold text-white">
-            {isTeak ? 'Teak Wood' : 'Mahogany Wood'}
-          </p>
-        </div>
-      </div>
-
       {/* Top-Right Wishlist Heart */}
       {onToggleWishlist && (
         <button
@@ -76,16 +65,16 @@ export function ProductCard({
       <button
         type="button"
         onClick={() => onSelect(product)}
-        className="relative block w-full aspect-[16/10] overflow-hidden bg-[#F5EFE4] cursor-pointer"
+        className="relative block w-full aspect-[4/3] overflow-hidden bg-white cursor-pointer"
       >
         <ResilientImage
           src={product.imageUrl}
           alt={product.name}
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+          className="w-full h-full object-contain p-1 group-hover:scale-105 transition-transform duration-500"
         />
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#FAF6EE] via-[#FAF6EE]/45 to-transparent"
+          className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-[#FAF6EE] via-[#FAF6EE]/35 to-transparent"
         />
       </button>
 

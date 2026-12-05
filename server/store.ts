@@ -9,11 +9,18 @@ import type {
   OrderStatus,
   PaymentMethod,
   PlaceOrderPayload,
+  PlatformChoice,
   SiteOffersConfig,
   StockMovement,
   UserRole,
   WoodBedProduct,
+  WoodChoice,
 } from '../src/types/inventory.ts';
+import {
+  computeProductVariantPriceCents,
+  normalizePlatformChoice,
+  normalizeWoodChoice,
+} from '../src/lib/woodPricing.ts';
 import { SEED_MOVEMENTS, SEED_ORDERS, SEED_PRODUCTS } from '../src/data/seedCatalog.ts';
 
 export interface StoredUser extends AppUser {
@@ -39,11 +46,14 @@ export const DEFAULT_OFFERS: SiteOffersConfig = {
 
 const BUNDLED_STORE_PATH = path.resolve(process.cwd(), 'data', 'store.json');
 // shortcut: /tmp/teak-store.json is ephemeral on Vercel serverless; upgrade to Postgres/Supabase for durable writes
-const DEFAULT_STORE_PATH = process.env.VERCEL ? '/tmp/teak-store.json' : BUNDLED_STORE_PATH;
+function getDefaultStorePath(): string {
+  if (process.env.STORE_PATH) return path.resolve(process.env.STORE_PATH);
+  return process.env.VERCEL ? '/tmp/teak-store.json' : BUNDLED_STORE_PATH;
+}
 
-export function loadStore(storePath = DEFAULT_STORE_PATH): StoreData {
+export function loadStore(storePath = getDefaultStorePath()): StoreData {
   if (!fs.existsSync(storePath)) {
-    if (process.env.VERCEL && storePath === DEFAULT_STORE_PATH && fs.existsSync(BUNDLED_STORE_PATH)) {
+    if (process.env.VERCEL && storePath === getDefaultStorePath() && fs.existsSync(BUNDLED_STORE_PATH)) {
       fs.copyFileSync(BUNDLED_STORE_PATH, storePath);
     } else {
       const initial: StoreData = {
@@ -66,7 +76,7 @@ export function loadStore(storePath = DEFAULT_STORE_PATH): StoreData {
   };
 }
 
-export function saveStore(data: StoreData, storePath = DEFAULT_STORE_PATH): void {
+export function saveStore(data: StoreData, storePath = getDefaultStorePath()): void {
   fs.mkdirSync(path.dirname(storePath), { recursive: true });
   const tmpPath = `${storePath}.${process.pid}.tmp`;
   fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf-8');
@@ -88,14 +98,42 @@ export function createProductRecord(store: StoreData, payload: CreateBedPayload)
     leadTimeDays: Math.max(1, Math.round(payload.leadTimeDays || 8)),
     description: payload.description.trim(),
     imageUrl: payload.imageUrl.trim(),
+    ...(payload.teakImageUrl ? { teakImageUrl: payload.teakImageUrl.trim() } : {}),
+    ...(Array.isArray(payload.teakGalleryImages) && payload.teakGalleryImages.length > 0
+      ? { teakGalleryImages: payload.teakGalleryImages.map((u) => u.trim()).filter(Boolean) }
+      : {}),
+    ...(payload.teakVideoUrl?.trim() ? { teakVideoUrl: payload.teakVideoUrl.trim() } : {}),
+    ...(typeof payload.teakFullWoodExtraCents === 'number'
+      ? { teakFullWoodExtraCents: Math.max(0, Math.round(payload.teakFullWoodExtraCents)) }
+      : {}),
+    ...(payload.magakaniImageUrl ? { magakaniImageUrl: payload.magakaniImageUrl.trim() } : {}),
+    ...(Array.isArray(payload.magakaniGalleryImages) && payload.magakaniGalleryImages.length > 0
+      ? { magakaniGalleryImages: payload.magakaniGalleryImages.map((u) => u.trim()).filter(Boolean) }
+      : {}),
+    ...(payload.magakaniVideoUrl?.trim() ? { magakaniVideoUrl: payload.magakaniVideoUrl.trim() } : {}),
+    ...(typeof payload.magakaniFullWoodExtraCents === 'number'
+      ? { magakaniFullWoodExtraCents: Math.max(0, Math.round(payload.magakaniFullWoodExtraCents)) }
+      : {}),
+    ...(Array.isArray(payload.galleryImages) && payload.galleryImages.length > 0
+      ? { galleryImages: payload.galleryImages.map((u) => u.trim()).filter(Boolean) }
+      : {}),
+    ...(payload.videoUrl?.trim() ? { videoUrl: payload.videoUrl.trim() } : {}),
+    ...(Array.isArray(payload.suggestedMattressSlugs) && payload.suggestedMattressSlugs.length > 0
+      ? {
+          suggestedMattressSlugs: Array.from(
+            new Set(payload.suggestedMattressSlugs.map((s) => s.trim()).filter(Boolean))
+          ),
+        }
+      : {}),
     isFeatured: true,
     createdAt: new Date().toISOString(),
     specs: payload.specs,
     variants: payload.variants.map((v) => ({
-      id: `var-${crypto.randomUUID().slice(0, 8)}`,
+      id: v.id || `var-${crypto.randomUUID().slice(0, 8)}`,
       productId,
       sku: v.sku.trim().toUpperCase(),
       sizeLabel: v.sizeLabel,
+      ...(v.woodChoice ? { woodChoice: v.woodChoice } : {}),
       dimensionsIn: v.dimensionsIn.trim(),
       weightLbs: Math.max(1, Math.round(v.weightLbs || 100)),
       priceCents: Math.max(100, Math.round(v.priceCents)),
@@ -105,6 +143,70 @@ export function createProductRecord(store: StoreData, payload: CreateBedPayload)
   };
 
   store.products.unshift(product);
+  return product;
+}
+
+export function updateProductImagesRecord(
+  store: StoreData,
+  productId: string,
+  patch: Partial<CreateBedPayload>
+): WoodBedProduct {
+  const product = store.products.find((p) => p.id === productId);
+  if (!product) throw new Error('Product not found.');
+  if (patch.name?.trim()) product.name = patch.name.trim();
+  if (patch.collection) product.collection = patch.collection;
+  if (patch.specs) product.specs = { ...product.specs, ...patch.specs };
+  if (patch.imageUrl?.trim()) product.imageUrl = patch.imageUrl.trim();
+
+  const applyUrl = (key: 'teakImageUrl' | 'magakaniImageUrl' | 'teakVideoUrl' | 'magakaniVideoUrl' | 'videoUrl') => {
+    if (typeof patch[key] === 'string') {
+      product[key] = patch[key]!.trim() || undefined;
+    }
+  };
+  applyUrl('teakImageUrl');
+  applyUrl('magakaniImageUrl');
+  applyUrl('teakVideoUrl');
+  applyUrl('magakaniVideoUrl');
+  applyUrl('videoUrl');
+
+  const applyList = (key: 'teakGalleryImages' | 'magakaniGalleryImages' | 'galleryImages') => {
+    if (Array.isArray(patch[key])) {
+      const cleaned = patch[key]!.map((u) => u.trim()).filter(Boolean);
+      product[key] = cleaned.length > 0 ? cleaned : undefined;
+    }
+  };
+  applyList('teakGalleryImages');
+  applyList('magakaniGalleryImages');
+  applyList('galleryImages');
+
+  if (Array.isArray(patch.suggestedMattressSlugs)) {
+    const slugs = Array.from(
+      new Set(patch.suggestedMattressSlugs.map((s) => s.trim()).filter(Boolean))
+    );
+    product.suggestedMattressSlugs = slugs.length > 0 ? slugs : undefined;
+  }
+
+  if (typeof patch.teakFullWoodExtraCents === 'number') {
+    product.teakFullWoodExtraCents = Math.max(0, Math.round(patch.teakFullWoodExtraCents));
+  }
+  if (typeof patch.magakaniFullWoodExtraCents === 'number') {
+    product.magakaniFullWoodExtraCents = Math.max(0, Math.round(patch.magakaniFullWoodExtraCents));
+  }
+
+  if (Array.isArray(patch.variants) && patch.variants.length > 0) {
+    product.variants = patch.variants.map((v) => ({
+      id: v.id || `var-${crypto.randomUUID().slice(0, 8)}`,
+      productId: product.id,
+      sku: v.sku.trim().toUpperCase(),
+      sizeLabel: v.sizeLabel,
+      ...(v.woodChoice ? { woodChoice: v.woodChoice } : {}),
+      dimensionsIn: v.dimensionsIn.trim(),
+      weightLbs: Math.max(1, Math.round(v.weightLbs || 100)),
+      priceCents: Math.max(100, Math.round(v.priceCents)),
+      stockQuantity: Math.max(0, Math.floor(v.stockQuantity || 0)),
+      reorderThreshold: Math.max(0, Math.floor(v.reorderThreshold || 3)),
+    }));
+  }
   return product;
 }
 
@@ -176,26 +278,30 @@ export function updateVariantPricingRecord(
 }
 
 export function placeOrderRecord(store: StoreData, payload: PlaceOrderPayload): Order {
-  if (!Array.isArray(payload.items) || payload.items.length === 0) {
-    throw new Error('Order must contain at least one solid wood frame.');
+  const customItems = Array.isArray(payload.customItems) ? payload.customItems : [];
+  if ((!Array.isArray(payload.items) || payload.items.length === 0) && customItems.length === 0) {
+    throw new Error('Order must contain at least one item.');
   }
 
   const resolved: Array<{
     product: WoodBedProduct;
     variant: WoodBedProduct['variants'][number];
     quantity: number;
+    unitPriceCents: number;
+    woodChoice?: WoodChoice;
+    platformChoice?: PlatformChoice;
   }> = [];
 
-  for (const item of payload.items) {
+  for (const item of payload.items || []) {
     const qty = Math.floor(Number(item.quantity));
     if (!Number.isFinite(qty) || qty <= 0) {
       throw new Error('Quantity must be at least 1.');
     }
-    let found: (typeof resolved)[number] | null = null;
+    let found: { product: WoodBedProduct; variant: WoodBedProduct['variants'][number] } | null = null;
     for (const product of store.products) {
       const variant = product.variants.find((v) => v.id === item.variantId);
       if (variant) {
-        found = { product, variant, quantity: qty };
+        found = { product, variant };
         break;
       }
     }
@@ -205,13 +311,37 @@ export function placeOrderRecord(store: StoreData, payload: PlaceOrderPayload): 
         `Insufficient stock for ${found.product.name} (${found.variant.sizeLabel}) — only ${found.variant.stockQuantity} available.`
       );
     }
-    resolved.push(found);
+    const hasWoodSelection = Boolean(item.woodChoice || item.platformChoice);
+    const woodChoice = hasWoodSelection
+      ? normalizeWoodChoice(item.woodChoice, found.product.woodSpecies)
+      : undefined;
+    const platformChoice = hasWoodSelection
+      ? normalizePlatformChoice(item.platformChoice)
+      : undefined;
+    const unitPriceCents =
+      woodChoice && platformChoice
+        ? computeProductVariantPriceCents(found.product, found.variant, woodChoice, platformChoice)
+        : found.variant.priceCents;
+
+    resolved.push({
+      product: found.product,
+      variant: found.variant,
+      quantity: qty,
+      unitPriceCents,
+      woodChoice,
+      platformChoice,
+    });
   }
 
-  const subtotalCents = resolved.reduce(
-    (sum, r) => sum + r.variant.priceCents * r.quantity,
+  const cotSubtotalCents = resolved.reduce(
+    (sum, r) => sum + r.unitPriceCents * r.quantity,
     0
   );
+  const customSubtotalCents = customItems.reduce(
+    (sum, c) => sum + Math.max(0, Math.round(c.unitPriceCents)) * Math.max(1, Math.floor(c.quantity)),
+    0
+  );
+  const subtotalCents = cotSubtotalCents + customSubtotalCents;
   // Complimentary across Tamil Nadu for orders >= ₹50,000 (5,000,000 paise), else ₹1,800
   const deliveryCents = subtotalCents >= 5000000 ? 0 : 180000;
   const totalCents = subtotalCents + deliveryCents;
@@ -234,17 +364,40 @@ export function placeOrderRecord(store: StoreData, payload: PlaceOrderPayload): 
     totalCents,
     notes: (payload.notes || '').trim(),
     createdAt: now,
-    items: resolved.map((r) => ({
-      id: `oi-${crypto.randomUUID().slice(0, 8)}`,
-      orderId,
-      productId: r.product.id,
-      variantId: r.variant.id,
-      productName: r.product.name,
-      sizeLabel: r.variant.sizeLabel,
-      sku: r.variant.sku,
-      quantity: r.quantity,
-      unitPriceCents: r.variant.priceCents,
-    })),
+    items: [
+      ...resolved.map((r) => ({
+        id: `oi-${crypto.randomUUID().slice(0, 8)}`,
+        orderId,
+        productId: r.product.id,
+        variantId: r.variant.id,
+        productName: r.product.name,
+        sizeLabel: r.variant.sizeLabel,
+        sku: r.variant.sku,
+        quantity: r.quantity,
+        unitPriceCents: r.unitPriceCents,
+        ...(r.woodChoice ? { woodChoice: r.woodChoice, woodSpecies: r.woodChoice } : {}),
+        ...(r.platformChoice ? { platformChoice: r.platformChoice } : {}),
+        ...(r.woodChoice && r.platformChoice
+          ? { specsLabel: `${r.woodChoice} · ${r.platformChoice}` }
+          : {}),
+        imageUrl:
+          (r.woodChoice === 'Magakani Wood' ? r.product.magakaniImageUrl : r.product.teakImageUrl) ||
+          r.product.imageUrl,
+      })),
+      ...customItems.map((c) => ({
+        id: `oi-${crypto.randomUUID().slice(0, 8)}`,
+        orderId,
+        productId: c.productId || 'custom-item',
+        variantId: c.variantId || `custom-${crypto.randomUUID().slice(0, 8)}`,
+        productName: c.name,
+        sizeLabel: (c.sizeLabel || 'Queen') as BedSize,
+        sku: c.sku || 'CUSTOM',
+        quantity: Math.max(1, Math.floor(c.quantity)),
+        unitPriceCents: Math.max(0, Math.round(c.unitPriceCents)),
+        ...(c.specsLabel ? { specsLabel: c.specsLabel } : {}),
+        ...(c.imageUrl ? { imageUrl: c.imageUrl } : {}),
+      })),
+    ],
   };
 
   for (const r of resolved) {

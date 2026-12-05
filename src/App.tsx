@@ -4,7 +4,8 @@
  */
 
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronRight, Leaf, LogOut, MapPin, Phone, Trees } from 'lucide-react';
+import { ChevronRight, Leaf, LogOut, MapPin, Phone } from 'lucide-react';
+import { motion } from 'motion/react';
 import { Header, type ActivePage, type LowStockAlertItem } from './components/Header.tsx';
 import { HomePage } from './components/HomePage.tsx';
 import { ProductsPage } from './components/ProductsPage.tsx';
@@ -27,12 +28,22 @@ const EmployeePortalView = lazy(() => import('./components/EmployeePortalView.ts
 const AdminLoginPage = lazy(() => import('./components/AdminLoginPage.tsx').then((m) => ({ default: m.AdminLoginPage })));
 const LegalPage = lazy(() => import('./components/LegalPage.tsx').then((m) => ({ default: m.LegalPage })));
 import type {
+  BedSize,
   BedVariant,
   CartItem,
+  MattressProduct,
+  MattressVariant,
   Order,
+  PlatformChoice,
   StockMovement,
   WoodBedProduct,
+  WoodChoice,
 } from './types/inventory.ts';
+import {
+  computeProductVariantPriceCents,
+  defaultWoodForProduct,
+  resolveWoodImageUrl,
+} from './lib/woodPricing.ts';
 
 const WISHLIST_STORAGE_KEY = 'alder_mortise_wishlist_ids';
 const CART_STORAGE_KEY = 'alder_mortise_cart_items';
@@ -55,9 +66,9 @@ function loadInitialCart(): CartItem[] {
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed)
       ? parsed.filter(
-          (i): i is CartItem =>
-            Boolean(i && typeof i.variantId === 'string' && typeof i.quantity === 'number')
-        )
+        (i): i is CartItem =>
+          Boolean(i && typeof i.variantId === 'string' && typeof i.quantity === 'number')
+      )
       : [];
   } catch {
     return [];
@@ -67,6 +78,7 @@ function loadInitialCart(): CartItem[] {
 export default function App() {
   const [activePage, setActivePage] = useState<ActivePage>('home');
   const [products, setProducts] = useState<WoodBedProduct[]>([]);
+  const [mattresses, setMattresses] = useState<MattressProduct[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [loading, setLoading] = useState(true);
@@ -84,8 +96,12 @@ export default function App() {
     try {
       const authed = adminOverride ?? (await storeApi.checkAdminAuth());
       setIsAdmin(authed);
-      const prodData = await storeApi.listProducts();
+      const [prodData, mattressData] = await Promise.all([
+        storeApi.listProducts(),
+        storeApi.listMattresses(),
+      ]);
       setProducts(prodData);
+      setMattresses(mattressData);
       if (authed) {
         const [orderData, movData] = await Promise.all([
           storeApi.listOrders(),
@@ -176,8 +192,8 @@ export default function App() {
       else if (hash === '#inventory') { setSelectedProductId(null); setActivePage('inventory'); }
       else if (hash === '#about') { setSelectedProductId(null); setActivePage('about'); }
       else if (hash === '#contact') { setSelectedProductId(null); setActivePage('contact'); }
-      else if (!hash || hash === '#collection') { setSelectedProductId(null); setActivePage('storefront'); }
-      else if (hash === '#home' || hash === '#') { setSelectedProductId(null); setActivePage('home'); }
+      else if (hash === '#collection') { setSelectedProductId(null); setActivePage('storefront'); }
+      else if (!hash || hash === '#home' || hash === '#') { setSelectedProductId(null); setActivePage('home'); }
     };
     if (products.length > 0) syncFromHash();
     window.addEventListener('hashchange', syncFromHash);
@@ -238,24 +254,86 @@ export default function App() {
 
   const totalBagCount = useMemo(() => cart.reduce((sum, item) => sum + item.quantity, 0), [cart]);
 
-  const handleAddToCart = (product: WoodBedProduct, variant: BedVariant, quantity: number) => {
+  const handleAddToCart = (
+    product: WoodBedProduct,
+    variant: BedVariant,
+    quantity: number,
+    options?: { woodChoice: WoodChoice; platformChoice: PlatformChoice }
+  ) => {
+    const woodChoice = options?.woodChoice ?? defaultWoodForProduct(product.woodSpecies);
+    const platformChoice = options?.platformChoice ?? 'Plywood Platform';
+    const unitPriceCents = computeProductVariantPriceCents(
+      product,
+      variant,
+      woodChoice,
+      platformChoice
+    );
+    const woodImageUrl = resolveWoodImageUrl(product, woodChoice);
     setCart((prev) => {
       const existing = prev.find((i) => i.variantId === variant.id);
       if (existing) {
         const clamped = Math.min(variant.stockQuantity, existing.quantity + quantity);
-        return prev.map((i) => i.variantId === variant.id ? { ...i, quantity: clamped } : i);
+        return prev.map((i) =>
+          i.variantId === variant.id
+            ? {
+              ...i,
+              quantity: clamped,
+              woodChoice,
+              platformChoice,
+              woodSpecies: woodChoice,
+              imageUrl: woodImageUrl,
+              unitPriceCents,
+            }
+            : i
+        );
       }
       return [...prev, {
         productId: product.id,
         variantId: variant.id,
         productName: product.name,
-        woodSpecies: product.woodSpecies,
+        woodSpecies: woodChoice,
+        woodChoice,
+        platformChoice,
         sizeLabel: variant.sizeLabel,
         sku: variant.sku,
-        imageUrl: product.imageUrl,
-        unitPriceCents: variant.priceCents,
+        imageUrl: woodImageUrl,
+        unitPriceCents,
         quantity: Math.min(variant.stockQuantity, quantity),
       }];
+    });
+    setCartOpen(true);
+  };
+
+  const handleAddMattressToCart = (
+    mattress: MattressProduct,
+    variant: MattressVariant,
+    cotSize: BedSize
+  ) => {
+    const variantId = `dwc-${mattress.slug}-${variant.sku}`;
+    const unitPriceCents = Math.round(variant.priceRupees * 100);
+    setCart((prev) => {
+      const existing = prev.find((i) => i.variantId === variantId);
+      if (existing) {
+        return prev.map((i) =>
+          i.variantId === variantId ? { ...i, quantity: Math.min(20, i.quantity + 1) } : i
+        );
+      }
+      return [
+        ...prev,
+        {
+          productId: `dwc-${mattress.slug}`,
+          variantId,
+          productName: `${mattress.name} Mattress`,
+          woodSpecies: `Dr. Well Care · ${variant.dimensions}`,
+          sizeLabel: cotSize,
+          sku: variant.sku,
+          imageUrl: mattress.imageUrl || '',
+          unitPriceCents,
+          quantity: 1,
+          itemType: 'mattress',
+          mattressSlug: mattress.slug,
+        },
+      ];
     });
     setCartOpen(true);
   };
@@ -322,163 +400,170 @@ export default function App() {
             </div>
           }
         >
-        {/* HOME */}
-        {activePage === 'home' && (
-          <HomePage
-            products={products}
-            loading={loading}
-            wishlistIds={wishlistIds}
-            onToggleWishlist={handleToggleWishlist}
-            onNavigateProducts={() => handleNavigate('storefront')}
-            onNavigateAbout={() => handleNavigate('about')}
-            onSelectProduct={handleOpenProduct}
-          />
-        )}
-
-        {/* PRODUCTS / COLLECTION */}
-        {activePage === 'storefront' && selectedProduct && (
-          <ProductFullPage
-            product={selectedProduct}
-            allProducts={products}
-            wishlistIds={wishlistIds}
-            cartQuantitiesByVariant={cartQuantitiesByVariant}
-            onBack={handleCloseProduct}
-            onSelectProduct={handleOpenProduct}
-            onToggleWishlist={handleToggleWishlist}
-            onAddToCart={handleAddToCart}
-          />
-        )}
-        {activePage === 'storefront' && !selectedProduct && (
-          <ProductsPage
-            products={products}
-            loading={loading}
-            error={error}
-            wishlistIds={wishlistIds}
-            onToggleWishlist={handleToggleWishlist}
-            onSelectProduct={handleOpenProduct}
-            onRetry={loadAllData}
-          />
-        )}
-
-        {/* ABOUT */}
-        {activePage === 'about' && <AboutPage />}
-
-        {/* CONTACT */}
-        {activePage === 'contact' && <ContactPage />}
-
-        {/* WISHLIST */}
-        {activePage === 'wishlist' && (
-          <WishlistView
-            savedProducts={savedProducts}
-            onBack={() => handleNavigate('storefront')}
-            onSelectProduct={handleOpenProduct}
-            onToggleWishlist={handleToggleWishlist}
-            onClearWishlist={handleClearWishlist}
-            onQuickAddToCart={handleAddToCart}
-          />
-        )}
-
-        {/* TRACK ORDER */}
-        {activePage === 'track' && (
-          <OrderTrackerView initialOrders={orders} initialLookupNumber={trackingOrderNumber} />
-        )}
-
-        {/* CART SECTION */}
-        {activePage === 'cart' && (
-          <CartPage
-            cart={cart}
-            products={products}
-            currentUser={currentUser}
-            onUpdateQty={handleUpdateCartQty}
-            onRemoveItem={handleRemoveCartItem}
-            onContinueShopping={() => handleNavigate('storefront')}
-            onOrderCompleted={handleOrderCompleted}
-            onViewOrderTracking={handleViewOrderTracking}
-          />
-        )}
-
-        {/* USER / DEALER / EMPLOYEE PROFILE (Auth Guarded — without login, show CustomerAuthPage) */}
-        {(activePage === 'profile' || activePage === 'dealer') && !currentUser && (
-          <CustomerAuthPage
-            onAuthenticated={(user) => setCurrentUser(user)}
-            onBack={() => handleNavigate('home')}
-          />
-        )}
-        {(activePage === 'profile' || activePage === 'dealer') &&
-          currentUser &&
-          currentUser.role === 'dealer' && (
-            <DealerPortalView
-              dealer={currentUser}
-              orders={orders}
-              onRefresh={loadAllData}
-              onLogout={() => {
-                logoutCustomer();
-                setCurrentUser(null);
-                handleNavigate('home');
-              }}
-            />
-          )}
-        {activePage === 'profile' && currentUser && currentUser.role === 'employee' && (
-          <EmployeePortalView
-            employee={currentUser}
-            orders={orders}
-            onRefresh={loadAllData}
-            onLogout={() => {
-              logoutCustomer();
-              setCurrentUser(null);
-              handleNavigate('home');
-            }}
-          />
-        )}
-        {activePage === 'profile' &&
-          currentUser &&
-          (currentUser.role === 'user' || currentUser.role === 'admin') && (
-            <UserProfilePage
-              user={currentUser}
-              wishlistCount={savedProducts.length}
-              cartCount={totalBagCount}
-              onUserUpdated={(user) => setCurrentUser(user)}
-              onLogout={() => {
-                logoutCustomer();
-                setCurrentUser(null);
-                handleNavigate('home');
-              }}
-              onNavigateWishlist={() => handleNavigate('wishlist')}
-              onNavigateCart={() => handleNavigate('cart')}
-              onNavigateCollection={() => handleNavigate('storefront')}
-              onTrackOrder={handleViewOrderTracking}
-            />
-          )}
-
-        {/* LEGAL & WARRANTY POLICIES */}
-        {(activePage === 'privacy' || activePage === 'terms' || activePage === 'warranty') && (
-          <LegalPage doc={activePage} onBack={() => handleNavigate('home')} />
-        )}
-
-        {/* ADMIN / INVENTORY */}
-        {(activePage === 'inventory' || activePage === 'admin') && isAdmin && (
-          <div>
-            {!isSupabaseConfigured && (
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 flex justify-end">
-                <button
-                  type="button"
-                  onClick={handleAdminLogout}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E6E4DE] bg-white text-xs font-medium text-[#57534E] hover:text-[#18181B] hover:bg-[#F3F2EE] cursor-pointer"
-                >
-                  <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-                  Sign out of Workshop Admin
-                </button>
-              </div>
-            )}
-            <InventoryWorkspace
+          {/* HOME */}
+          {activePage === 'home' && (
+            <HomePage
               products={products}
-              orders={orders}
-              movements={movements}
               loading={loading}
-              onRefresh={loadAllData}
+              wishlistIds={wishlistIds}
+              onToggleWishlist={handleToggleWishlist}
+              onNavigateProducts={() => handleNavigate('storefront')}
+              onNavigateAbout={() => handleNavigate('about')}
+              onSelectProduct={handleOpenProduct}
             />
-          </div>
-        )}
+          )}
+
+          {/* PRODUCTS / COLLECTION */}
+          {activePage === 'storefront' && selectedProduct && (
+            <ProductFullPage
+              product={selectedProduct}
+              allProducts={products}
+              wishlistIds={wishlistIds}
+              cartQuantitiesByVariant={cartQuantitiesByVariant}
+              mattresses={mattresses}
+              onBack={handleCloseProduct}
+              onSelectProduct={handleOpenProduct}
+              onToggleWishlist={handleToggleWishlist}
+              onAddToCart={handleAddToCart}
+              onAddMattressToCart={handleAddMattressToCart}
+            />
+          )}
+          {activePage === 'storefront' && !selectedProduct && (
+            <ProductsPage
+              products={products}
+              loading={loading}
+              error={error}
+              wishlistIds={wishlistIds}
+              onToggleWishlist={handleToggleWishlist}
+              onSelectProduct={handleOpenProduct}
+              onRetry={loadAllData}
+            />
+          )}
+
+          {/* ABOUT */}
+          {activePage === 'about' && <AboutPage />}
+
+          {/* CONTACT */}
+          {activePage === 'contact' && <ContactPage />}
+
+          {/* WISHLIST */}
+          {activePage === 'wishlist' && (
+            <WishlistView
+              savedProducts={savedProducts}
+              onBack={() => handleNavigate('storefront')}
+              onSelectProduct={handleOpenProduct}
+              onToggleWishlist={handleToggleWishlist}
+              onClearWishlist={handleClearWishlist}
+              onQuickAddToCart={handleAddToCart}
+            />
+          )}
+
+          {/* TRACK ORDER */}
+          {activePage === 'track' && (
+            <OrderTrackerView initialOrders={orders} initialLookupNumber={trackingOrderNumber} />
+          )}
+
+          {/* CART SECTION */}
+          {activePage === 'cart' && (
+            <CartPage
+              cart={cart}
+              products={products}
+              mattresses={mattresses}
+              currentUser={currentUser}
+              onUpdateQty={handleUpdateCartQty}
+              onRemoveItem={handleRemoveCartItem}
+              onAddMattressToCart={handleAddMattressToCart}
+              onContinueShopping={() => handleNavigate('storefront')}
+              onOrderCompleted={handleOrderCompleted}
+              onViewOrderTracking={handleViewOrderTracking}
+            />
+          )}
+
+          {/* USER / DEALER / EMPLOYEE PROFILE (Auth Guarded — without login, show CustomerAuthPage) */}
+          {(activePage === 'profile' || activePage === 'dealer') && !currentUser && (
+            <CustomerAuthPage
+              onAuthenticated={(user) => setCurrentUser(user)}
+              onBack={() => handleNavigate('home')}
+            />
+          )}
+          {(activePage === 'profile' || activePage === 'dealer') &&
+            currentUser &&
+            currentUser.role === 'dealer' && (
+              <DealerPortalView
+                dealer={currentUser}
+                orders={orders}
+                onRefresh={loadAllData}
+                onLogout={() => {
+                  logoutCustomer();
+                  setCurrentUser(null);
+                  handleNavigate('home');
+                }}
+              />
+            )}
+          {activePage === 'profile' && currentUser && currentUser.role === 'employee' && (
+            <EmployeePortalView
+              employee={currentUser}
+              orders={orders}
+              onRefresh={loadAllData}
+              onLogout={() => {
+                logoutCustomer();
+                setCurrentUser(null);
+                handleNavigate('home');
+              }}
+            />
+          )}
+          {activePage === 'profile' &&
+            currentUser &&
+            (currentUser.role === 'user' || currentUser.role === 'admin') && (
+              <UserProfilePage
+                user={currentUser}
+                products={products}
+                mattresses={mattresses}
+                wishlistCount={savedProducts.length}
+                cartCount={totalBagCount}
+                onUserUpdated={(user) => setCurrentUser(user)}
+                onLogout={() => {
+                  logoutCustomer();
+                  setCurrentUser(null);
+                  handleNavigate('home');
+                }}
+                onNavigateWishlist={() => handleNavigate('wishlist')}
+                onNavigateCart={() => handleNavigate('cart')}
+                onNavigateCollection={() => handleNavigate('storefront')}
+                onTrackOrder={handleViewOrderTracking}
+              />
+            )}
+
+          {/* LEGAL & WARRANTY POLICIES */}
+          {(activePage === 'privacy' || activePage === 'terms' || activePage === 'warranty') && (
+            <LegalPage doc={activePage} onBack={() => handleNavigate('home')} />
+          )}
+
+          {/* ADMIN / INVENTORY */}
+          {(activePage === 'inventory' || activePage === 'admin') && isAdmin && (
+            <div>
+              {!isSupabaseConfigured && (
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleAdminLogout}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E6E4DE] bg-white text-xs font-medium text-[#57534E] hover:text-[#18181B] hover:bg-[#F3F2EE] cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                    Sign out of Workshop Admin
+                  </button>
+                </div>
+              )}
+              <InventoryWorkspace
+                products={products}
+                mattresses={mattresses}
+                orders={orders}
+                movements={movements}
+                loading={loading}
+                onRefresh={loadAllData}
+              />
+            </div>
+          )}
         </Suspense>
       </main>
 
@@ -503,8 +588,12 @@ export default function App() {
             {/* Left Column: Gold Tree Emblem & Brand */}
             <div className="md:col-span-5 lg:pr-10">
               <div className="inline-flex flex-col items-start">
-                <div className="flex items-center gap-2.5 text-[#D4A14A] mb-2">
-                  <Trees className="w-8 h-8" aria-hidden="true" />
+                <div className="flex items-center gap-3 mb-3">
+                  <img
+                    src="/logo.png"
+                    alt="Teak-In-Furniture logo"
+                    className="w-16 h-16 object-contain rounded-xl bg-white p-1.5 shadow-sm"
+                  />
                 </div>
                 <p className="font-serif text-3xl sm:text-4xl font-semibold text-white tracking-tight">
                   Teak-In-Furnitures
@@ -550,34 +639,29 @@ export default function App() {
               </div>
             </div>
 
-            {/* Right Column: Workshops */}
+            {/* Right Column: Address */}
             <div className="md:col-span-4 lg:border-l lg:border-white/12 lg:pl-10">
               <p className="text-xs font-serif tracking-[0.22em] text-[#E5B869] uppercase">
-                Workshops
+                Address
               </p>
               <div className="w-8 h-px bg-[#D4A14A] mt-2 mb-5" aria-hidden="true" />
               <div className="space-y-3">
-                {[
-                  { city: 'Pollachi — 642 001, Tamil Nadu', phone: '+91 94430 00011', tel: '+919443000011' },
-                  { city: 'Karaikudi — 630 002, Tamil Nadu', phone: '+91 94430 00022', tel: '+919443000022' },
-                ].map((ws) => (
-                  <div
-                    key={ws.city}
-                    className="rounded-xl border border-[#D4A14A]/35 bg-white/5 backdrop-blur-xs px-4 py-3 flex items-start gap-3 hover:border-[#D4A14A]/65 transition-colors"
-                  >
-                    <MapPin className="w-4 h-4 text-[#D4A14A] shrink-0 mt-0.5" aria-hidden="true" />
-                    <div className="text-xs sm:text-sm space-y-1">
-                      <p className="font-medium text-white/95">{ws.city}</p>
-                      <a
-                        href={`tel:${ws.tel}`}
-                        className="inline-flex items-center gap-1.5 text-xs text-white/75 hover:text-[#F5C56B] transition-colors"
-                      >
-                        <Phone className="w-3 h-3 text-[#D4A14A]" aria-hidden="true" />
-                        <span>{ws.phone}</span>
-                      </a>
-                    </div>
+                <div className="rounded-xl border border-[#D4A14A]/35 bg-white/5 backdrop-blur-xs px-4 py-3.5 flex items-start gap-3 hover:border-[#D4A14A]/65 transition-colors">
+                  <MapPin className="w-4 h-4 text-[#D4A14A] shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="text-xs sm:text-sm space-y-1.5">
+                    <p className="font-semibold text-white tracking-wide">VKS ENTERPRISES</p>
+                    <p className="text-white/85 leading-relaxed">
+                      No:551, sivapragasam nagar, surapet, Chennai-600066
+                    </p>
+                    <a
+                      href="tel:+919443000011"
+                      className="inline-flex items-center gap-1.5 text-xs text-white/75 hover:text-[#F5C56B] transition-colors pt-0.5"
+                    >
+                      <Phone className="w-3 h-3 text-[#D4A14A]" aria-hidden="true" />
+                      <span>+91 94430 00011</span>
+                    </a>
                   </div>
-                ))}
+                </div>
               </div>
             </div>
           </div>
@@ -610,6 +694,51 @@ export default function App() {
               Handcrafted in Tamil Nadu — no veneers, no MDF, no shortcuts.
             </p>
           </div>
+
+          {/* Merged Kinetic Brand Wordmark */}
+          <div
+            aria-label="Teak-In-Furniture brand wordmark"
+            className="mt-8 pt-4 select-none overflow-hidden text-center"
+          >
+            <div
+              className="flex items-baseline justify-center flex-nowrap whitespace-nowrap font-sans font-semibold tracking-[-0.04em] leading-none text-white/90"
+              style={{ fontSize: 'clamp(2.1rem, 8.2vw, 7.75rem)' }}
+            >
+              {Array.from('Teak-In-Furniture').map((char, idx) => {
+                const baseY = idx % 3 === 0 ? -4 : idx % 3 === 1 ? 3 : -1;
+                const baseRotate = idx % 2 === 0 ? -1.5 : 1.5;
+                const isAccent = char === '-';
+                return (
+                  <motion.span
+                    key={`${char}-${idx}`}
+                    initial={{ opacity: 0, y: 24, rotate: baseRotate * 2 }}
+                    whileInView={{ opacity: 1, y: baseY, rotate: baseRotate }}
+                    viewport={{ once: true, amount: 0.3 }}
+                    whileHover={{
+                      y: -14,
+                      rotate: idx % 2 === 0 ? -6 : 6,
+                      scale: 1.08,
+                      color: '#F5C56B',
+                    }}
+                    transition={{
+                      type: 'spring',
+                      stiffness: 320,
+                      damping: 18,
+                      delay: idx * 0.02,
+                    }}
+                    className={`inline-block cursor-default transition-colors ${isAccent ? 'text-[#D4A14A] mx-[0.02em]' : ''
+                      }`}
+                  >
+                    {char}
+                  </motion.span>
+                );
+              })}
+            </div>
+          </div>
+
+          <p className="mt-6 text-center text-xs text-white/60">
+            Design by <span className="font-semibold text-[#F5C56B]">bnytechnologies</span>
+          </p>
         </div>
       </footer>
 
@@ -617,9 +746,11 @@ export default function App() {
         isOpen={cartOpen}
         cart={cart}
         products={products}
+        mattresses={mattresses}
         onClose={() => setCartOpen(false)}
         onUpdateQty={handleUpdateCartQty}
         onRemoveItem={handleRemoveCartItem}
+        onAddMattressToCart={handleAddMattressToCart}
         onOrderCompleted={handleOrderCompleted}
         onViewOrderTracking={handleViewOrderTracking}
         onOpenFullCart={() => handleNavigate('cart')}

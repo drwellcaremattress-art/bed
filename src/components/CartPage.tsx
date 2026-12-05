@@ -3,15 +3,26 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  ExternalLink,
   Minus,
   Plus,
   ShieldCheck,
   ShoppingBag,
+  Sparkles,
   Trash2,
   Truck,
 } from 'lucide-react';
-import type { CartItem, Order, PaymentMethod, WoodBedProduct } from '../types/inventory.ts';
+import type {
+  BedSize,
+  CartItem,
+  MattressProduct,
+  MattressVariant,
+  Order,
+  PaymentMethod,
+  WoodBedProduct,
+} from '../types/inventory.ts';
 import { formatCurrency, storeApi } from '../lib/storeApi.ts';
+import { mattressExternalUrl, matchMattressVariant, resolveSuggestedMattresses } from '../lib/mattresses.ts';
 import { isRazorpayConfigured, openRazorpayCheckout } from '../lib/payment.ts';
 import { saveCustomerOrder, type CustomerUser } from '../lib/customerAuth.ts';
 import { OrderInvoiceModal } from './OrderInvoiceModal.tsx';
@@ -20,9 +31,15 @@ import { ResilientImage } from './ResilientImage.tsx';
 interface CartPageProps {
   cart: CartItem[];
   products: WoodBedProduct[];
+  mattresses?: MattressProduct[];
   currentUser: CustomerUser | null;
   onUpdateQty: (variantId: string, nextQty: number) => void;
   onRemoveItem: (variantId: string) => void;
+  onAddMattressToCart?: (
+    mattress: MattressProduct,
+    variant: MattressVariant,
+    cotSize: BedSize
+  ) => void;
   onContinueShopping: () => void;
   onOrderCompleted: (order: Order) => void;
   onViewOrderTracking: (orderNumber: string) => void;
@@ -33,9 +50,11 @@ const FREE_DELIVERY_THRESHOLD_CENTS = 5000000;
 export function CartPage({
   cart,
   products,
+  mattresses = [],
   currentUser,
   onUpdateQty,
   onRemoveItem,
+  onAddMattressToCart,
   onContinueShopping,
   onOrderCompleted,
   onViewOrderTracking,
@@ -52,13 +71,24 @@ export function CartPage({
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
   const [invoiceOpen, setInvoiceOpen] = useState(false);
 
-  const getMaxStock = (variantId: string): number => {
+  const getMaxStock = (item: CartItem): number => {
+    if (item.itemType === 'mattress') return 20;
     for (const p of products) {
-      const v = p.variants.find((item) => item.id === variantId);
+      const v = p.variants.find((vItem) => vItem.id === item.variantId);
       if (v) return v.stockQuantity;
     }
     return 10;
   };
+
+  const firstCotItem = cart.find((c) => c.itemType !== 'mattress');
+  const hasMattressInCart = cart.some((c) => c.itemType === 'mattress');
+  const firstCotProduct = firstCotItem
+    ? products.find((p) => p.id === firstCotItem.productId)
+    : undefined;
+  const upsellMattresses =
+    firstCotItem && !hasMattressInCart && mattresses.length > 0
+      ? resolveSuggestedMattresses(firstCotProduct || {}, mattresses, 2)
+      : [];
 
   const subtotalCents = cart.reduce((sum, item) => sum + item.unitPriceCents * item.quantity, 0);
   const deliveryCents =
@@ -87,6 +117,8 @@ export function CartPage({
             : `Razorpay ID: ${pay.paymentId}`;
         }
       }
+      const cotCart = cart.filter((c) => c.itemType !== 'mattress');
+      const mattressCart = cart.filter((c) => c.itemType === 'mattress');
       const order = await storeApi.placeOrder({
         customerName,
         customerEmail,
@@ -95,7 +127,22 @@ export function CartPage({
         postalCode,
         paymentMethod,
         notes: paymentNote,
-        items: cart.map((c) => ({ variantId: c.variantId, quantity: c.quantity })),
+        items: cotCart.map((c) => ({
+          variantId: c.variantId,
+          quantity: c.quantity,
+          ...(c.woodChoice ? { woodChoice: c.woodChoice } : {}),
+          ...(c.platformChoice ? { platformChoice: c.platformChoice } : {}),
+        })),
+        ...(mattressCart.length > 0
+          ? {
+              mattressItems: mattressCart.map((m) => ({
+                slug: m.mattressSlug || m.productId.replace(/^dwc-/, ''),
+                variantSku: m.sku,
+                sizeLabel: m.sizeLabel,
+                quantity: m.quantity,
+              })),
+            }
+          : {}),
       });
       saveCustomerOrder(order);
       setConfirmedOrder(order);
@@ -226,7 +273,7 @@ export function CartPage({
               {/* Cart Items */}
               <div className="space-y-4">
                 {cart.map((item) => {
-                  const maxStock = getMaxStock(item.variantId);
+                  const maxStock = getMaxStock(item);
                   return (
                     <div
                       key={item.variantId}
@@ -242,7 +289,8 @@ export function CartPage({
 
                       <div className="flex-1 min-w-0">
                         <p className="text-[11px] font-mono text-[#7A6348] uppercase">
-                          {item.woodSpecies} · {item.sizeLabel}
+                          {item.woodChoice || item.woodSpecies} · {item.sizeLabel}
+                          {item.platformChoice ? ` · ${item.platformChoice}` : ''}
                         </p>
                         <h3 className="font-serif text-xl font-semibold text-[#18181B]">
                           {item.productName}
@@ -291,6 +339,68 @@ export function CartPage({
                   );
                 })}
               </div>
+
+              {upsellMattresses.length > 0 && firstCotItem && onAddMattressToCart && (
+                <div className="rounded-2xl bg-white border border-[#E2CFA8] p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#143326]">
+                      <Sparkles className="w-4 h-4 text-[#D4A14A]" aria-hidden="true" />
+                      Recommended {firstCotItem.sizeLabel} Mattresses (Dr. Well Care)
+                    </span>
+                    <a
+                      href="https://www.drwellcaremattress.com"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs font-semibold text-[#143326] hover:underline inline-flex items-center gap-1"
+                    >
+                      <span>View Store</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {upsellMattresses.map((m) => {
+                      const v = matchMattressVariant(m, firstCotItem.sizeLabel) || m.variants[0];
+                      if (!v) return null;
+                      return (
+                        <div
+                          key={m.slug}
+                          className="p-3 rounded-xl bg-[#FAF6EE]/70 border border-[#E6DFD3] flex items-center gap-3"
+                        >
+                          {m.imageUrl && (
+                            <img
+                              src={m.imageUrl}
+                              alt={m.name}
+                              className="w-14 h-12 rounded-lg object-cover shrink-0 bg-white"
+                            />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-semibold text-[#18181B] truncate">{m.name}</p>
+                            <p className="text-xs font-mono text-[#143326] font-bold">
+                              {formatCurrency(Math.round(v.priceRupees * 100))} · {v.size}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onAddMattressToCart(m, v, firstCotItem.sizeLabel)}
+                            className="h-8 px-3 rounded-full bg-[#143326] text-white text-xs font-semibold hover:bg-[#1D4836] cursor-pointer shrink-0"
+                          >
+                            + Add
+                          </button>
+                          <a
+                            href={mattressExternalUrl(m.slug)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`Open ${m.name} on drwellcaremattress.com`}
+                            className="p-1.5 text-[#57534E] hover:text-[#143326]"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Right: Order Summary & Checkout Form */}

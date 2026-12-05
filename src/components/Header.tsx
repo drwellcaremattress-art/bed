@@ -39,7 +39,6 @@ export function Header({
     { id: 'storefront', label: 'Collection' },
     { id: 'about', label: 'About' },
     { id: 'contact', label: 'Contact' },
-    { id: 'track', label: 'Track Order' },
   ];
 
   useEffect(() => {
@@ -74,13 +73,18 @@ export function Header({
   return (
     <header className="sticky top-0 z-40 bg-[#FAFAF8]/95 backdrop-blur-sm border-b border-[#E6E4DE]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 sm:gap-6">
-        {/* Zone 1: Single-line brand wordmark */}
+        {/* Zone 1: Brand logo + wordmark */}
         <button
           type="button"
           onClick={() => handleNavClick('home')}
-          className="font-serif text-2xl font-semibold tracking-tight text-[#18181B] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1F3A2E]"
+          className="inline-flex items-center gap-2.5 font-serif text-xl sm:text-2xl font-semibold tracking-tight text-[#18181B] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1F3A2E]"
         >
-          Teak-In-Furnitures
+          <img
+            src="/logo.png"
+            alt="Teak-In-Furniture"
+            className="w-10 h-10 object-contain rounded-lg bg-white p-0.5 border border-[#E6E4DE]"
+          />
+          <span>Teak-In-Furnitures</span>
         </button>
 
         {/* Zone 2: 4 single-line navigation links */}

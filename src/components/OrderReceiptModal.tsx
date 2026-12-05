@@ -97,17 +97,24 @@ export function OrderReceiptModal({ order, onClose }: OrderReceiptModalProps) {
 
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-[#E6DFD3] pb-4">
-          <div>
-            <p className="text-[11px] font-mono tracking-widest text-[#7A6348] uppercase">
-              Tax Invoice · HSN 9403
-            </p>
-            <h2 className="font-serif text-3xl font-bold text-[#143326]">Teak-In-Furnitures</h2>
-            <p className="text-xs text-[#57534E] mt-0.5">
-              Pollachi &amp; Karaikudi Timber Guild · No. 14, Timber Guild Road, Pollachi — 642 001, TN
-            </p>
-            <p className="text-xs text-[#57534E] font-mono mt-0.5">
-              GSTIN: 33AABCT1234F1Z5 · Support: +91 94430 00011
-            </p>
+          <div className="flex items-start gap-3">
+            <img
+              src="/logo.png"
+              alt="Teak-In-Furniture"
+              className="w-14 h-14 object-contain rounded-xl border border-[#E6DFD3] bg-white p-1 shrink-0"
+            />
+            <div>
+              <p className="text-[11px] font-mono tracking-widest text-[#7A6348] uppercase">
+                Tax Invoice · HSN 9403
+              </p>
+              <h2 className="font-serif text-3xl font-bold text-[#143326]">Teak-In-Furnitures</h2>
+              <p className="text-xs text-[#57534E] mt-0.5">
+                Pollachi &amp; Karaikudi Timber Guild · No. 14, Timber Guild Road, Pollachi — 642 001, TN
+              </p>
+              <p className="text-xs text-[#57534E] font-mono mt-0.5">
+                GSTIN: 33AABCT1234F1Z5 · Support: +91 94430 00011
+              </p>
+            </div>
           </div>
 
           <div className="text-xs sm:text-right space-y-1">

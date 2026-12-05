@@ -9,6 +9,7 @@ import {
   Megaphone,
   Minus,
   PackagePlus,
+  Pencil,
   Plus,
   Search,
   Shield,
@@ -19,6 +20,7 @@ import {
 import type {
   BedVariant,
   CreateBedPayload,
+  MattressProduct,
   Order,
   OrderStatus,
   StockMovement,
@@ -35,6 +37,7 @@ type InventoryTab = 'stock' | 'catalog' | 'orders' | 'admins' | 'dealers' | 'emp
 
 interface InventoryWorkspaceProps {
   products: WoodBedProduct[];
+  mattresses?: MattressProduct[];
   orders: Order[];
   movements: StockMovement[];
   loading: boolean;
@@ -53,6 +56,7 @@ const ORDER_STATUSES: OrderStatus[] = [
 
 export function InventoryWorkspace({
   products,
+  mattresses = [],
   orders,
   movements,
   loading,
@@ -67,6 +71,7 @@ export function InventoryWorkspace({
     variant: BedVariant;
   } | null>(null);
   const [addBedOpen, setAddBedOpen] = useState(false);
+  const [editBedTarget, setEditBedTarget] = useState<WoodBedProduct | null>(null);
   const [createOrderOpen, setCreateOrderOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
@@ -210,6 +215,11 @@ export function InventoryWorkspace({
     await onRefresh();
   };
 
+  const handleUpdateBed = async (productId: string, payload: CreateBedPayload) => {
+    await storeApi.updateProduct(productId, payload);
+    await onRefresh();
+  };
+
   const handleDeleteBed = async (product: WoodBedProduct) => {
     setActionError('');
     setBusyId(product.id);
@@ -268,7 +278,7 @@ export function InventoryWorkspace({
 
   const navTabs: Array<{ id: InventoryTab; label: string; icon: typeof Boxes }> = [
     { id: 'stock', label: 'Overview & Stock', icon: Boxes },
-    { id: 'catalog', label: 'Products & Inventory', icon: ArrowDownUp },
+    { id: 'catalog', label: `Products (${products.length})`, icon: ArrowDownUp },
     { id: 'orders', label: 'Orders & Dispatch', icon: ClipboardList },
     { id: 'admins', label: 'Admin Users', icon: Shield },
     { id: 'dealers', label: 'Authorized Dealers', icon: Store },
@@ -322,7 +332,13 @@ export function InventoryWorkspace({
 
           <div className="hidden lg:block pt-4 border-t border-[#E6E4DE] px-2 space-y-2 text-xs">
             <div className="flex items-center justify-between text-[#57534E]">
-              <span>Active SKUs</span>
+              <span>Bed Products</span>
+              <span className="font-mono font-semibold text-[#18181B] tabular-nums">
+                {products.length}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-[#57534E]">
+              <span>Size Variants (SKUs)</span>
               <span className="font-mono font-medium text-[#18181B] tabular-nums">
                 {metrics.totalSkus}
               </span>
@@ -420,7 +436,7 @@ export function InventoryWorkspace({
                       {metrics.totalUnits}
                     </p>
                     <p className="text-[11px] text-[#57534E] mt-0.5 tabular-nums">
-                      Across {metrics.totalSkus} size SKUs
+                      {products.length} products · {metrics.totalSkus} size variants
                     </p>
                   </div>
                   <div className="p-4">
@@ -505,7 +521,7 @@ export function InventoryWorkspace({
                     ))}
                   </div>
                   <span className="text-xs text-[#57534E] tabular-nums">
-                    Showing {filteredVariantRows.length} variants
+                    Showing {filteredVariantRows.length} size variants across {products.length} products
                   </span>
                 </div>
 
@@ -806,6 +822,14 @@ export function InventoryWorkspace({
                                   )}
                                   <button
                                     type="button"
+                                    onClick={() => setEditBedTarget(product)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-[#E2CFA8] bg-[#FAF6EE] text-[#143326] font-semibold hover:bg-[#F3ECE1] cursor-pointer"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                                    <span>Edit</span>
+                                  </button>
+                                  <button
+                                    type="button"
                                     disabled={busyId === product.id}
                                     onClick={() => handleDeleteBed(product)}
                                     aria-label={`Delete ${product.name}`}
@@ -829,6 +853,8 @@ export function InventoryWorkspace({
             {activeTab === 'orders' && (
               <AdminOrdersPanel
                 orders={orders}
+                products={products}
+                mattresses={mattresses}
                 onRefresh={onRefresh}
                 onOpenCreateModal={() => setCreateOrderOpen(true)}
               />
@@ -917,9 +943,14 @@ export function InventoryWorkspace({
       />
 
       <AddBedModal
-        isOpen={addBedOpen}
-        onClose={() => setAddBedOpen(false)}
+        isOpen={addBedOpen || Boolean(editBedTarget)}
+        editProduct={editBedTarget}
+        onClose={() => {
+          setAddBedOpen(false);
+          setEditBedTarget(null);
+        }}
         onCreate={handleCreateBed}
+        onUpdate={handleUpdateBed}
       />
 
       <AdminCreateUserOrderModal

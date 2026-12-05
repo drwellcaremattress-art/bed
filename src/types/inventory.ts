@@ -2,6 +2,10 @@ export type BedCollection = 'Platform' | 'Canopy' | 'Storage' | 'Headboard';
 
 export type BedSize = 'Single' | 'Diwan' | 'Queen' | 'King' | 'Super King';
 
+export type WoodChoice = 'Teak Wood' | 'Magakani Wood';
+
+export type PlatformChoice = 'Plywood Platform' | 'Full Solid Wood';
+
 export type UserRole = 'user' | 'admin' | 'dealer' | 'employee';
 
 export type OrderStatus =
@@ -49,6 +53,7 @@ export interface BedVariant {
   productId: string;
   sku: string;
   sizeLabel: BedSize;
+  woodChoice?: WoodChoice;
   dimensionsIn: string;
   weightLbs: number;
   priceCents: number;
@@ -77,6 +82,17 @@ export interface WoodBedProduct {
   leadTimeDays: number;
   description: string;
   imageUrl: string;
+  teakImageUrl?: string;
+  teakGalleryImages?: string[];
+  teakVideoUrl?: string;
+  teakFullWoodExtraCents?: number;
+  magakaniImageUrl?: string;
+  magakaniGalleryImages?: string[];
+  magakaniVideoUrl?: string;
+  magakaniFullWoodExtraCents?: number;
+  galleryImages?: string[];
+  videoUrl?: string;
+  suggestedMattressSlugs?: string[];
   isFeatured: boolean;
   createdAt: string;
   specs?: StructuralSpecs;
@@ -96,6 +112,35 @@ export interface OrderItem {
   isCustom?: boolean;
   specsLabel?: string;
   woodSpecies?: string;
+  woodChoice?: WoodChoice;
+  platformChoice?: PlatformChoice;
+  itemType?: 'cot' | 'mattress';
+  mattressSlug?: string;
+  imageUrl?: string;
+}
+
+export interface MattressVariant {
+  size: string;
+  dimensions: string;
+  thicknessCm: number;
+  priceRupees: number;
+  mrpRupees: number;
+  sku: string;
+}
+
+export interface MattressProduct {
+  slug: string;
+  name: string;
+  category: string;
+  description: string;
+  benefits: string[];
+  imageUrl: string;
+  videoUrl?: string;
+  ratingAvg?: number;
+  ratingCount?: number;
+  warrantyYears?: number;
+  thicknessLabel?: string;
+  variants: MattressVariant[];
 }
 
 export interface Order {
@@ -160,6 +205,10 @@ export interface CartItem {
   imageUrl: string;
   unitPriceCents: number;
   quantity: number;
+  woodChoice?: WoodChoice;
+  platformChoice?: PlatformChoice;
+  itemType?: 'cot' | 'mattress';
+  mattressSlug?: string;
 }
 
 export interface CreateBedPayload {
@@ -172,10 +221,23 @@ export interface CreateBedPayload {
   leadTimeDays: number;
   description: string;
   imageUrl: string;
+  teakImageUrl?: string;
+  teakGalleryImages?: string[];
+  teakVideoUrl?: string;
+  teakFullWoodExtraCents?: number;
+  magakaniImageUrl?: string;
+  magakaniGalleryImages?: string[];
+  magakaniVideoUrl?: string;
+  magakaniFullWoodExtraCents?: number;
+  galleryImages?: string[];
+  videoUrl?: string;
+  suggestedMattressSlugs?: string[];
   specs?: StructuralSpecs;
   variants: Array<{
+    id?: string;
     sku: string;
     sizeLabel: BedSize;
+    woodChoice?: WoodChoice;
     dimensionsIn: string;
     weightLbs: number;
     priceCents: number;
@@ -195,5 +257,24 @@ export interface PlaceOrderPayload {
   items: Array<{
     variantId: string;
     quantity: number;
+    woodChoice?: WoodChoice;
+    platformChoice?: PlatformChoice;
+  }>;
+  mattressItems?: Array<{
+    slug: string;
+    variantSku?: string;
+    sizeLabel: BedSize;
+    quantity: number;
+  }>;
+  customItems?: Array<{
+    productId?: string;
+    variantId?: string;
+    name: string;
+    sizeLabel?: BedSize | string;
+    sku?: string;
+    unitPriceCents: number;
+    quantity: number;
+    specsLabel?: string;
+    imageUrl?: string;
   }>;
 }

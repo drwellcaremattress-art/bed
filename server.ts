@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import crypto from 'node:crypto';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,10 +34,21 @@ import {
   saveStore,
   updateOrderAdminRecord,
   updateOrderStatusRecord,
+  updateProductImagesRecord,
   updateVariantPricingRecord,
   upsertUserRecord,
 } from './server/store.ts';
-import type { BedCollection, BedSize, OrderStatus, PaymentMethod, UserRole } from './src/types/inventory.ts';
+import type {
+  BedCollection,
+  BedSize,
+  MattressProduct,
+  OrderStatus,
+  PaymentMethod,
+  PlatformChoice,
+  UserRole,
+  WoodChoice,
+} from './src/types/inventory.ts';
+import { DR_WELL_CARE_BASE_URL } from './src/lib/mattresses.ts';
 
 const ALLOWED_COLLECTIONS: BedCollection[] = ['Platform', 'Canopy', 'Storage', 'Headboard'];
 const ALLOWED_SIZES: BedSize[] = ['Single', 'Diwan', 'Queen', 'King', 'Super King'];
@@ -48,6 +60,56 @@ const ALLOWED_ORDER_STATUSES: OrderStatus[] = [
   'Delivered',
   'Cancelled',
 ];
+
+// Simple in-memory cache for Dr. Well Care Mattress catalog (10-min TTL)
+let mattressCache: { items: MattressProduct[]; fetchedAt: number } | null = null;
+async function getMattressCatalog(): Promise<MattressProduct[]> {
+  const now = Date.now();
+  if (mattressCache && now - mattressCache.fetchedAt < 10 * 60 * 1000) {
+    return mattressCache.items;
+  }
+  try {
+    const res = await fetch(`${DR_WELL_CARE_BASE_URL}/api/products`, {
+      signal: AbortSignal.timeout(8000),
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as unknown;
+    if (Array.isArray(data)) {
+      const items: MattressProduct[] = data.map((raw: Record<string, unknown>) => {
+        const imgs = Array.isArray(raw.images) ? (raw.images as Array<Record<string, unknown>>) : [];
+        const vars = Array.isArray(raw.variants) ? (raw.variants as Array<Record<string, unknown>>) : [];
+        const firstImg = imgs[0]?.url ? String(imgs[0].url) : '';
+        return {
+          slug: String(raw.slug || ''),
+          name: String(raw.name || ''),
+          category: String(raw.category || 'Mattress'),
+          description: String(raw.description || ''),
+          benefits: Array.isArray(raw.benefits) ? raw.benefits.map(String) : [],
+          imageUrl: String(raw.imageUrl || firstImg),
+          ...(raw.videoUrl ? { videoUrl: String(raw.videoUrl) } : {}),
+          ...(typeof raw.ratingAvg === 'number' ? { ratingAvg: raw.ratingAvg } : {}),
+          ...(typeof raw.ratingCount === 'number' ? { ratingCount: raw.ratingCount } : {}),
+          ...(typeof raw.warranty_years === 'number' ? { warrantyYears: raw.warranty_years } : {}),
+          ...(raw.thickness ? { thicknessLabel: String(raw.thickness) } : {}),
+          variants: vars.map((v) => ({
+            size: String(v.size || 'Queen'),
+            dimensions: String(v.dimensions || ''),
+            thicknessCm: Number(v.thicknessCm ?? v.thickness_cm ?? 15),
+            priceRupees: Number(v.priceRupees ?? v.price ?? 0),
+            mrpRupees: Number(v.mrpRupees ?? v.mrp ?? 0),
+            sku: String(v.sku || ''),
+          })),
+        };
+      });
+      mattressCache = { items, fetchedAt: now };
+      return items;
+    }
+  } catch {
+    if (mattressCache) return mattressCache.items;
+  }
+  return mattressCache?.items ?? [];
+}
 
 // Simple in-memory rate limiter for auth endpoints (10 attempts / 15 min per IP)
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
@@ -65,7 +127,13 @@ function checkRateLimit(ip: string): boolean {
 
 export function createApp() {
   const app = express();
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '25mb' }));
+
+  const uploadsDir = process.env.VERCEL
+    ? '/tmp/teak-uploads'
+    : path.resolve(process.cwd(), 'public', 'uploads');
+  fs.mkdirSync(uploadsDir, { recursive: true });
+  app.use('/uploads', express.static(uploadsDir));
 
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -155,6 +223,45 @@ export function createApp() {
     res.json(store.products);
   });
 
+  app.get('/api/mattresses', async (_req, res) => {
+    const items = await getMattressCatalog();
+    res.json(items);
+  });
+
+  app.post('/api/admin/upload', requireAdmin, (req, res) => {
+    try {
+      const mimeType = asSafeString(req.body?.mimeType, 80).toLowerCase();
+      const rawName = asSafeString(req.body?.filename, 140);
+      const dataBase64 = typeof req.body?.dataBase64 === 'string' ? req.body.dataBase64.trim() : '';
+      const extMap: Record<string, string> = {
+        'image/jpeg': '.jpg',
+        'image/jpg': '.jpg',
+        'image/png': '.png',
+        'image/webp': '.webp',
+        'video/mp4': '.mp4',
+        'video/webm': '.webm',
+        'video/quicktime': '.mov',
+      };
+      const extFromName = path.extname(rawName).toLowerCase();
+      const allowedExts = ['.jpg', '.jpeg', '.png', '.webp', '.mp4', '.webm', '.mov'];
+      const ext = extMap[mimeType] || (allowedExts.includes(extFromName) ? extFromName : '');
+      if (!ext || !dataBase64) {
+        res.status(400).json({ error: 'Only JPG, PNG, WebP images or MP4/WebM/MOV videos are allowed.' });
+        return;
+      }
+      const buffer = Buffer.from(dataBase64, 'base64');
+      if (buffer.length === 0 || buffer.length > 20 * 1024 * 1024) {
+        res.status(400).json({ error: 'File must be non-empty and under 20 MB.' });
+        return;
+      }
+      const safeName = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}${ext}`;
+      fs.writeFileSync(path.join(uploadsDir, safeName), buffer);
+      res.status(201).json({ url: `/uploads/${safeName}` });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Upload failed.' });
+    }
+  });
+
   app.post('/api/products', requireAdmin, (req, res) => {
     try {
       const name = asSafeString(req.body?.name, 140);
@@ -165,27 +272,44 @@ export function createApp() {
       const finishType = asSafeString(req.body?.finishType, 140);
       const leadTimeDays = asSafeNumber(req.body?.leadTimeDays, 8, 1, 90);
       const description = asSafeString(req.body?.description, 1000);
-      const imageUrl = sanitizeUrl(req.body?.imageUrl);
-      const rawVariants = Array.isArray(req.body?.variants) ? req.body.variants : [];
+      const sanitizeUrlList = (raw: unknown): string[] | undefined =>
+        Array.isArray(raw) ? raw.map((u) => sanitizeUrl(u)).filter(Boolean) : undefined;
+      const parseVariants = (raw: unknown) =>
+        Array.isArray(raw)
+          ? raw.map((v: Record<string, unknown>) => ({
+              ...(typeof v?.id === 'string' && v.id.trim() ? { id: asSafeString(v.id, 60) } : {}),
+              sku: asSafeString(v?.sku, 60) || 'TN-COT-01',
+              sizeLabel: ALLOWED_SIZES.includes(v?.sizeLabel as BedSize)
+                ? (v.sizeLabel as BedSize)
+                : 'Queen',
+              ...(v?.woodChoice === 'Teak Wood' || v?.woodChoice === 'Magakani Wood'
+                ? { woodChoice: v.woodChoice as 'Teak Wood' | 'Magakani Wood' }
+                : {}),
+              dimensionsIn: asSafeString(v?.dimensionsIn, 80) || '60" W × 78" L × 40" H',
+              weightLbs: asSafeNumber(v?.weightLbs, 180, 20, 1000),
+              priceCents: asSafeNumber(v?.priceCents, 4000000, 1000, 100000000),
+              stockQuantity: asSafeNumber(v?.stockQuantity, 0, 0, 10000),
+              reorderThreshold: asSafeNumber(v?.reorderThreshold, 3, 0, 500),
+            }))
+          : [];
 
-      if (!name || !woodSpecies || !imageUrl || rawVariants.length === 0) {
-        res.status(400).json({ error: 'Name, wood species, valid image URL, and at least one variant are required.' });
+      const teakImageUrl = sanitizeUrl(req.body?.teakImageUrl);
+      const magakaniImageUrl = sanitizeUrl(req.body?.magakaniImageUrl);
+      const imageUrl = sanitizeUrl(req.body?.imageUrl) || teakImageUrl || magakaniImageUrl;
+      const teakGalleryImages = sanitizeUrlList(req.body?.teakGalleryImages);
+      const magakaniGalleryImages = sanitizeUrlList(req.body?.magakaniGalleryImages);
+      const galleryImages = sanitizeUrlList(req.body?.galleryImages);
+      const teakVideoUrl = sanitizeUrl(req.body?.teakVideoUrl);
+      const magakaniVideoUrl = sanitizeUrl(req.body?.magakaniVideoUrl);
+      const videoUrl = sanitizeUrl(req.body?.videoUrl);
+      const variants = parseVariants(req.body?.variants);
+
+      if (!name || !woodSpecies || !imageUrl || variants.length === 0) {
+        res.status(400).json({ error: 'Name, wood image, and at least one size variant are required.' });
         return;
       }
 
       const safeCollection = ALLOWED_COLLECTIONS.includes(collection) ? collection : 'Platform';
-      const variants = rawVariants.map((v: Record<string, unknown>) => ({
-        sku: asSafeString(v?.sku, 60) || 'TN-COT-01',
-        sizeLabel: ALLOWED_SIZES.includes(v?.sizeLabel as BedSize)
-          ? (v.sizeLabel as BedSize)
-          : 'Queen',
-        dimensionsIn: asSafeString(v?.dimensionsIn, 80) || '60" W × 78" L × 40" H',
-        weightLbs: asSafeNumber(v?.weightLbs, 180, 20, 1000),
-        priceCents: asSafeNumber(v?.priceCents, 5000000, 1000, 100000000),
-        stockQuantity: asSafeNumber(v?.stockQuantity, 0, 0, 10000),
-        reorderThreshold: asSafeNumber(v?.reorderThreshold, 3, 0, 500),
-      }));
-
       const store = loadStore();
       const created = createProductRecord(store, {
         name,
@@ -197,6 +321,27 @@ export function createApp() {
         leadTimeDays,
         description: description || `Solid ${woodSpecies} cot frame.`,
         imageUrl,
+        ...(teakImageUrl ? { teakImageUrl } : {}),
+        ...(teakGalleryImages?.length ? { teakGalleryImages } : {}),
+        ...(teakVideoUrl ? { teakVideoUrl } : {}),
+        ...(typeof req.body?.teakFullWoodExtraCents === 'number'
+          ? { teakFullWoodExtraCents: asSafeNumber(req.body.teakFullWoodExtraCents, 1200000, 0, 50000000) }
+          : {}),
+        ...(magakaniImageUrl ? { magakaniImageUrl } : {}),
+        ...(magakaniGalleryImages?.length ? { magakaniGalleryImages } : {}),
+        ...(magakaniVideoUrl ? { magakaniVideoUrl } : {}),
+        ...(typeof req.body?.magakaniFullWoodExtraCents === 'number'
+          ? { magakaniFullWoodExtraCents: asSafeNumber(req.body.magakaniFullWoodExtraCents, 1000000, 0, 50000000) }
+          : {}),
+        ...(galleryImages?.length ? { galleryImages } : {}),
+        ...(videoUrl ? { videoUrl } : {}),
+        ...(Array.isArray(req.body?.suggestedMattressSlugs)
+          ? {
+              suggestedMattressSlugs: req.body.suggestedMattressSlugs
+                .map((s: unknown) => asSafeString(s, 80))
+                .filter(Boolean),
+            }
+          : {}),
         specs: req.body?.specs,
         variants,
       });
@@ -204,6 +349,79 @@ export function createApp() {
       res.status(201).json(created);
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to create bed.' });
+    }
+  });
+
+  app.put('/api/products/:id', requireAdmin, (req, res) => {
+    try {
+      const store = loadStore();
+      const sanitizeUrlList = (raw: unknown): string[] | undefined =>
+        Array.isArray(raw) ? raw.map((u) => sanitizeUrl(u)).filter(Boolean) : undefined;
+      const collection = asSafeString(req.body?.collection, 40) as BedCollection;
+      const teakImageUrl = sanitizeUrl(req.body?.teakImageUrl);
+      const magakaniImageUrl = sanitizeUrl(req.body?.magakaniImageUrl);
+      const imageUrl = sanitizeUrl(req.body?.imageUrl) || teakImageUrl || magakaniImageUrl;
+      const rawVariants = Array.isArray(req.body?.variants)
+        ? req.body.variants.map((v: Record<string, unknown>) => ({
+            ...(typeof v?.id === 'string' && v.id.trim() ? { id: asSafeString(v.id, 60) } : {}),
+            sku: asSafeString(v?.sku, 60) || 'TN-COT-01',
+            sizeLabel: ALLOWED_SIZES.includes(v?.sizeLabel as BedSize)
+              ? (v.sizeLabel as BedSize)
+              : 'Queen',
+            ...(v?.woodChoice === 'Teak Wood' || v?.woodChoice === 'Magakani Wood'
+              ? { woodChoice: v.woodChoice as 'Teak Wood' | 'Magakani Wood' }
+              : {}),
+            dimensionsIn: asSafeString(v?.dimensionsIn, 80) || '60" W × 78" L × 40" H',
+            weightLbs: asSafeNumber(v?.weightLbs, 180, 20, 1000),
+            priceCents: asSafeNumber(v?.priceCents, 4000000, 1000, 100000000),
+            stockQuantity: asSafeNumber(v?.stockQuantity, 0, 0, 10000),
+            reorderThreshold: asSafeNumber(v?.reorderThreshold, 3, 0, 500),
+          }))
+        : undefined;
+      const updated = updateProductImagesRecord(store, asSafeString(req.params.id, 100), {
+        ...(req.body?.name ? { name: asSafeString(req.body.name, 140) } : {}),
+        ...(ALLOWED_COLLECTIONS.includes(collection) ? { collection } : {}),
+        ...(req.body?.specs ? { specs: req.body.specs } : {}),
+        ...(imageUrl ? { imageUrl } : {}),
+        ...(typeof req.body?.teakImageUrl === 'string' ? { teakImageUrl } : {}),
+        ...(Array.isArray(req.body?.teakGalleryImages)
+          ? { teakGalleryImages: sanitizeUrlList(req.body.teakGalleryImages) }
+          : {}),
+        ...(typeof req.body?.teakVideoUrl === 'string'
+          ? { teakVideoUrl: sanitizeUrl(req.body.teakVideoUrl) }
+          : {}),
+        ...(typeof req.body?.teakFullWoodExtraCents === 'number'
+          ? { teakFullWoodExtraCents: asSafeNumber(req.body.teakFullWoodExtraCents, 1200000, 0, 50000000) }
+          : {}),
+        ...(typeof req.body?.magakaniImageUrl === 'string' ? { magakaniImageUrl } : {}),
+        ...(Array.isArray(req.body?.magakaniGalleryImages)
+          ? { magakaniGalleryImages: sanitizeUrlList(req.body.magakaniGalleryImages) }
+          : {}),
+        ...(typeof req.body?.magakaniVideoUrl === 'string'
+          ? { magakaniVideoUrl: sanitizeUrl(req.body.magakaniVideoUrl) }
+          : {}),
+        ...(typeof req.body?.magakaniFullWoodExtraCents === 'number'
+          ? { magakaniFullWoodExtraCents: asSafeNumber(req.body.magakaniFullWoodExtraCents, 1000000, 0, 50000000) }
+          : {}),
+        ...(Array.isArray(req.body?.galleryImages)
+          ? { galleryImages: sanitizeUrlList(req.body.galleryImages) }
+          : {}),
+        ...(typeof req.body?.videoUrl === 'string'
+          ? { videoUrl: sanitizeUrl(req.body.videoUrl) }
+          : {}),
+        ...(Array.isArray(req.body?.suggestedMattressSlugs)
+          ? {
+              suggestedMattressSlugs: req.body.suggestedMattressSlugs
+                .map((s: unknown) => asSafeString(s, 80))
+                .filter(Boolean),
+            }
+          : {}),
+        ...(rawVariants && rawVariants.length > 0 ? { variants: rawVariants } : {}),
+      });
+      saveStore(store);
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to update product.' });
     }
   });
 
@@ -263,6 +481,19 @@ export function createApp() {
 
   // ---------------- ORDERS ----------------
 
+  app.get('/api/users/orders', requireAuth, (req: AuthenticatedRequest, res) => {
+    const email = (req.auth?.email || '').toLowerCase();
+    if (!email) {
+      res.json([]);
+      return;
+    }
+    const store = loadStore();
+    const myOrders = store.orders.filter(
+      (o) => (o.customerEmail || '').toLowerCase() === email
+    );
+    res.json(myOrders);
+  });
+
   app.get('/api/orders', (req: AuthenticatedRequest, res) => {
     const orderNumber = asSafeString(req.query?.orderNumber, 40);
     const store = loadStore();
@@ -282,7 +513,7 @@ export function createApp() {
     res.json(store.orders);
   });
 
-  app.post('/api/orders', (req, res) => {
+  app.post('/api/orders', async (req, res) => {
     try {
       const customerName = asSafeString(req.body?.customerName, 120);
       const customerEmail = asSafeString(req.body?.customerEmail, 160);
@@ -292,6 +523,7 @@ export function createApp() {
       const paymentMethod = asSafeString(req.body?.paymentMethod, 40) as PaymentMethod;
       const notes = asSafeString(req.body?.notes, 500);
       const items = Array.isArray(req.body?.items) ? req.body.items : [];
+      const rawMattressItems = Array.isArray(req.body?.mattressItems) ? req.body.mattressItems : [];
 
       if (!customerName || !customerEmail || !customerPhone || !shippingAddress || !postalCode) {
         res.status(400).json({ error: 'All customer and shipping fields are required.' });
@@ -300,6 +532,39 @@ export function createApp() {
       if (!ALLOWED_PAYMENT_METHODS.includes(paymentMethod)) {
         res.status(400).json({ error: 'Unsupported payment method.' });
         return;
+      }
+
+      const customItems: NonNullable<Parameters<typeof placeOrderRecord>[1]['customItems']> = [];
+      if (rawMattressItems.length > 0) {
+        const catalog = await getMattressCatalog();
+        for (const mReq of rawMattressItems as Array<Record<string, unknown>>) {
+          const slug = asSafeString(mReq?.slug, 80);
+          const variantSku = asSafeString(mReq?.variantSku, 80);
+          const sizeLabel = asSafeString(mReq?.sizeLabel, 60);
+          const qty = asSafeNumber(mReq?.quantity, 1, 1, 20);
+          const mattress = catalog.find((m) => m.slug === slug);
+          if (!mattress) {
+            throw new Error(`Suggested mattress "${slug}" was not found in Dr. Well Care catalog.`);
+          }
+          const variant =
+            mattress.variants.find((v) => v.sku === variantSku) ||
+            mattress.variants.find((v) => v.size.toLowerCase() === sizeLabel.toLowerCase()) ||
+            mattress.variants[0];
+          if (!variant) {
+            throw new Error(`No matching variant available for ${mattress.name}.`);
+          }
+          customItems.push({
+            productId: `dwc-${mattress.slug}`,
+            variantId: `dwc-${mattress.slug}-${variant.sku}`,
+            name: `${mattress.name} Mattress (Dr. Well Care)`,
+            sizeLabel: variant.size,
+            sku: variant.sku,
+            quantity: qty,
+            unitPriceCents: Math.round(variant.priceRupees * 100),
+            specsLabel: `${variant.dimensions} · ${variant.thicknessCm} cm`,
+            ...(mattress.imageUrl ? { imageUrl: mattress.imageUrl } : {}),
+          });
+        }
       }
 
       const store = loadStore();
@@ -314,7 +579,14 @@ export function createApp() {
         items: items.map((i: Record<string, unknown>) => ({
           variantId: asSafeString(i?.variantId, 100),
           quantity: asSafeNumber(i?.quantity, 1, 1, 50),
+          ...(i?.woodChoice === 'Teak Wood' || i?.woodChoice === 'Magakani Wood'
+            ? { woodChoice: i.woodChoice as WoodChoice }
+            : {}),
+          ...(i?.platformChoice === 'Base' || i?.platformChoice === 'Full Wood'
+            ? { platformChoice: i.platformChoice as PlatformChoice }
+            : {}),
         })),
+        ...(customItems.length > 0 ? { customItems } : {}),
       });
       saveStore(store);
       res.status(201).json(order);
@@ -354,6 +626,7 @@ export function createApp() {
       res.status(400).json({ error: 'Email/username/phone and password are required.' });
       return;
     }
+    await ensurePrimaryAdmin();
     const store = loadStore();
     const user = findUserByIdentifier(store, identifier);
     if (!user || !user.isActive || !(await verifyPassword(password, user.passwordHash))) {

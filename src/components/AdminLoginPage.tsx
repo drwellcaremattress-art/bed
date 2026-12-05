@@ -30,7 +30,12 @@ export function AdminLoginPage({ onLogin, onBack }: AdminLoginPageProps) {
     <div className="min-h-screen bg-[#F3F2EE] flex flex-col">
       {/* Top bar */}
       <div className="px-6 py-5 flex items-center justify-between border-b border-[#E6E4DE] bg-[#FAFAF8]">
-        <span className="font-serif text-xl font-semibold text-[#18181B] tracking-tight">
+        <span className="inline-flex items-center gap-2.5 font-serif text-xl font-semibold text-[#18181B] tracking-tight">
+          <img
+            src="/logo.png"
+            alt="Teak-In-Furniture"
+            className="w-9 h-9 object-contain rounded-lg bg-white p-0.5 border border-[#E6E4DE]"
+          />
           Teak-In-Furnitures
         </span>
         <button
@@ -47,8 +52,8 @@ export function AdminLoginPage({ onLogin, onBack }: AdminLoginPageProps) {
       <div className="flex-1 flex items-center justify-center px-4 py-16">
         <div className="w-full max-w-sm">
           <div className="flex justify-center mb-8">
-            <div className="w-16 h-16 rounded-2xl bg-[#1F3A2E] flex items-center justify-center shadow-lg">
-              <Lock className="w-7 h-7 text-white" aria-hidden="true" />
+            <div className="w-20 h-20 rounded-2xl bg-white border border-[#E6E4DE] flex items-center justify-center shadow-lg p-2">
+              <img src="/logo.png" alt="Teak-In-Furniture" className="w-full h-full object-contain" />
             </div>
           </div>
 

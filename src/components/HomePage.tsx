@@ -28,7 +28,7 @@ const DIFFERENCE_CARDS = [
   {
     title: 'Premium Materials',
     body: 'Teak Wood & Mahogany Wood only',
-    image: '/src/assets/images/tn_burma_teak_cot_1795072557358.jpg',
+    image: '/src/assets/images/original/WhatsApp%20Image%202026-11-20%20at%204.46.11%20PM(1).jpeg',
   },
   {
     title: 'Artisanal Craftsmanship',
@@ -38,12 +38,12 @@ const DIFFERENCE_CARDS = [
   {
     title: 'Traditional Joinery',
     body: 'Stronger, longer-lasting mortise & tenon',
-    image: '/src/assets/images/tn_mahogany_diwan_1795072558300.jpg',
+    image: '/src/assets/images/original/WhatsApp%20Image%202026-12-03%20at%201.15.10%20PM(4).jpeg',
   },
   {
     title: 'Customisation',
     body: '15 cot models & custom sizes for your home',
-    image: '/src/assets/images/tn_chettinad_canopy_1795072558017.jpg',
+    image: '/src/assets/images/original/WhatsApp%20Image%202026-11-20%20at%204.33.47%20PM(4).jpeg',
   },
 ];
 
@@ -500,11 +500,11 @@ export function HomePage({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
             {/* Left: Sunlit Solid Teak Cot Showcase */}
             <motion.div {...fade()} className="lg:col-span-6">
-              <div className="relative rounded-3xl overflow-hidden border-2 border-white shadow-[0_20px_50px_-15px_rgba(31,24,16,0.16)] aspect-[16/10] bg-[#F5EFE4]">
+              <div className="relative rounded-3xl overflow-hidden border-2 border-white shadow-[0_20px_50px_-15px_rgba(31,24,16,0.16)] aspect-[16/10] bg-white">
                 <ResilientImage
-                  src="/src/assets/images/tn_burma_teak_cot_1795072557358.jpg"
+                  src="/src/assets/images/original/WhatsApp%20Image%202026-11-20%20at%204.33.47%20PM.jpeg"
                   alt="Solid Teak Wood cot crafted in Tamil Nadu"
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-contain"
                 />
               </div>
             </motion.div>
