@@ -172,8 +172,8 @@ export function HomePage({
                 </div>
               </div>
 
-              {/* 4-column Trust Strip */}
-              <div className="mt-10 pt-6 border-t border-[#DED4C5] grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
+              {/* 4-column Trust Strip (hidden on mobile view) */}
+              <div className="hidden sm:grid mt-10 pt-6 border-t border-[#DED4C5] grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
                 <div className="flex flex-col gap-1">
                   <TreePine className="w-4 h-4 text-[#7A6348]" aria-hidden="true" />
                   <p className="font-semibold text-[#18181B]">100%</p>

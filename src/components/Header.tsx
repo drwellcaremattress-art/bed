@@ -72,19 +72,19 @@ export function Header({
 
   return (
     <header className="sticky top-0 z-40 bg-[#FAFAF8]/95 backdrop-blur-sm border-b border-[#E6E4DE]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 sm:gap-6">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-6">
         {/* Zone 1: Brand logo + wordmark */}
         <button
           type="button"
           onClick={() => handleNavClick('home')}
-          className="inline-flex items-center gap-2.5 font-serif text-xl sm:text-2xl font-semibold tracking-tight text-[#18181B] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1F3A2E]"
+          className="inline-flex items-center gap-1.5 sm:gap-2.5 font-serif text-base sm:text-2xl font-semibold tracking-tight text-[#18181B] whitespace-nowrap min-w-0 shrink cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1F3A2E]"
         >
           <img
             src="/logo.png"
             alt="Teak-In-Furniture"
-            className="w-10 h-10 object-contain rounded-lg bg-white p-0.5 border border-[#E6E4DE]"
+            className="w-8 h-8 sm:w-10 sm:h-10 object-contain rounded-lg bg-white p-0.5 border border-[#E6E4DE] shrink-0"
           />
-          <span>Teak-In-Furnitures</span>
+          <span className="truncate">Teak-In-Furnitures</span>
         </button>
 
         {/* Zone 2: 4 single-line navigation links */}
@@ -114,7 +114,7 @@ export function Header({
         </nav>
 
         {/* Zone 3: Low-Stock Notification Bell, Wishlist & Bag */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* Low-Stock Notification Bell & Popover */}
           <div ref={alertsRef} className="relative">
             <button
@@ -126,7 +126,7 @@ export function Header({
               aria-expanded={alertsOpen}
               aria-haspopup="true"
               aria-label={`Low stock notifications: ${lowStockAlerts.length} items under 5 units`}
-              className={`relative inline-flex items-center justify-center h-9 px-2.5 rounded-lg border transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3A2E] ${alertsOpen
+              className={`relative inline-flex items-center justify-center h-8 sm:h-9 px-2 sm:px-2.5 rounded-lg border transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3A2E] ${alertsOpen
                 ? 'border-[#1F3A2E] bg-[#1F3A2E]/8 text-[#18181B]'
                 : lowStockAlerts.length > 0
                   ? 'border-[#FCD34D] bg-[#FFFBEB] text-[#92400E] hover:bg-[#FEF3C7]'
@@ -235,7 +235,7 @@ export function Header({
             type="button"
             onClick={() => handleNavClick('profile')}
             aria-label={currentUserName ? `Profile (${currentUserName})` : 'Sign in to profile'}
-            className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-xs font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3A2E] ${activePage === 'profile'
+            className={`inline-flex items-center gap-1.5 h-8 sm:h-9 px-2 sm:px-3 rounded-lg border text-xs font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3A2E] ${activePage === 'profile'
               ? 'border-[#1F3A2E] bg-[#1F3A2E]/8 text-[#18181B]'
               : 'border-[#E6E4DE] bg-white text-[#18181B] hover:bg-[#F3F2EE]'
               }`}
@@ -250,7 +250,7 @@ export function Header({
             type="button"
             onClick={() => handleNavClick('wishlist')}
             aria-label={`Open wishlist (${wishlistCount} saved)`}
-            className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-xs font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3A2E] ${activePage === 'wishlist'
+            className={`inline-flex items-center gap-1 sm:gap-1.5 h-8 sm:h-9 px-2 sm:px-3 rounded-lg border text-xs font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3A2E] ${activePage === 'wishlist'
               ? 'border-[#1F3A2E] bg-[#1F3A2E]/8 text-[#18181B]'
               : 'border-[#E6E4DE] bg-white text-[#18181B] hover:bg-[#F3F2EE]'
               }`}
@@ -270,7 +270,8 @@ export function Header({
               setAlertsOpen(false);
               onOpenCart();
             }}
-            className="inline-flex items-center gap-2 h-9 px-3.5 sm:px-4 rounded-lg bg-[#1F3A2E] text-white text-xs font-semibold hover:bg-[#162920] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3A2E]"
+            aria-label={`Open bag (${cartCount} items)`}
+            className="inline-flex items-center gap-1.5 sm:gap-2 h-8 sm:h-9 px-2.5 sm:px-4 rounded-lg bg-[#1F3A2E] text-white text-xs font-semibold hover:bg-[#162920] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3A2E]"
           >
             <ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" />
             <span className="tabular-nums">Bag ({cartCount})</span>

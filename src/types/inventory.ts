@@ -55,6 +55,7 @@ export interface BedVariant {
   sizeLabel: BedSize;
   woodChoice?: WoodChoice;
   dimensionsIn: string;
+  suggestedMattressDim?: string;
   weightLbs: number;
   priceCents: number;
   stockQuantity: number;
@@ -239,6 +240,7 @@ export interface CreateBedPayload {
     sizeLabel: BedSize;
     woodChoice?: WoodChoice;
     dimensionsIn: string;
+    suggestedMattressDim?: string;
     weightLbs: number;
     priceCents: number;
     stockQuantity: number;

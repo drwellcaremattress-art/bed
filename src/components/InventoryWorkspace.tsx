@@ -18,6 +18,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import type {
+  BedSize,
   BedVariant,
   CreateBedPayload,
   MattressProduct,
@@ -27,6 +28,7 @@ import type {
   WoodBedProduct,
 } from '../types/inventory.ts';
 import { formatCurrency, formatDateTime, storeApi } from '../lib/storeApi.ts';
+import { collectProductPhotos, promotePrimaryImage } from '../lib/woodPricing.ts';
 import { ResilientImage } from './ResilientImage.tsx';
 import { StockAdjustModal } from './StockAdjustModal.tsx';
 import { AddBedModal } from './AddBedModal.tsx';
@@ -85,29 +87,58 @@ export function InventoryWorkspace({
     );
   }, [products]);
 
+  // Group wood variants by (product + sizeLabel) so 2 products x 2 sizes = 4 clean rows
+  const groupedSizeRows = useMemo(() => {
+    return products.flatMap((product) => {
+      const bySize = new Map<BedSize, BedVariant[]>();
+      for (const v of product.variants) {
+        const list = bySize.get(v.sizeLabel) || [];
+        list.push(v);
+        bySize.set(v.sizeLabel, list);
+      }
+      return Array.from(bySize.entries()).map(([sizeLabel, sizeVariants]) => {
+        const teakVariant = sizeVariants.find((v) => v.woodChoice === 'Teak Wood');
+        const mahoganyVariant = sizeVariants.find((v) => v.woodChoice === 'Mahogany Wood');
+        const primaryVariant = teakVariant || sizeVariants[0];
+        return {
+          key: `${product.id}-${sizeLabel}`,
+          product,
+          sizeLabel,
+          primaryVariant,
+          teakVariant,
+          mahoganyVariant,
+          sizeVariants,
+        };
+      });
+    });
+  }, [products]);
+
   const restockVariantsByProductId = useMemo(() => {
     const map = new Map<string, BedVariant[]>();
-    for (const product of products) {
-      const below = product.variants.filter((v) => v.stockQuantity < RESTOCK_ALERT_THRESHOLD);
-      if (below.length > 0) {
-        map.set(product.id, below);
+    for (const row of groupedSizeRows) {
+      if (row.primaryVariant.stockQuantity < RESTOCK_ALERT_THRESHOLD) {
+        const list = map.get(row.product.id) || [];
+        list.push(row.primaryVariant);
+        map.set(row.product.id, list);
       }
     }
     return map;
-  }, [products]);
+  }, [groupedSizeRows]);
 
   const metrics = useMemo(() => {
-    const totalUnits = allVariantRows.reduce((s, r) => s + r.variant.stockQuantity, 0);
-    const totalValuationCents = allVariantRows.reduce(
-      (s, r) => s + r.variant.stockQuantity * r.variant.priceCents,
+    const totalUnits = groupedSizeRows.reduce((s, r) => s + r.primaryVariant.stockQuantity, 0);
+    const totalValuationCents = groupedSizeRows.reduce(
+      (s, r) => s + r.primaryVariant.stockQuantity * r.primaryVariant.priceCents,
       0
     );
-    const lowStockCount = allVariantRows.filter(
-      (r) => r.variant.stockQuantity > 0 && r.variant.stockQuantity <= r.variant.reorderThreshold
+    const lowStockCount = groupedSizeRows.filter(
+      (r) =>
+        r.primaryVariant.stockQuantity > 0 &&
+        r.primaryVariant.stockQuantity <= r.primaryVariant.reorderThreshold
     ).length;
-    const outOfStockCount = allVariantRows.filter((r) => r.variant.stockQuantity === 0).length;
-    const belowFiveVariantsCount = allVariantRows.filter(
-      (r) => r.variant.stockQuantity < RESTOCK_ALERT_THRESHOLD
+    const outOfStockCount = groupedSizeRows.filter((r) => r.primaryVariant.stockQuantity === 0).length;
+    const belowFiveVariantsCount = groupedSizeRows.filter(
+      (r) => r.primaryVariant.stockQuantity < RESTOCK_ALERT_THRESHOLD
     ).length;
     const productsNeedingRestockCount = restockVariantsByProductId.size;
     const openOrders = orders.filter(
@@ -123,28 +154,29 @@ export function InventoryWorkspace({
       belowFiveVariantsCount,
       productsNeedingRestockCount,
       openOrders,
-      totalSkus: allVariantRows.length,
+      totalSkus: groupedSizeRows.length,
     };
-  }, [allVariantRows, orders, restockVariantsByProductId]);
+  }, [groupedSizeRows, orders, restockVariantsByProductId]);
 
-  const filteredVariantRows = useMemo(() => {
+  const filteredSizeRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return allVariantRows.filter(({ product, variant }) => {
+    return groupedSizeRows.filter(({ product, sizeLabel, sizeVariants, primaryVariant }) => {
       if (stockFilter === 'restock5') {
-        if (variant.stockQuantity >= RESTOCK_ALERT_THRESHOLD) return false;
+        if (primaryVariant.stockQuantity >= RESTOCK_ALERT_THRESHOLD) return false;
       } else if (stockFilter === 'low') {
-        if (!(variant.stockQuantity > 0 && variant.stockQuantity <= variant.reorderThreshold)) {
+        if (!(primaryVariant.stockQuantity > 0 && primaryVariant.stockQuantity <= primaryVariant.reorderThreshold)) {
           return false;
         }
       } else if (stockFilter === 'out') {
-        if (variant.stockQuantity !== 0) return false;
+        if (primaryVariant.stockQuantity !== 0) return false;
       }
 
       if (!q) return true;
-      const hay = `${product.name} ${product.woodSpecies} ${variant.sku} ${variant.sizeLabel}`.toLowerCase();
+      const skus = sizeVariants.map((v) => v.sku).join(' ');
+      const hay = `${product.name} ${product.woodSpecies} ${skus} ${sizeLabel}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [allVariantRows, searchQuery, stockFilter]);
+  }, [groupedSizeRows, searchQuery, stockFilter]);
 
   const filteredCatalogProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -181,16 +213,22 @@ export function InventoryWorkspace({
     );
   }, [movements, searchQuery]);
 
-  const handleQuickAdjust = async (variantId: string, delta: number) => {
+  const handleQuickAdjust = async (variantsToUpdate: BedVariant[], delta: number) => {
+    const primary = variantsToUpdate[0];
+    if (!primary) return;
     setActionError('');
-    setBusyId(variantId);
+    setBusyId(primary.id);
     try {
-      await storeApi.adjustStock({
-        variantId,
-        delta,
-        reason: delta > 0 ? 'Quick Warehouse Restock' : 'Quick Warehouse Deduction',
-        referenceId: 'CONSOLE',
-      });
+      await Promise.all(
+        variantsToUpdate.map((v) =>
+          storeApi.adjustStock({
+            variantId: v.id,
+            delta,
+            reason: delta > 0 ? 'Quick Warehouse Restock' : 'Quick Warehouse Deduction',
+            referenceId: 'CONSOLE',
+          })
+        )
+      );
       await onRefresh();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Unable to adjust stock.');
@@ -206,7 +244,15 @@ export function InventoryWorkspace({
     reason: string;
     referenceId: string;
   }) => {
-    await storeApi.adjustStock(params);
+    const matchGroup = groupedSizeRows.find((g) =>
+      g.sizeVariants.some((v) => v.id === params.variantId)
+    );
+    const targets = matchGroup ? matchGroup.sizeVariants : [];
+    if (targets.length > 1) {
+      await Promise.all(targets.map((v) => storeApi.adjustStock({ ...params, variantId: v.id })));
+    } else {
+      await storeApi.adjustStock(params);
+    }
     await onRefresh();
   };
 
@@ -218,6 +264,29 @@ export function InventoryWorkspace({
   const handleUpdateBed = async (productId: string, payload: CreateBedPayload) => {
     await storeApi.updateProduct(productId, payload);
     await onRefresh();
+  };
+
+  const handleSetPrimaryImage = async (product: WoodBedProduct, nextPrimaryUrl: string) => {
+    const photos = collectProductPhotos(product);
+    const promoted = promotePrimaryImage(product.imageUrl, photos, nextPrimaryUrl);
+    if (promoted.imageUrl === product.imageUrl) return;
+    setActionError('');
+    setBusyId(product.id);
+    try {
+      await storeApi.updateProductImages(product.id, {
+        imageUrl: promoted.imageUrl,
+        teakImageUrl: promoted.imageUrl,
+        mahoganyImageUrl: promoted.imageUrl,
+        galleryImages: promoted.galleryImages,
+        teakGalleryImages: promoted.galleryImages,
+        mahoganyGalleryImages: promoted.galleryImages,
+      });
+      await onRefresh();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Unable to update primary image.');
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const handleDeleteBed = async (product: WoodBedProduct) => {
@@ -316,11 +385,10 @@ export function InventoryWorkspace({
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
-                    className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                      active
+                    className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${active
                         ? 'bg-[#1F3A2E] text-white font-semibold'
                         : 'text-[#57534E] hover:bg-[#F3F2EE] hover:text-[#18181B]'
-                    }`}
+                      }`}
                   >
                     <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>{tab.label}</span>
@@ -346,9 +414,8 @@ export function InventoryWorkspace({
             <div className="flex items-center justify-between text-[#57534E]">
               <span>Models &lt; 5 Stock</span>
               <span
-                className={`inline-flex items-center gap-1 font-mono font-semibold tabular-nums ${
-                  metrics.productsNeedingRestockCount > 0 ? 'text-[#B45309]' : 'text-[#1F3A2E]'
-                }`}
+                className={`inline-flex items-center gap-1 font-mono font-semibold tabular-nums ${metrics.productsNeedingRestockCount > 0 ? 'text-[#B45309]' : 'text-[#1F3A2E]'
+                  }`}
               >
                 {metrics.productsNeedingRestockCount > 0 && (
                   <AlertTriangle className="w-3 h-3" aria-hidden="true" />
@@ -359,9 +426,8 @@ export function InventoryWorkspace({
             <div className="flex items-center justify-between text-[#57534E]">
               <span>Needs Reorder</span>
               <span
-                className={`font-mono font-medium tabular-nums ${
-                  metrics.attentionSkus > 0 ? 'text-[#B45309]' : 'text-[#1F3A2E]'
-                }`}
+                className={`font-mono font-medium tabular-nums ${metrics.attentionSkus > 0 ? 'text-[#B45309]' : 'text-[#1F3A2E]'
+                  }`}
               >
                 {metrics.attentionSkus}
               </span>
@@ -449,9 +515,8 @@ export function InventoryWorkspace({
                   <div className="p-4">
                     <p className="text-xs text-[#57534E]">Restock Watch (&lt; 5)</p>
                     <p
-                      className={`font-mono text-2xl font-semibold tabular-nums mt-1 ${
-                        metrics.productsNeedingRestockCount > 0 ? 'text-[#B45309]' : 'text-[#1F3A2E]'
-                      }`}
+                      className={`font-mono text-2xl font-semibold tabular-nums mt-1 ${metrics.productsNeedingRestockCount > 0 ? 'text-[#B45309]' : 'text-[#1F3A2E]'
+                        }`}
                     >
                       {metrics.productsNeedingRestockCount}
                     </p>
@@ -510,22 +575,21 @@ export function InventoryWorkspace({
                         key={f.id}
                         type="button"
                         onClick={() => setStockFilter(f.id)}
-                        className={`px-3 py-1 rounded-md text-xs font-medium whitespace-nowrap cursor-pointer ${
-                          stockFilter === f.id
+                        className={`px-3 py-1 rounded-md text-xs font-medium whitespace-nowrap cursor-pointer ${stockFilter === f.id
                             ? 'bg-white text-[#18181B] shadow-xs'
                             : 'text-[#57534E] hover:text-[#18181B]'
-                        }`}
+                          }`}
                       >
                         {f.label}
                       </button>
                     ))}
                   </div>
                   <span className="text-xs text-[#57534E] tabular-nums">
-                    Showing {filteredVariantRows.length} size variants across {products.length} products
+                    Showing {filteredSizeRows.length} sizes across {products.length} products
                   </span>
                 </div>
 
-                {/* High-Density Variant Stock Table */}
+                {/* Grouped Bed x Size Stock Table */}
                 <div className="border border-[#E6E4DE] rounded-xl overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
@@ -547,131 +611,147 @@ export function InventoryWorkspace({
                             Loading inventory...
                           </td>
                         </tr>
-                      ) : filteredVariantRows.length === 0 ? (
+                      ) : filteredSizeRows.length === 0 ? (
                         <tr>
                           <td colSpan={8} className="py-8 text-center text-[#57534E]">
-                            No SKU variants match the active filter.
+                            No size rows match the active filter.
                           </td>
                         </tr>
                       ) : (
-                        filteredVariantRows.map(({ product, variant }) => {
-                          const isOut = variant.stockQuantity === 0;
-                          const isBelowFive = variant.stockQuantity < RESTOCK_ALERT_THRESHOLD;
-                          const isLow =
-                            !isOut && variant.stockQuantity <= variant.reorderThreshold;
-                          const productHasLowVariant = restockVariantsByProductId.has(product.id);
-                          const busy = busyId === variant.id;
+                        filteredSizeRows.map(
+                          ({ key, product, sizeLabel, primaryVariant, teakVariant, mahoganyVariant, sizeVariants }) => {
+                            const variant = primaryVariant;
+                            const isOut = variant.stockQuantity === 0;
+                            const isBelowFive = variant.stockQuantity < RESTOCK_ALERT_THRESHOLD;
+                            const isLow =
+                              !isOut && variant.stockQuantity <= variant.reorderThreshold;
+                            const productHasLowVariant = restockVariantsByProductId.has(product.id);
+                            const busy = busyId === variant.id;
+                            const hasDualWoodPrices =
+                              teakVariant &&
+                              mahoganyVariant &&
+                              teakVariant.priceCents !== mahoganyVariant.priceCents;
 
-                          return (
-                            <tr
-                              key={variant.id}
-                              className={`transition-colors ${
-                                isOut
-                                  ? 'bg-[#FEF2F2]/75 hover:bg-[#FEE2E2]/65'
-                                  : isBelowFive
-                                    ? 'bg-[#FFFBEB]/85 hover:bg-[#FEF3C7]/65'
-                                    : 'hover:bg-[#FAFAF8]'
-                              }`}
-                            >
-                              <td className="py-2.5 px-4 font-mono text-[#18181B] whitespace-nowrap">
-                                {variant.sku}
-                              </td>
-                              <td className="py-2.5 px-4">
-                                <div className="flex items-center gap-1.5">
-                                  {productHasLowVariant && (
-                                    <AlertTriangle
-                                      className={`w-3.5 h-3.5 shrink-0 ${
-                                        isOut ? 'text-[#B91C1C]' : 'text-[#B45309]'
-                                      }`}
-                                      aria-label="Product has a variant with fewer than 5 units in stock"
-                                    />
-                                  )}
-                                  <p className="font-semibold text-[#18181B]">{product.name}</p>
-                                </div>
-                                <p className="text-[11px] text-[#57534E]">{product.woodSpecies}</p>
-                              </td>
-                              <td className="py-2.5 px-4 font-medium text-[#18181B] whitespace-nowrap">
-                                {variant.sizeLabel}
-                              </td>
-                              <td className="py-2.5 px-4 text-right font-mono tabular-nums text-[#18181B]">
-                                {formatCurrency(variant.priceCents)}
-                              </td>
-                              <td className="py-2.5 px-4 text-right font-mono tabular-nums text-[#57534E]">
-                                {variant.reorderThreshold}
-                              </td>
-                              <td className="py-2.5 px-4 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
-                                <span
-                                  className={`inline-flex items-center gap-1 ${
-                                    isOut
-                                      ? 'text-[#B91C1C]'
-                                      : isBelowFive
-                                        ? 'text-[#B45309]'
-                                        : 'text-[#18181B]'
-                                  }`}
-                                >
-                                  {isBelowFive && (
-                                    <AlertTriangle className="w-3 h-3" aria-hidden="true" />
-                                  )}
-                                  <span>{variant.stockQuantity}</span>
-                                </span>
-                              </td>
-                              <td className="py-2.5 px-4 whitespace-nowrap">
-                                <span
-                                  className={`font-medium ${
-                                    isOut
-                                      ? 'text-[#B91C1C]'
-                                      : isBelowFive || isLow
-                                        ? 'text-[#B45309]'
-                                        : 'text-[#1F3A2E]'
-                                  }`}
-                                >
-                                  {isOut
-                                    ? 'Out of Stock'
+                            return (
+                              <tr
+                                key={key}
+                                className={`transition-colors ${isOut
+                                    ? 'bg-[#FEF2F2]/75 hover:bg-[#FEE2E2]/65'
                                     : isBelowFive
-                                      ? 'Restock (< 5)'
-                                      : isLow
-                                        ? 'Low Stock'
-                                        : 'Nominal'}
-                                </span>
-                              </td>
-                              <td className="py-2.5 px-4 text-right whitespace-nowrap">
-                                <div className="inline-flex items-center gap-1">
-                                  <button
-                                    type="button"
-                                    disabled={busy || variant.stockQuantity === 0}
-                                    onClick={() => handleQuickAdjust(variant.id, -1)}
-                                    aria-label={`Deduct 1 unit from ${variant.sku}`}
-                                    className="w-7 h-7 rounded border border-[#E6E4DE] bg-white inline-flex items-center justify-center text-[#18181B] hover:bg-[#F3F2EE] disabled:opacity-35 cursor-pointer"
+                                      ? 'bg-[#FFFBEB]/85 hover:bg-[#FEF3C7]/65'
+                                      : 'hover:bg-[#FAFAF8]'
+                                  }`}
+                              >
+                                <td className="py-2.5 px-4 font-mono text-[#18181B] whitespace-nowrap">
+                                  {variant.sku}
+                                </td>
+                                <td className="py-2.5 px-4">
+                                  <div className="flex items-center gap-1.5">
+                                    {productHasLowVariant && (
+                                      <AlertTriangle
+                                        className={`w-3.5 h-3.5 shrink-0 ${isOut ? 'text-[#B91C1C]' : 'text-[#B45309]'
+                                          }`}
+                                        aria-label="Product has a variant with fewer than 5 units in stock"
+                                      />
+                                    )}
+                                    <p className="font-semibold text-[#18181B]">{product.name}</p>
+                                  </div>
+                                  <p className="text-[11px] text-[#57534E]">{product.woodSpecies}</p>
+                                </td>
+                                <td className="py-2.5 px-4 font-medium text-[#18181B] whitespace-nowrap">
+                                  <p>{sizeLabel === 'Diwan' ? 'Double (Diwan)' : sizeLabel}</p>
+                                  {variant.suggestedMattressDim && (
+                                    <p className="text-[10px] font-mono text-[#0369A1]">
+                                      Mattress: {variant.suggestedMattressDim}
+                                    </p>
+                                  )}
+                                </td>
+                                <td className="py-2.5 px-4 text-right font-mono tabular-nums text-[#18181B]">
+                                  {hasDualWoodPrices ? (
+                                    <div className="space-y-0.5 text-[11px]">
+                                      <p>Teak: {formatCurrency(teakVariant.priceCents)}</p>
+                                      <p className="text-[#57534E]">
+                                        Mahogany: {formatCurrency(mahoganyVariant.priceCents)}
+                                      </p>
+                                    </div>
+                                  ) : (
+                                    formatCurrency(variant.priceCents)
+                                  )}
+                                </td>
+                                <td className="py-2.5 px-4 text-right font-mono tabular-nums text-[#57534E]">
+                                  {variant.reorderThreshold}
+                                </td>
+                                <td className="py-2.5 px-4 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
+                                  <span
+                                    className={`inline-flex items-center gap-1 ${isOut
+                                        ? 'text-[#B91C1C]'
+                                        : isBelowFive
+                                          ? 'text-[#B45309]'
+                                          : 'text-[#18181B]'
+                                      }`}
                                   >
-                                    <Minus className="w-3 h-3" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={busy}
-                                    onClick={() => handleQuickAdjust(variant.id, 1)}
-                                    aria-label={`Add 1 unit to ${variant.sku}`}
-                                    className="w-7 h-7 rounded border border-[#E6E4DE] bg-white inline-flex items-center justify-center text-[#18181B] hover:bg-[#F3F2EE] disabled:opacity-35 cursor-pointer"
+                                    {isBelowFive && (
+                                      <AlertTriangle className="w-3 h-3" aria-hidden="true" />
+                                    )}
+                                    <span>{variant.stockQuantity}</span>
+                                  </span>
+                                </td>
+                                <td className="py-2.5 px-4 whitespace-nowrap">
+                                  <span
+                                    className={`font-medium ${isOut
+                                        ? 'text-[#B91C1C]'
+                                        : isBelowFive || isLow
+                                          ? 'text-[#B45309]'
+                                          : 'text-[#1F3A2E]'
+                                      }`}
                                   >
-                                    <Plus className="w-3 h-3" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setAdjustTarget({ productName: product.name, variant })
-                                    }
-                                    className={`ml-1 px-2.5 h-7 rounded border text-[11px] font-semibold cursor-pointer ${
-                                      isBelowFive
-                                        ? 'border-[#F59E0B]/60 bg-[#FEF3C7] text-[#92400E] hover:bg-[#FDE68A]'
-                                        : 'border-[#E6E4DE] bg-white text-[#18181B] hover:bg-[#F3F2EE]'
-                                    }`}
-                                  >
-                                    {isBelowFive ? 'Restock' : 'Batch'}
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })
+                                    {isOut
+                                      ? 'Out of Stock'
+                                      : isBelowFive
+                                        ? 'Restock (< 5)'
+                                        : isLow
+                                          ? 'Low Stock'
+                                          : 'Nominal'}
+                                  </span>
+                                </td>
+                                <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                                  <div className="inline-flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      disabled={busy || variant.stockQuantity === 0}
+                                      onClick={() => handleQuickAdjust(sizeVariants, -1)}
+                                      aria-label={`Deduct 1 unit from ${variant.sku}`}
+                                      className="w-7 h-7 rounded border border-[#E6E4DE] bg-white inline-flex items-center justify-center text-[#18181B] hover:bg-[#F3F2EE] disabled:opacity-35 cursor-pointer"
+                                    >
+                                      <Minus className="w-3 h-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() => handleQuickAdjust(sizeVariants, 1)}
+                                      aria-label={`Add 1 unit to ${variant.sku}`}
+                                      className="w-7 h-7 rounded border border-[#E6E4DE] bg-white inline-flex items-center justify-center text-[#18181B] hover:bg-[#F3F2EE] disabled:opacity-35 cursor-pointer"
+                                    >
+                                      <Plus className="w-3 h-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setAdjustTarget({ productName: product.name, variant })
+                                      }
+                                      className={`ml-1 px-2.5 h-7 rounded border text-[11px] font-semibold cursor-pointer ${isBelowFive
+                                          ? 'border-[#F59E0B]/60 bg-[#FEF3C7] text-[#92400E] hover:bg-[#FDE68A]'
+                                          : 'border-[#E6E4DE] bg-white text-[#18181B] hover:bg-[#F3F2EE]'
+                                        }`}
+                                    >
+                                      {isBelowFive ? 'Restock' : 'Batch'}
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          }
+                        )
                       )}
                     </tbody>
                   </table>
@@ -699,11 +779,10 @@ export function InventoryWorkspace({
                   <button
                     type="button"
                     onClick={() => setCatalogRestockOnly((prev) => !prev)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
-                      catalogRestockOnly
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${catalogRestockOnly
                         ? 'border-[#F59E0B] bg-[#FFFBEB] text-[#92400E]'
                         : 'border-[#E6E4DE] bg-white text-[#18181B] hover:bg-[#F3F2EE]'
-                    }`}
+                      }`}
                   >
                     <AlertTriangle className="w-3.5 h-3.5 text-[#B45309]" aria-hidden="true" />
                     <span>
@@ -735,7 +814,14 @@ export function InventoryWorkspace({
                         </tr>
                       ) : (
                         filteredCatalogProducts.map((product) => {
-                          const units = product.variants.reduce((s, v) => s + v.stockQuantity, 0);
+                          const sizeGroupsForProduct = groupedSizeRows.filter(
+                            (g) => g.product.id === product.id
+                          );
+                          const units = sizeGroupsForProduct.reduce(
+                            (s, g) => s + g.primaryVariant.stockQuantity,
+                            0
+                          );
+                          const distinctSizeCount = sizeGroupsForProduct.length;
                           const lowVariants = restockVariantsByProductId.get(product.id) || [];
                           const needsRestock = lowVariants.length > 0;
                           const lowestVariant = needsRestock
@@ -745,20 +831,48 @@ export function InventoryWorkspace({
                           return (
                             <tr
                               key={product.id}
-                              className={`transition-colors ${
-                                needsRestock
+                              className={`transition-colors ${needsRestock
                                   ? 'bg-[#FFFBEB]/85 hover:bg-[#FEF3C7]/65'
                                   : 'hover:bg-[#FAFAF8]'
-                              }`}
+                                }`}
                             >
                               <td className="py-3 px-4">
                                 <div className="flex items-center gap-3">
-                                  <div className="w-14 h-10 rounded overflow-hidden border border-[#E6E4DE] bg-[#F3F2EE] shrink-0">
-                                    <ResilientImage
-                                      src={product.imageUrl}
-                                      alt={product.name}
-                                      className="w-full h-full object-cover"
-                                    />
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    {collectProductPhotos(product).slice(0, 3).map((photoUrl, idx) => {
+                                      const isPrimary = idx === 0 || photoUrl === product.imageUrl;
+                                      return (
+                                        <div key={photoUrl} className="flex flex-col items-center gap-0.5">
+                                          <div
+                                            className={`relative w-14 h-10 rounded overflow-hidden border bg-[#F3F2EE] ${
+                                              isPrimary
+                                                ? 'border-[#143326] ring-1 ring-[#D4A14A]'
+                                                : 'border-[#E6E4DE]'
+                                            }`}
+                                          >
+                                            <ResilientImage
+                                              src={photoUrl}
+                                              alt={`${product.name} photo ${idx + 1}`}
+                                              className="w-full h-full object-cover"
+                                            />
+                                          </div>
+                                          {isPrimary ? (
+                                            <span className="text-[9px] font-bold text-[#143326]">
+                                              Primary
+                                            </span>
+                                          ) : (
+                                            <button
+                                              type="button"
+                                              disabled={busyId === product.id}
+                                              onClick={() => void handleSetPrimaryImage(product, photoUrl)}
+                                              className="text-[9px] font-semibold text-[#A6752A] hover:text-[#143326] underline cursor-pointer"
+                                            >
+                                              Set Primary
+                                            </button>
+                                          )}
+                                        </div>
+                                      );
+                                    })}
                                   </div>
                                   <div>
                                     <div className="flex items-center gap-1.5">
@@ -771,7 +885,7 @@ export function InventoryWorkspace({
                                       <p className="font-semibold text-[#18181B]">{product.name}</p>
                                     </div>
                                     <p className="font-mono text-[11px] text-[#57534E]">
-                                      {product.variants.length} sizes · Lead time {product.leadTimeDays}d
+                                      {distinctSizeCount} sizes · Lead time {product.leadTimeDays}d
                                     </p>
                                   </div>
                                 </div>
@@ -908,13 +1022,12 @@ export function InventoryWorkspace({
                             {mov.productName} ({mov.sizeLabel})
                           </td>
                           <td
-                            className={`py-2.5 px-4 text-right font-mono font-semibold tabular-nums ${
-                              mov.delta > 0
+                            className={`py-2.5 px-4 text-right font-mono font-semibold tabular-nums ${mov.delta > 0
                                 ? 'text-[#1F3A2E]'
                                 : mov.delta < 0
                                   ? 'text-[#B45309]'
                                   : 'text-[#57534E]'
-                            }`}
+                              }`}
                           >
                             {mov.delta > 0 ? `+${mov.delta}` : mov.delta}
                           </td>

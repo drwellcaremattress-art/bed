@@ -108,12 +108,9 @@ export function computeProductVariantPriceCents(
 
 export function resolveWoodImageUrl(
   product: Pick<WoodBedProduct, 'imageUrl' | 'teakImageUrl' | 'mahoganyImageUrl'>,
-  woodChoice: WoodChoice
+  _woodChoice?: WoodChoice
 ): string {
-  if (woodChoice === 'Teak Wood') {
-    return product.teakImageUrl || product.imageUrl;
-  }
-  return product.mahoganyImageUrl || product.imageUrl;
+  return product.imageUrl || product.teakImageUrl || product.mahoganyImageUrl || '';
 }
 
 export function resolveWoodMedia(
@@ -129,18 +126,71 @@ export function resolveWoodMedia(
     | 'galleryImages'
     | 'videoUrl'
   >,
-  woodChoice: WoodChoice
+  _woodChoice?: WoodChoice
 ): { mainImage: string; galleryImages: string[]; videoUrl?: string } {
-  if (woodChoice === 'Teak Wood') {
+  return {
+    mainImage: product.imageUrl || product.teakImageUrl || product.mahoganyImageUrl || '',
+    galleryImages: (product.galleryImages?.length
+      ? product.galleryImages
+      : product.teakGalleryImages?.length
+        ? product.teakGalleryImages
+        : product.mahoganyGalleryImages) ?? [],
+    videoUrl: product.videoUrl || product.teakVideoUrl || product.mahoganyVideoUrl,
+  };
+}
+
+/** Collect all unique image URLs for a product, with the active primary image first. */
+export function collectProductPhotos(
+  product: Pick<
+    WoodBedProduct,
+    | 'imageUrl'
+    | 'teakImageUrl'
+    | 'mahoganyImageUrl'
+    | 'galleryImages'
+    | 'teakGalleryImages'
+    | 'mahoganyGalleryImages'
+  >
+): string[] {
+  const ordered = [
+    product.imageUrl,
+    product.teakImageUrl,
+    product.mahoganyImageUrl,
+    ...(product.galleryImages ?? []),
+    ...(product.teakGalleryImages ?? []),
+    ...(product.mahoganyGalleryImages ?? []),
+  ];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of ordered) {
+    const clean = (raw || '').trim();
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    result.push(clean);
+  }
+  return result;
+}
+
+/** Promote nextPrimary to imageUrl while keeping the old primary cleanly in galleryImages. */
+export function promotePrimaryImage(
+  currentPrimary: string,
+  currentGallery: string[],
+  nextPrimary: string
+): { imageUrl: string; galleryImages: string[] } {
+  const cleanNext = nextPrimary.trim();
+  const cleanPrev = currentPrimary.trim();
+  if (!cleanNext || cleanNext === cleanPrev) {
     return {
-      mainImage: product.teakImageUrl || product.imageUrl,
-      galleryImages: product.teakGalleryImages ?? product.galleryImages ?? [],
-      videoUrl: product.teakVideoUrl ?? product.videoUrl,
+      imageUrl: cleanPrev,
+      galleryImages: currentGallery.filter((u) => u.trim() && u.trim() !== cleanPrev),
     };
   }
-  return {
-    mainImage: product.mahoganyImageUrl || product.imageUrl,
-    galleryImages: product.mahoganyGalleryImages ?? product.galleryImages ?? [],
-    videoUrl: product.mahoganyVideoUrl ?? product.videoUrl,
-  };
+  const seen = new Set<string>([cleanNext]);
+  const nextGallery: string[] = [];
+  for (const candidate of [cleanPrev, ...currentGallery]) {
+    const clean = candidate.trim();
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    nextGallery.push(clean);
+  }
+  return { imageUrl: cleanNext, galleryImages: nextGallery };
 }

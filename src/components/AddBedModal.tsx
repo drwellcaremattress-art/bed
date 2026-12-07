@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { BedDouble, Check, Image as ImageIcon, Plus, Trash2, Upload, Video, X } from 'lucide-react';
+import { BedDouble, Check, Image as ImageIcon, Plus, Star, Trash2, Upload, Video, X } from 'lucide-react';
 import type {
   BedCollection,
   BedSize,
@@ -9,7 +9,9 @@ import type {
   WoodChoice,
 } from '../types/inventory.ts';
 import { storeApi } from '../lib/storeApi.ts';
-import { computeWoodPlatformPriceCents, WOOD_OPTIONS } from '../lib/woodPricing.ts';
+import { recommendedMattressDimension } from '../lib/mattresses.ts';
+import { computeWoodPlatformPriceCents, promotePrimaryImage, WOOD_OPTIONS } from '../lib/woodPricing.ts';
+import { ORIGINAL_COT_PHOTOS } from '../data/originalImages.ts';
 import { ResilientImage } from './ResilientImage.tsx';
 
 interface AddBedModalProps {
@@ -20,16 +22,14 @@ interface AddBedModalProps {
   onUpdate?: (productId: string, payload: CreateBedPayload) => Promise<void>;
 }
 
-const DEFAULT_TEAK_PHOTO =
+const DEFAULT_COT_PHOTO =
   '/src/assets/images/original/WhatsApp%20Image%202026-11-20%20at%204.46.11%20PM(1).jpeg';
-const DEFAULT_MAHOGANY_PHOTO =
-  '/src/assets/images/original/WhatsApp%20Image%202026-12-03%20at%201.15.10%20PM(6).jpeg';
 
 const DIMENSIONS_BY_SIZE: Record<BedSize, { dimensionsIn: string; weightLbs: number }> = {
   Single: { dimensionsIn: '36" W × 75" L × 40" H', weightLbs: 115 },
   Diwan: { dimensionsIn: '48" W × 75" L × 40" H', weightLbs: 145 },
-  Queen: { dimensionsIn: '60" W × 78" L × 40" H', weightLbs: 185 },
-  King: { dimensionsIn: '72" W × 78" L × 40" H', weightLbs: 215 },
+  Queen: { dimensionsIn: '60" W × 75" L × 40" H', weightLbs: 185 },
+  King: { dimensionsIn: '72" W × 75" L × 40" H', weightLbs: 215 },
   'Super King': { dimensionsIn: '78" W × 84" L × 44" H', weightLbs: 245 },
 };
 
@@ -37,35 +37,31 @@ interface DraftVariant {
   id?: string;
   sizeLabel: BedSize;
   dimensionsIn: string;
+  suggestedMattressDim: string;
   priceRupees: string;
   stockQuantity: string;
 }
 
 interface WoodBranchDraft {
-  imageUrl: string;
-  galleryImages: string[];
-  videoUrl: string;
   fullWoodExtraRupees: string;
   variants: DraftVariant[];
 }
 
 function makeDefaultBranch(wood: WoodChoice): WoodBranchDraft {
-  const isTeak = wood === 'Teak Wood';
   return {
-    imageUrl: isTeak ? DEFAULT_TEAK_PHOTO : DEFAULT_MAHOGANY_PHOTO,
-    galleryImages: [],
-    videoUrl: '',
     fullWoodExtraRupees: String(WOOD_OPTIONS[wood].fullWoodExtraCents / 100),
     variants: [
       {
         sizeLabel: 'Queen',
         dimensionsIn: DIMENSIONS_BY_SIZE.Queen.dimensionsIn,
+        suggestedMattressDim: recommendedMattressDimension('Queen').label,
         priceRupees: String(computeWoodPlatformPriceCents('Queen', wood, 'Plywood Platform') / 100),
         stockQuantity: '6',
       },
       {
         sizeLabel: 'King',
         dimensionsIn: DIMENSIONS_BY_SIZE.King.dimensionsIn,
+        suggestedMattressDim: recommendedMattressDimension('King').label,
         priceRupees: String(computeWoodPlatformPriceCents('King', wood, 'Plywood Platform') / 100),
         stockQuantity: '4',
       },
@@ -85,6 +81,8 @@ function buildBranchFromProduct(product: WoodBedProduct, wood: WoodChoice): Wood
           ...(explicitVariants.length > 0 ? { id: v.id } : {}),
           sizeLabel: v.sizeLabel,
           dimensionsIn: v.dimensionsIn,
+          suggestedMattressDim:
+            v.suggestedMattressDim || recommendedMattressDimension(v.sizeLabel).label,
           priceRupees: String(
             Math.round(
               (v.woodChoice === wood
@@ -101,14 +99,6 @@ function buildBranchFromProduct(product: WoodBedProduct, wood: WoodChoice): Wood
     : (product.mahoganyFullWoodExtraCents ?? WOOD_OPTIONS['Mahogany Wood'].fullWoodExtraCents);
 
   return {
-    imageUrl:
-      (isTeak ? product.teakImageUrl : product.mahoganyImageUrl) ||
-      product.imageUrl ||
-      (isTeak ? DEFAULT_TEAK_PHOTO : DEFAULT_MAHOGANY_PHOTO),
-    galleryImages: isTeak
-      ? (product.teakGalleryImages ?? product.galleryImages ?? [])
-      : (product.mahoganyGalleryImages ?? []),
-    videoUrl: (isTeak ? (product.teakVideoUrl ?? product.videoUrl) : product.mahoganyVideoUrl) || '',
     fullWoodExtraRupees: String(Math.round(extraCents / 100)),
     variants,
   };
@@ -117,6 +107,9 @@ function buildBranchFromProduct(product: WoodBedProduct, wood: WoodChoice): Wood
 export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }: AddBedModalProps) {
   const [name, setName] = useState('');
   const [collection, setCollection] = useState<BedCollection>('Platform');
+  const [imageUrl, setImageUrl] = useState(DEFAULT_COT_PHOTO);
+  const [galleryImages, setGalleryImages] = useState<string[]>([]);
+  const [videoUrl, setVideoUrl] = useState('');
   const [activeWoodTab, setActiveWoodTab] = useState<WoodChoice>('Teak Wood');
   const [teak, setTeak] = useState<WoodBranchDraft>(() => makeDefaultBranch('Teak Wood'));
   const [mahogany, setMahogany] = useState<WoodBranchDraft>(() => makeDefaultBranch('Mahogany Wood'));
@@ -125,6 +118,7 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
   const [sideBarSize, setSideBarSize] = useState('5" × 2"');
   const [legThickness, setLegThickness] = useState('4" × 4"');
   const [uploadingField, setUploadingField] = useState<string | null>(null);
+  const [showFolderPicker, setShowFolderPicker] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [mattresses, setMattresses] = useState<MattressProduct[]>([]);
@@ -138,6 +132,13 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
     if (editProduct) {
       setName(editProduct.name);
       setCollection(editProduct.collection);
+      setImageUrl(editProduct.imageUrl || editProduct.teakImageUrl || DEFAULT_COT_PHOTO);
+      setGalleryImages(
+        editProduct.galleryImages?.length
+          ? editProduct.galleryImages
+          : (editProduct.teakGalleryImages ?? [])
+      );
+      setVideoUrl(editProduct.videoUrl || editProduct.teakVideoUrl || '');
       setTeak(buildBranchFromProduct(editProduct, 'Teak Wood'));
       setMahogany(buildBranchFromProduct(editProduct, 'Mahogany Wood'));
       setHeadSideHeightIn(editProduct.specs?.headSideHeightIn || '40"');
@@ -148,6 +149,9 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
     } else {
       setName('');
       setCollection('Platform');
+      setImageUrl(DEFAULT_COT_PHOTO);
+      setGalleryImages([]);
+      setVideoUrl('');
       setTeak(makeDefaultBranch('Teak Wood'));
       setMahogany(makeDefaultBranch('Mahogany Wood'));
       setHeadSideHeightIn('40"');
@@ -182,6 +186,7 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
         {
           sizeLabel: nextSize,
           dimensionsIn: DIMENSIONS_BY_SIZE[nextSize].dimensionsIn,
+          suggestedMattressDim: recommendedMattressDimension(nextSize).label,
           priceRupees,
           stockQuantity: '4',
         },
@@ -200,6 +205,7 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
             ...v,
             sizeLabel: nextSize,
             dimensionsIn: DIMENSIONS_BY_SIZE[nextSize].dimensionsIn,
+            suggestedMattressDim: recommendedMattressDimension(nextSize).label,
             priceRupees: String(
               computeWoodPlatformPriceCents(nextSize, activeWoodTab, 'Plywood Platform') / 100
             ),
@@ -210,23 +216,34 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
     }));
   };
 
+  const handleSetAsPrimary = (nextUrl: string) => {
+    const promoted = promotePrimaryImage(imageUrl, galleryImages, nextUrl);
+    setImageUrl(promoted.imageUrl);
+    setGalleryImages(promoted.galleryImages);
+  };
+
+  const handleAddToGallery = (url: string) => {
+    const clean = url.trim();
+    if (!clean || clean === imageUrl.trim()) return;
+    setGalleryImages((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+  };
+
   const handleFileUpload = async (
     files: FileList | null,
     target: 'photo' | 'gallery' | 'video'
   ) => {
     if (!files || files.length === 0) return;
     setErrorMsg('');
-    const woodKey = isTeakTab ? 'teak' : 'mahogany';
-    setUploadingField(`${woodKey}-${target}`);
+    setUploadingField(target);
     try {
       for (const file of Array.from(files)) {
         const uploadedUrl = await storeApi.uploadMedia(file);
         if (target === 'photo') {
-          setBranch((prev) => ({ ...prev, imageUrl: uploadedUrl }));
+          setImageUrl(uploadedUrl);
         } else if (target === 'gallery') {
-          setBranch((prev) => ({ ...prev, galleryImages: [...prev.galleryImages, uploadedUrl] }));
+          setGalleryImages((prev) => [...prev, uploadedUrl]);
         } else if (target === 'video') {
-          setBranch((prev) => ({ ...prev, videoUrl: uploadedUrl }));
+          setVideoUrl(uploadedUrl);
         }
       }
     } catch (err) {
@@ -239,8 +256,9 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
-    if (!teak.imageUrl.trim() || !mahogany.imageUrl.trim()) {
-      setErrorMsg('Please provide photos for both Teak Wood and Mahogany Wood.');
+    const cleanPhoto = imageUrl.trim();
+    if (!cleanPhoto) {
+      setErrorMsg('Please provide the bed main photo.');
       return;
     }
     if (teak.variants.length === 0 || mahogany.variants.length === 0) {
@@ -263,12 +281,15 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
           sizeLabel: v.sizeLabel,
           woodChoice: wood,
           dimensionsIn: v.dimensionsIn.trim() || DIMENSIONS_BY_SIZE[v.sizeLabel].dimensionsIn,
+          suggestedMattressDim:
+            v.suggestedMattressDim.trim() || recommendedMattressDimension(v.sizeLabel).label,
           weightLbs: DIMENSIONS_BY_SIZE[v.sizeLabel].weightLbs,
           priceCents: Math.max(10000, Math.round((Number(v.priceRupees) || 40000) * 100)),
           stockQuantity: Math.max(0, Math.floor(Number(v.stockQuantity) || 0)),
           reorderThreshold: 3,
         }));
 
+      const cleanVideo = videoUrl.trim();
       const payload: CreateBedPayload = {
         name: cleanName,
         collection,
@@ -280,17 +301,19 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
         description:
           editProduct?.description ||
           `Handcrafted solid wood ${cleanName} available in Teak Wood and Mahogany Wood.`,
-        imageUrl: teak.imageUrl.trim(),
-        teakImageUrl: teak.imageUrl.trim(),
-        teakGalleryImages: teak.galleryImages,
-        teakVideoUrl: teak.videoUrl.trim(),
+        imageUrl: cleanPhoto,
+        galleryImages,
+        videoUrl: cleanVideo,
+        teakImageUrl: cleanPhoto,
+        teakGalleryImages: galleryImages,
+        teakVideoUrl: cleanVideo,
         teakFullWoodExtraCents: Math.max(
           0,
           Math.round((Number(teak.fullWoodExtraRupees) || 0) * 100)
         ),
-        mahoganyImageUrl: mahogany.imageUrl.trim(),
-        mahoganyGalleryImages: mahogany.galleryImages,
-        mahoganyVideoUrl: mahogany.videoUrl.trim(),
+        mahoganyImageUrl: cleanPhoto,
+        mahoganyGalleryImages: galleryImages,
+        mahoganyVideoUrl: cleanVideo,
         mahoganyFullWoodExtraCents: Math.max(
           0,
           Math.round((Number(mahogany.fullWoodExtraRupees) || 0) * 100)
@@ -394,7 +417,196 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
             </div>
           </div>
 
-          {/* Step 2: Wood Tabs (Everything Separate for Teak Wood vs Mahogany Wood) */}
+          {/* Step 2: Shared Bed Photos & Video (Single Gallery across Wood Options) */}
+          <div className="rounded-2xl bg-white border border-[#E2CFA8] p-4 space-y-3 shadow-2xs">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#143326]">
+              Bed Photos &amp; Video
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
+              <div className="sm:col-span-5 rounded-xl border border-[#E6DFD3] bg-[#FAF6EE]/60 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#143326]">
+                    <ImageIcon className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
+                    Primary Image *
+                  </span>
+                  <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#143326] text-white text-[11px] font-semibold hover:bg-[#1E4735] cursor-pointer">
+                    <Upload className="w-3 h-3 text-[#F5C56B]" aria-hidden="true" />
+                    <span>{uploadingField === 'photo' ? '...' : 'Upload'}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="sr-only"
+                      onChange={(e) => void handleFileUpload(e.target.files, 'photo')}
+                    />
+                  </label>
+                </div>
+                <div className="relative aspect-[16/10] w-full rounded-lg border-2 border-[#D4A14A] bg-white overflow-hidden">
+                  <span className="absolute top-1.5 left-1.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#143326] text-[#F5C56B] text-[10px] font-bold shadow-xs">
+                    <Star className="w-2.5 h-2.5 fill-current" aria-hidden="true" />
+                    Primary
+                  </span>
+                  <ResilientImage
+                    src={imageUrl || '/logo.png'}
+                    alt={name || 'Bed preview'}
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+                <input
+                  type="text"
+                  required
+                  value={imageUrl}
+                  onChange={(e) => setImageUrl(e.target.value)}
+                  placeholder="Or paste photo URL..."
+                  className="w-full h-8 px-2.5 rounded-lg border border-[#E6DFD3] bg-white text-[11px] font-mono text-[#57534E]"
+                />
+              </div>
+
+              <div className="sm:col-span-7 space-y-3">
+                <div className="rounded-xl border border-[#E6DFD3] bg-[#FAFAF8] p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#18181B]">
+                      Extra Gallery Photos ({galleryImages.length})
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowFolderPicker((v) => !v)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#D4A14A] bg-[#FAF6EE] text-[11px] font-semibold text-[#143326] hover:bg-[#F3ECE1] cursor-pointer"
+                      >
+                        <ImageIcon className="w-3 h-3 text-[#A6752A]" aria-hidden="true" />
+                        <span>{showFolderPicker ? 'Hide Folder Photos' : 'Folder Photos'}</span>
+                      </button>
+                      <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#E2CFA8] bg-white text-[11px] font-semibold text-[#143326] hover:bg-[#FAF6EE] cursor-pointer">
+                        <Upload className="w-3 h-3" aria-hidden="true" />
+                        <span>{uploadingField === 'gallery' ? 'Uploading...' : '+ Upload Photos'}</span>
+                        <input
+                          type="file"
+                          multiple
+                          accept="image/jpeg,image/png,image/webp"
+                          className="sr-only"
+                          onChange={(e) => void handleFileUpload(e.target.files, 'gallery')}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                  {galleryImages.length > 0 ? (
+                    <div className="flex flex-wrap gap-2">
+                      {galleryImages.map((gUrl, idx) => (
+                        <div
+                          key={`${gUrl}-${idx}`}
+                          className="relative w-24 rounded-lg border border-[#E6DFD3] overflow-hidden bg-white p-1 space-y-1"
+                        >
+                          <div className="relative h-14 rounded overflow-hidden bg-[#FAF6EE]">
+                            <ResilientImage src={gUrl} alt={`Gallery ${idx + 1}`} className="w-full h-full object-contain" />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setGalleryImages((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                              aria-label="Remove photo"
+                              className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/75 text-white text-[10px] flex items-center justify-center cursor-pointer"
+                            >
+                              ×
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleSetAsPrimary(gUrl)}
+                            className="w-full py-0.5 rounded bg-[#143326] text-[#F5C56B] text-[10px] font-semibold hover:bg-[#1E4735] cursor-pointer"
+                          >
+                            Set Primary
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-[#78716C]">No extra gallery photos added yet.</p>
+                  )}
+
+                  {showFolderPicker && (
+                    <div className="pt-2 mt-2 border-t border-[#E6DFD3] space-y-2">
+                      <p className="text-[11px] font-semibold text-[#143326]">
+                        Original Folder Photos — click Set Primary or + Gallery
+                      </p>
+                      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-48 overflow-y-auto pr-1">
+                        {ORIGINAL_COT_PHOTOS.map((photo) => {
+                          const isPrimary = imageUrl.trim() === photo.url;
+                          const inGallery = galleryImages.includes(photo.url);
+                          return (
+                            <div
+                              key={photo.filename}
+                              className={`rounded-lg border p-1 bg-white space-y-1 ${
+                                isPrimary ? 'border-[#143326] ring-1 ring-[#D4A14A]' : 'border-[#E6DFD3]'
+                              }`}
+                            >
+                              <div className="aspect-[4/3] rounded overflow-hidden bg-[#FAF6EE]">
+                                <ResilientImage
+                                  src={photo.url}
+                                  alt={photo.label}
+                                  className="w-full h-full object-contain"
+                                />
+                              </div>
+                              <div className="flex gap-1">
+                                <button
+                                  type="button"
+                                  disabled={isPrimary}
+                                  onClick={() => handleSetAsPrimary(photo.url)}
+                                  className={`flex-1 py-0.5 rounded text-[9px] font-semibold cursor-pointer ${
+                                    isPrimary
+                                      ? 'bg-[#143326] text-[#F5C56B]'
+                                      : 'bg-[#FAF6EE] text-[#143326] border border-[#E2CFA8] hover:bg-[#F3ECE1]'
+                                  }`}
+                                >
+                                  {isPrimary ? 'Primary' : 'Set Primary'}
+                                </button>
+                                {!isPrimary && !inGallery && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleAddToGallery(photo.url)}
+                                    className="px-1.5 py-0.5 rounded bg-white border border-[#E6E4DE] text-[9px] font-semibold text-[#57534E] hover:border-[#143326] cursor-pointer"
+                                  >
+                                    +2nd
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-xl border border-[#E6DFD3] bg-[#FAFAF8] p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#18181B]">
+                      <Video className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
+                      Product Video (Optional)
+                    </span>
+                    <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#E2CFA8] bg-white text-[11px] font-semibold text-[#143326] hover:bg-[#FAF6EE] cursor-pointer">
+                      <Upload className="w-3 h-3" aria-hidden="true" />
+                      <span>{uploadingField === 'video' ? 'Uploading...' : 'Upload Video'}</span>
+                      <input
+                        type="file"
+                        accept="video/mp4,video/webm,video/quicktime"
+                        className="sr-only"
+                        onChange={(e) => void handleFileUpload(e.target.files, 'video')}
+                      />
+                    </label>
+                  </div>
+                  <input
+                    type="text"
+                    value={videoUrl}
+                    onChange={(e) => setVideoUrl(e.target.value)}
+                    placeholder="YouTube link or /api/uploads/video.mp4"
+                    className="w-full h-8 px-2.5 rounded-lg border border-[#E6DFD3] bg-white text-[11px] font-mono text-[#57534E]"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Step 3: Wood Pricing & Sizes (Separate Prices & Sizes Only for Teak Wood vs Mahogany Wood) */}
           <div className="rounded-2xl bg-white border border-[#E2CFA8] overflow-hidden shadow-2xs">
             <div className="p-3 bg-[#FAF6EE] border-b border-[#E2CFA8] grid grid-cols-2 gap-2.5">
               {(['Teak Wood', 'Mahogany Wood'] as WoodChoice[]).map((wc) => {
@@ -405,21 +617,24 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
                     key={wc}
                     type="button"
                     onClick={() => setActiveWoodTab(wc)}
-                    className={`flex items-center gap-3 p-2.5 rounded-xl border-2 text-left transition-all cursor-pointer ${
+                    className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl border-2 text-left transition-all cursor-pointer ${
                       active
                         ? 'border-[#143326] bg-gradient-to-r from-[#0F2A1F] to-[#1A4332] text-white shadow-sm'
                         : 'border-[#E2CFA8] bg-white text-[#18181B] hover:border-[#C9924A]'
                     }`}
                   >
-                    <img
-                      src={b.imageUrl || '/logo.png'}
-                      alt={wc}
-                      className="w-12 h-9 rounded-lg object-cover border border-white/30 shrink-0"
+                    <span
+                      aria-hidden="true"
+                      className={`w-3.5 h-3.5 rounded-full shrink-0 border ${
+                        wc === 'Teak Wood'
+                          ? 'bg-[#C48B3B] border-[#F5C56B]/60'
+                          : 'bg-[#6E3422] border-[#E2CFA8]/60'
+                      }`}
                     />
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-bold leading-tight">{wc}</p>
                       <p className={`text-[10px] mt-0.5 ${active ? 'text-[#F5C56B]' : 'text-[#57534E]'}`}>
-                        {b.variants.length} sizes · {b.galleryImages.length} gallery{b.videoUrl ? ' · Video' : ''}
+                        {b.variants.length} sizes · Price &amp; Stock
                       </p>
                     </div>
                     {active && (
@@ -433,138 +648,25 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
             </div>
 
             <div className="p-4 space-y-4">
-              {/* Main Wood Photo + Extra Gallery + Video */}
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
-                <div className="sm:col-span-5 rounded-xl border border-[#E6DFD3] bg-[#FAF6EE]/60 p-3 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#143326]">
-                      <ImageIcon className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
-                      {activeWoodTab} Photo *
-                    </span>
-                    <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#143326] text-white text-[11px] font-semibold hover:bg-[#1E4735] cursor-pointer">
-                      <Upload className="w-3 h-3 text-[#F5C56B]" aria-hidden="true" />
-                      <span>{uploadingField?.endsWith('-photo') ? '...' : 'Upload'}</span>
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        className="sr-only"
-                        onChange={(e) => void handleFileUpload(e.target.files, 'photo')}
-                      />
-                    </label>
-                  </div>
-                  <div className="aspect-[16/10] w-full rounded-lg border border-[#E6DFD3] bg-white overflow-hidden">
-                    <ResilientImage
-                      src={branch.imageUrl || '/logo.png'}
-                      alt={activeWoodTab}
-                      className="w-full h-full object-contain"
-                    />
-                  </div>
-                  <input
-                    type="text"
-                    required
-                    value={branch.imageUrl}
-                    onChange={(e) => setBranch((prev) => ({ ...prev, imageUrl: e.target.value }))}
-                    placeholder="Or paste photo URL..."
-                    className="w-full h-8 px-2.5 rounded-lg border border-[#E6DFD3] bg-white text-[11px] font-mono text-[#57534E]"
-                  />
+              {/* Full Solid Wood Extra Price for this wood */}
+              <div className="rounded-xl border border-[#E6DFD3] bg-[#FAF6EE]/70 p-3 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold text-[#143326]">
+                    {activeWoodTab} — Full Solid Wood Upgrade Charge (₹)
+                  </p>
+                  <p className="text-[10px] text-[#57534E]">
+                    Added when customer selects Full Solid Wood instead of Plywood Platform
+                  </p>
                 </div>
-
-                <div className="sm:col-span-7 space-y-3">
-                  {/* Extra Gallery Photos for this wood */}
-                  <div className="rounded-xl border border-[#E6DFD3] bg-[#FAFAF8] p-3 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-[#18181B]">
-                        {activeWoodTab} Extra Photos ({branch.galleryImages.length})
-                      </span>
-                      <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#E2CFA8] bg-white text-[11px] font-semibold text-[#143326] hover:bg-[#FAF6EE] cursor-pointer">
-                        <Upload className="w-3 h-3" aria-hidden="true" />
-                        <span>{uploadingField?.endsWith('-gallery') ? 'Uploading...' : '+ Upload Photos'}</span>
-                        <input
-                          type="file"
-                          multiple
-                          accept="image/jpeg,image/png,image/webp"
-                          className="sr-only"
-                          onChange={(e) => void handleFileUpload(e.target.files, 'gallery')}
-                        />
-                      </label>
-                    </div>
-                    {branch.galleryImages.length > 0 ? (
-                      <div className="flex flex-wrap gap-2">
-                        {branch.galleryImages.map((gUrl, idx) => (
-                          <div
-                            key={`${gUrl}-${idx}`}
-                            className="relative w-14 h-10 rounded-lg border border-[#E6DFD3] overflow-hidden bg-white"
-                          >
-                            <ResilientImage src={gUrl} alt={`${activeWoodTab} ${idx + 1}`} className="w-full h-full object-contain" />
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setBranch((prev) => ({
-                                  ...prev,
-                                  galleryImages: prev.galleryImages.filter((_, i) => i !== idx),
-                                }))
-                              }
-                              aria-label="Remove photo"
-                              className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/75 text-white text-[10px] flex items-center justify-center cursor-pointer"
-                            >
-                              ×
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="text-[11px] text-[#78716C]">No extra gallery photos added yet.</p>
-                    )}
-                  </div>
-
-                  {/* Separate Video for this wood */}
-                  <div className="rounded-xl border border-[#E6DFD3] bg-[#FAFAF8] p-3 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#18181B]">
-                        <Video className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
-                        {activeWoodTab} Video (Optional)
-                      </span>
-                      <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#E2CFA8] bg-white text-[11px] font-semibold text-[#143326] hover:bg-[#FAF6EE] cursor-pointer">
-                        <Upload className="w-3 h-3" aria-hidden="true" />
-                        <span>{uploadingField?.endsWith('-video') ? 'Uploading...' : 'Upload Video'}</span>
-                        <input
-                          type="file"
-                          accept="video/mp4,video/webm,video/quicktime"
-                          className="sr-only"
-                          onChange={(e) => void handleFileUpload(e.target.files, 'video')}
-                        />
-                      </label>
-                    </div>
-                    <input
-                      type="text"
-                      value={branch.videoUrl}
-                      onChange={(e) => setBranch((prev) => ({ ...prev, videoUrl: e.target.value }))}
-                      placeholder="YouTube link or /uploads/video.mp4"
-                      className="w-full h-8 px-2.5 rounded-lg border border-[#E6DFD3] bg-white text-[11px] font-mono text-[#57534E]"
-                    />
-                  </div>
-
-                  {/* Full Solid Wood Extra Price for this wood */}
-                  <div className="rounded-xl border border-[#E6DFD3] bg-[#FAF6EE]/70 p-3 flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-semibold text-[#143326]">
-                        Full Solid Wood Upgrade Charge (₹)
-                      </p>
-                      <p className="text-[10px] text-[#57534E]">
-                        Added when customer selects Full Solid Wood instead of Plywood Platform
-                      </p>
-                    </div>
-                    <input
-                      type="number"
-                      min={0}
-                      value={branch.fullWoodExtraRupees}
-                      onChange={(e) =>
-                        setBranch((prev) => ({ ...prev, fullWoodExtraRupees: e.target.value }))
-                      }
-                      className="w-28 h-9 px-2.5 rounded-lg border border-[#E2CFA8] bg-white font-mono text-xs font-bold text-[#143326] tabular-nums"
-                    />
-                  </div>
-                </div>
+                <input
+                  type="number"
+                  min={0}
+                  value={branch.fullWoodExtraRupees}
+                  onChange={(e) =>
+                    setBranch((prev) => ({ ...prev, fullWoodExtraRupees: e.target.value }))
+                  }
+                  className="w-28 h-9 px-2.5 rounded-lg border border-[#E2CFA8] bg-white font-mono text-xs font-bold text-[#143326] tabular-nums"
+                />
               </div>
 
               {/* Separate Sizes, Dimensions, Prices & Stock for active Wood */}
@@ -590,7 +692,7 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
                       key={idx}
                       className="p-2.5 rounded-xl border border-[#E6DFD3] bg-[#FAF6EE]/60 grid grid-cols-2 sm:grid-cols-12 gap-2 items-end"
                     >
-                      <div className="sm:col-span-3">
+                      <div className="sm:col-span-2">
                         <label className="block text-[10px] font-semibold text-[#57534E] mb-1">Size</label>
                         <select
                           value={variant.sizeLabel}
@@ -598,19 +700,29 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
                           className="w-full h-9 px-2 rounded-lg border border-[#E6DFD3] bg-white text-xs font-semibold"
                         >
                           <option value="Single">Single</option>
-                          <option value="Diwan">Diwan</option>
+                          <option value="Diwan">Double (Diwan)</option>
                           <option value="Queen">Queen</option>
                           <option value="King">King</option>
                           <option value="Super King">Super King</option>
                         </select>
                       </div>
-                      <div className="sm:col-span-4">
-                        <label className="block text-[10px] font-semibold text-[#57534E] mb-1">Dimensions</label>
+                      <div className="sm:col-span-3">
+                        <label className="block text-[10px] font-semibold text-[#57534E] mb-1">Cot Size</label>
                         <input
                           type="text"
                           value={variant.dimensionsIn}
                           onChange={(e) => updateVariant(idx, 'dimensionsIn', e.target.value)}
                           className="w-full h-9 px-2.5 rounded-lg border border-[#E6DFD3] bg-white font-mono text-xs"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-[10px] font-semibold text-[#0369A1] mb-1">Mattress Fit</label>
+                        <input
+                          type="text"
+                          value={variant.suggestedMattressDim}
+                          onChange={(e) => updateVariant(idx, 'suggestedMattressDim', e.target.value)}
+                          placeholder='78" × 60"'
+                          className="w-full h-9 px-2 rounded-lg border border-[#BAE6FD] bg-[#F0F9FF]/50 font-mono text-xs font-semibold text-[#0369A1]"
                         />
                       </div>
                       <div className="sm:col-span-2">

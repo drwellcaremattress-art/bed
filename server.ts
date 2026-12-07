@@ -28,16 +28,20 @@ import {
   deleteProductRecord,
   deleteUserRecord,
   findUserByIdentifier,
-  loadStore,
   placeOrderRecord,
   sanitizePublicUser,
-  saveStore,
   updateOrderAdminRecord,
-  updateOrderStatusRecord,
   updateProductImagesRecord,
   updateVariantPricingRecord,
   upsertUserRecord,
 } from './server/store.ts';
+import {
+  isMongoEnabled,
+  loadStoreAsync,
+  readMediaFromMongo,
+  saveMediaInMongo,
+  saveStoreAsync,
+} from './server/mongo.ts';
 import type {
   BedCollection,
   BedSize,
@@ -136,16 +140,38 @@ export function createApp() {
   app.use('/uploads', express.static(uploadsDir));
   app.use('/api/uploads', express.static(uploadsDir));
 
-  app.use((_req, res, next) => {
+  // Serve persisted uploads stored in MongoDB (works across Vercel serverless restarts)
+  app.get(['/uploads/:filename', '/api/uploads/:filename'], async (req, res, next) => {
+    try {
+      const safeName = path.basename(asSafeString(req.params.filename, 180));
+      if (!safeName) return next();
+      const media = await readMediaFromMongo(safeName);
+      if (!media) return next();
+      res.setHeader('Content-Type', media.mimeType);
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.send(media.buffer);
+    } catch {
+      next();
+    }
+  });
+
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (req.path.startsWith('/api/') && !req.path.startsWith('/api/uploads/')) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    }
     next();
   });
 
   app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok', service: 'teak-in-furnitures' });
+    res.json({
+      status: 'ok',
+      service: 'teak-in-furnitures',
+      db: isMongoEnabled() ? 'mongodb' : 'json',
+    });
   });
 
   // ---------------- RAZORPAY PAYMENTS ----------------
@@ -237,7 +263,7 @@ export function createApp() {
   // ---------------- ADMIN AUTH ----------------
 
   async function ensurePrimaryAdmin(): Promise<void> {
-    const store = loadStore();
+    const store = await loadStoreAsync();
     const hasPrimary = (store.users || []).some(
       (u) => u.email.toLowerCase() === '2002dineshmurugan@gmail.com' && u.role === 'admin'
     );
@@ -252,7 +278,7 @@ export function createApp() {
         role: 'admin',
         passwordHash,
       });
-      saveStore(store);
+      await saveStoreAsync(store, ['users']);
     }
   }
 
@@ -262,40 +288,44 @@ export function createApp() {
   });
 
   app.post('/api/auth/login', async (req, res) => {
-    const ip = req.ip || 'unknown';
-    if (!checkRateLimit(ip)) {
-      res.status(429).json({ error: 'Too many login attempts. Try again in 15 minutes.' });
-      return;
-    }
+    try {
+      const ip = req.ip || 'unknown';
+      if (!checkRateLimit(ip)) {
+        res.status(429).json({ error: 'Too many login attempts. Try again in 15 minutes.' });
+        return;
+      }
 
-    await ensurePrimaryAdmin();
-    const identifier = asSafeString(req.body?.identifier || req.body?.email, 160);
-    const password = asSafeString(req.body?.password, 200);
-    if (!identifier || !password) {
-      res.status(400).json({ error: 'Admin email/username and password are required.' });
-      return;
-    }
+      await ensurePrimaryAdmin();
+      const identifier = asSafeString(req.body?.identifier || req.body?.email, 160);
+      const password = asSafeString(req.body?.password, 200);
+      if (!identifier || !password) {
+        res.status(400).json({ error: 'Admin email/username and password are required.' });
+        return;
+      }
 
-    const store = loadStore();
-    const adminUser = findUserByIdentifier(store, identifier);
-    if (
-      !adminUser ||
-      adminUser.role !== 'admin' ||
-      !adminUser.isActive ||
-      !(await verifyPassword(password, adminUser.passwordHash))
-    ) {
-      res.status(401).json({ error: 'Invalid admin username/email or password.' });
-      return;
-    }
+      const store = await loadStoreAsync();
+      const adminUser = findUserByIdentifier(store, identifier);
+      if (
+        !adminUser ||
+        adminUser.role !== 'admin' ||
+        !adminUser.isActive ||
+        !(await verifyPassword(password, adminUser.passwordHash))
+      ) {
+        res.status(401).json({ error: 'Invalid admin username/email or password.' });
+        return;
+      }
 
-    const token = signAuthToken({
-      sub: adminUser.id,
-      role: 'admin',
-      email: adminUser.email,
-      name: adminUser.name,
-    });
-    setAuthCookie(res, token);
-    res.json({ authenticated: true, user: sanitizePublicUser(adminUser) });
+      const token = signAuthToken({
+        sub: adminUser.id,
+        role: 'admin',
+        email: adminUser.email,
+        name: adminUser.name,
+      });
+      setAuthCookie(res, token);
+      res.json({ authenticated: true, user: sanitizePublicUser(adminUser) });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Login failed.' });
+    }
   });
 
   app.post('/api/auth/logout', (_req, res) => {
@@ -305,9 +335,13 @@ export function createApp() {
 
   // ---------------- PRODUCTS ----------------
 
-  app.get('/api/products', (_req, res) => {
-    const store = loadStore();
-    res.json(store.products);
+  app.get('/api/products', async (_req, res) => {
+    try {
+      const store = await loadStoreAsync();
+      res.json(store.products);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to load products.' });
+    }
   });
 
   app.get('/api/mattresses', async (_req, res) => {
@@ -315,7 +349,7 @@ export function createApp() {
     res.json(items);
   });
 
-  app.post('/api/admin/upload', requireAdmin, (req, res) => {
+  app.post('/api/admin/upload', requireAdmin, async (req, res) => {
     try {
       const mimeType = asSafeString(req.body?.mimeType, 80).toLowerCase();
       const rawName = asSafeString(req.body?.filename, 140);
@@ -342,16 +376,31 @@ export function createApp() {
         return;
       }
 
-      // On Vercel serverless, /tmp is ephemeral across instances; return persistent data URI for images <= 600 KB
-      const isImageExt = ['.jpg', '.jpeg', '.png', '.webp'].includes(ext);
-      if (process.env.VERCEL && isImageExt && buffer.length <= 600 * 1024) {
-        const outMime =
-          ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
-        res.status(201).json({ url: `data:${outMime};base64,${buffer.toString('base64')}` });
+      const contentTypeMap: Record<string, string> = {
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.png': 'image/png',
+        '.webp': 'image/webp',
+        '.mp4': 'video/mp4',
+        '.webm': 'video/webm',
+        '.mov': 'video/quicktime',
+      };
+      const resolvedMime = contentTypeMap[ext] || mimeType || 'application/octet-stream';
+      const safeName = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}${ext}`;
+
+      if (isMongoEnabled() && buffer.length <= 12 * 1024 * 1024) {
+        await saveMediaInMongo(safeName, resolvedMime, buffer);
+        res.status(201).json({ url: `/api/uploads/${safeName}` });
         return;
       }
 
-      const safeName = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}${ext}`;
+      // Fallback when running without MongoDB on Vercel serverless
+      const isImageExt = ['.jpg', '.jpeg', '.png', '.webp'].includes(ext);
+      if (process.env.VERCEL && isImageExt && buffer.length <= 600 * 1024) {
+        res.status(201).json({ url: `data:${resolvedMime};base64,${buffer.toString('base64')}` });
+        return;
+      }
+
       fs.writeFileSync(path.join(uploadsDir, safeName), buffer);
       res.status(201).json({ url: process.env.VERCEL ? `/api/uploads/${safeName}` : `/uploads/${safeName}` });
     } catch (err) {
@@ -359,7 +408,7 @@ export function createApp() {
     }
   });
 
-  app.post('/api/products', requireAdmin, (req, res) => {
+  app.post('/api/products', requireAdmin, async (req, res) => {
     try {
       const name = asSafeString(req.body?.name, 140);
       const collection = asSafeString(req.body?.collection, 40) as BedCollection;
@@ -382,7 +431,10 @@ export function createApp() {
               ...(v?.woodChoice === 'Teak Wood' || v?.woodChoice === 'Mahogany Wood'
                 ? { woodChoice: v.woodChoice as 'Teak Wood' | 'Mahogany Wood' }
                 : {}),
-              dimensionsIn: asSafeString(v?.dimensionsIn, 80) || '60" W × 78" L × 40" H',
+              dimensionsIn: asSafeString(v?.dimensionsIn, 80) || '60" W × 75" L × 40" H',
+              ...(typeof v?.suggestedMattressDim === 'string' && v.suggestedMattressDim.trim()
+                ? { suggestedMattressDim: asSafeString(v.suggestedMattressDim, 60) }
+                : {}),
               weightLbs: asSafeNumber(v?.weightLbs, 180, 20, 1000),
               priceCents: asSafeNumber(v?.priceCents, 4000000, 1000, 100000000),
               stockQuantity: asSafeNumber(v?.stockQuantity, 0, 0, 10000),
@@ -407,7 +459,7 @@ export function createApp() {
       }
 
       const safeCollection = ALLOWED_COLLECTIONS.includes(collection) ? collection : 'Platform';
-      const store = loadStore();
+      const store = await loadStoreAsync();
       const created = createProductRecord(store, {
         name,
         collection: safeCollection,
@@ -442,16 +494,16 @@ export function createApp() {
         specs: req.body?.specs,
         variants,
       });
-      saveStore(store);
+      await saveStoreAsync(store, ['products']);
       res.status(201).json(created);
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to create bed.' });
     }
   });
 
-  app.put('/api/products/:id', requireAdmin, (req, res) => {
+  app.put('/api/products/:id', requireAdmin, async (req, res) => {
     try {
-      const store = loadStore();
+      const store = await loadStoreAsync();
       const sanitizeUrlList = (raw: unknown): string[] | undefined =>
         Array.isArray(raw) ? raw.map((u) => sanitizeUrl(u)).filter(Boolean) : undefined;
       const collection = asSafeString(req.body?.collection, 40) as BedCollection;
@@ -468,7 +520,10 @@ export function createApp() {
             ...(v?.woodChoice === 'Teak Wood' || v?.woodChoice === 'Mahogany Wood'
               ? { woodChoice: v.woodChoice as 'Teak Wood' | 'Mahogany Wood' }
               : {}),
-            dimensionsIn: asSafeString(v?.dimensionsIn, 80) || '60" W × 78" L × 40" H',
+            dimensionsIn: asSafeString(v?.dimensionsIn, 80) || '60" W × 75" L × 40" H',
+            ...(typeof v?.suggestedMattressDim === 'string' && v.suggestedMattressDim.trim()
+              ? { suggestedMattressDim: asSafeString(v.suggestedMattressDim, 60) }
+              : {}),
             weightLbs: asSafeNumber(v?.weightLbs, 180, 20, 1000),
             priceCents: asSafeNumber(v?.priceCents, 4000000, 1000, 100000000),
             stockQuantity: asSafeNumber(v?.stockQuantity, 0, 0, 10000),
@@ -478,6 +533,14 @@ export function createApp() {
       const updated = updateProductImagesRecord(store, asSafeString(req.params.id, 100), {
         ...(req.body?.name ? { name: asSafeString(req.body.name, 140) } : {}),
         ...(ALLOWED_COLLECTIONS.includes(collection) ? { collection } : {}),
+        ...(req.body?.woodSpecies ? { woodSpecies: asSafeString(req.body.woodSpecies, 100) } : {}),
+        ...(req.body?.timberOrigin ? { timberOrigin: asSafeString(req.body.timberOrigin, 140) } : {}),
+        ...(req.body?.joineryMethod ? { joineryMethod: asSafeString(req.body.joineryMethod, 140) } : {}),
+        ...(req.body?.finishType ? { finishType: asSafeString(req.body.finishType, 140) } : {}),
+        ...(typeof req.body?.leadTimeDays === 'number'
+          ? { leadTimeDays: asSafeNumber(req.body.leadTimeDays, 8, 1, 90) }
+          : {}),
+        ...(req.body?.description ? { description: asSafeString(req.body.description, 1000) } : {}),
         ...(req.body?.specs ? { specs: req.body.specs } : {}),
         ...(imageUrl ? { imageUrl } : {}),
         ...(typeof req.body?.teakImageUrl === 'string' ? { teakImageUrl } : {}),
@@ -515,39 +578,47 @@ export function createApp() {
           : {}),
         ...(rawVariants && rawVariants.length > 0 ? { variants: rawVariants } : {}),
       });
-      saveStore(store);
+      await saveStoreAsync(store, ['products']);
       res.json(updated);
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to update product.' });
     }
   });
 
-  app.delete('/api/products/:id', requireAdmin, (req, res) => {
-    const store = loadStore();
-    const deleted = deleteProductRecord(store, asSafeString(req.params.id, 100));
-    if (!deleted) {
-      res.status(404).json({ error: 'Product not found.' });
-      return;
+  app.delete('/api/products/:id', requireAdmin, async (req, res) => {
+    try {
+      const store = await loadStoreAsync();
+      const deleted = deleteProductRecord(store, asSafeString(req.params.id, 100));
+      if (!deleted) {
+        res.status(404).json({ error: 'Product not found.' });
+        return;
+      }
+      await saveStoreAsync(store, ['products']);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to delete product.' });
     }
-    saveStore(store);
-    res.json({ ok: true });
   });
 
   // ---------------- INVENTORY & VARIANTS ----------------
 
-  app.get('/api/inventory/movements', requireAdmin, (_req, res) => {
-    const store = loadStore();
-    res.json(store.movements.slice(0, 100));
+  app.get('/api/inventory/movements', requireAdmin, async (_req, res) => {
+    try {
+      const store = await loadStoreAsync();
+      res.json(store.movements.slice(0, 100));
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to load movements.' });
+    }
   });
 
-  app.post('/api/inventory/adjust', requireAdmin, (req, res) => {
+  app.post('/api/inventory/adjust', requireAdmin, async (req, res) => {
     try {
       const variantId = asSafeString(req.body?.variantId, 100);
       if (!variantId) {
         res.status(400).json({ error: 'variantId is required.' });
         return;
       }
-      const store = loadStore();
+      const store = await loadStoreAsync();
       const movement = adjustVariantStock(store, {
         variantId,
         delta: typeof req.body?.delta === 'number' ? req.body.delta : undefined,
@@ -555,21 +626,21 @@ export function createApp() {
         reason: asSafeString(req.body?.reason, 160),
         referenceId: asSafeString(req.body?.referenceId, 80),
       });
-      saveStore(store);
+      await saveStoreAsync(store, ['products', 'movements']);
       res.json(movement);
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Stock adjustment failed.' });
     }
   });
 
-  app.patch('/api/variants/:id', requireAdmin, (req, res) => {
+  app.patch('/api/variants/:id', requireAdmin, async (req, res) => {
     try {
       const variantId = asSafeString(req.params.id, 100);
       const priceCents = asSafeNumber(req.body?.priceCents, 0, 100, 100000000);
       const reorderThreshold = asSafeNumber(req.body?.reorderThreshold, 3, 0, 500);
-      const store = loadStore();
+      const store = await loadStoreAsync();
       updateVariantPricingRecord(store, variantId, priceCents, reorderThreshold);
-      saveStore(store);
+      await saveStoreAsync(store, ['products']);
       res.json({ ok: true });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to update variant.' });
@@ -578,36 +649,44 @@ export function createApp() {
 
   // ---------------- ORDERS ----------------
 
-  app.get('/api/users/orders', requireAuth, (req: AuthenticatedRequest, res) => {
-    const email = (req.auth?.email || '').toLowerCase();
-    if (!email) {
-      res.json([]);
-      return;
+  app.get('/api/users/orders', requireAuth, async (req: AuthenticatedRequest, res) => {
+    try {
+      const email = (req.auth?.email || '').toLowerCase();
+      if (!email) {
+        res.json([]);
+        return;
+      }
+      const store = await loadStoreAsync();
+      const myOrders = store.orders.filter(
+        (o) => (o.customerEmail || '').toLowerCase() === email
+      );
+      res.json(myOrders);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to load orders.' });
     }
-    const store = loadStore();
-    const myOrders = store.orders.filter(
-      (o) => (o.customerEmail || '').toLowerCase() === email
-    );
-    res.json(myOrders);
   });
 
-  app.get('/api/orders', (req: AuthenticatedRequest, res) => {
-    const orderNumber = asSafeString(req.query?.orderNumber, 40);
-    const store = loadStore();
-    if (orderNumber) {
-      const match = store.orders.filter(
-        (o) => o.orderNumber.toUpperCase() === orderNumber.toUpperCase()
-      );
-      res.json(match);
-      return;
+  app.get('/api/orders', async (req: AuthenticatedRequest, res) => {
+    try {
+      const orderNumber = asSafeString(req.query?.orderNumber, 40);
+      const store = await loadStoreAsync();
+      if (orderNumber) {
+        const match = store.orders.filter(
+          (o) => o.orderNumber.toUpperCase() === orderNumber.toUpperCase()
+        );
+        res.json(match);
+        return;
+      }
+      // Full order list contains customer PII; require admin auth
+      const { payload } = extractAuthFromRequest(req);
+      if (!payload || payload.role !== 'admin') {
+        res.status(401).json({ error: 'Admin authentication required to list all orders.' });
+        return;
+      }
+      res.json(store.orders);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to load orders.' });
     }
-    // Full order list contains customer PII; require admin auth
-    const { payload } = extractAuthFromRequest(req);
-    if (!payload || payload.role !== 'admin') {
-      res.status(401).json({ error: 'Admin authentication required to list all orders.' });
-      return;
-    }
-    res.json(store.orders);
   });
 
   app.post('/api/orders', async (req, res) => {
@@ -664,7 +743,7 @@ export function createApp() {
         }
       }
 
-      const store = loadStore();
+      const store = await loadStoreAsync();
       const order = placeOrderRecord(store, {
         customerName,
         customerEmail,
@@ -685,14 +764,14 @@ export function createApp() {
         })),
         ...(customItems.length > 0 ? { customItems } : {}),
       });
-      saveStore(store);
+      await saveStoreAsync(store, ['products', 'orders', 'movements']);
       res.status(201).json(order);
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to place order.' });
     }
   });
 
-  app.patch('/api/orders/:id/status', requireAdmin, (req, res) => {
+  app.patch('/api/orders/:id/status', requireAdmin, async (req, res) => {
     try {
       const orderId = asSafeString(req.params.id, 100);
       const status = asSafeString(req.body?.status, 40) as OrderStatus;
@@ -700,9 +779,9 @@ export function createApp() {
         res.status(400).json({ error: 'Invalid order status.' });
         return;
       }
-      const store = loadStore();
-      const updated = updateOrderStatusRecord(store, orderId, status);
-      saveStore(store);
+      const store = await loadStoreAsync();
+      const updated = updateOrderAdminRecord(store, orderId, { status });
+      await saveStoreAsync(store, ['orders']);
       res.json(updated);
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to update order.' });
@@ -712,94 +791,118 @@ export function createApp() {
   // ---------------- MULTI-ROLE USER AUTH & PROFILE ----------------
 
   app.post('/api/users/login', async (req, res) => {
-    const ip = req.ip || 'unknown';
-    if (!checkRateLimit(ip)) {
-      res.status(429).json({ error: 'Too many login attempts. Try again in 15 minutes.' });
-      return;
+    try {
+      const ip = req.ip || 'unknown';
+      if (!checkRateLimit(ip)) {
+        res.status(429).json({ error: 'Too many login attempts. Try again in 15 minutes.' });
+        return;
+      }
+      const identifier = asSafeString(req.body?.identifier || req.body?.email, 160);
+      const password = asSafeString(req.body?.password, 200);
+      if (!identifier || !password) {
+        res.status(400).json({ error: 'Email/username/phone and password are required.' });
+        return;
+      }
+      await ensurePrimaryAdmin();
+      const store = await loadStoreAsync();
+      const user = findUserByIdentifier(store, identifier);
+      if (!user || !user.isActive || !(await verifyPassword(password, user.passwordHash))) {
+        res.status(401).json({ error: 'Invalid credentials.' });
+        return;
+      }
+      const token = signAuthToken({ sub: user.id, role: user.role, email: user.email, name: user.name });
+      setAuthCookie(res, token);
+      res.json({ user: sanitizePublicUser(user), token });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Login failed.' });
     }
-    const identifier = asSafeString(req.body?.identifier || req.body?.email, 160);
-    const password = asSafeString(req.body?.password, 200);
-    if (!identifier || !password) {
-      res.status(400).json({ error: 'Email/username/phone and password are required.' });
-      return;
-    }
-    await ensurePrimaryAdmin();
-    const store = loadStore();
-    const user = findUserByIdentifier(store, identifier);
-    if (!user || !user.isActive || !(await verifyPassword(password, user.passwordHash))) {
-      res.status(401).json({ error: 'Invalid credentials.' });
-      return;
-    }
-    const token = signAuthToken({ sub: user.id, role: user.role, email: user.email, name: user.name });
-    setAuthCookie(res, token);
-    res.json({ user: sanitizePublicUser(user), token });
   });
 
   app.post('/api/users/register', async (req, res) => {
-    const name = asSafeString(req.body?.name, 120);
-    const email = asSafeString(req.body?.email, 160).toLowerCase();
-    const phone = asSafeString(req.body?.phone, 40);
-    const password = asSafeString(req.body?.password, 200);
-    if (!name || !email || password.length < 6) {
-      res.status(400).json({ error: 'Name, email, and password (min 6 chars) are required.' });
-      return;
+    try {
+      const name = asSafeString(req.body?.name, 120);
+      const email = asSafeString(req.body?.email, 160).toLowerCase();
+      const phone = asSafeString(req.body?.phone, 40);
+      const password = asSafeString(req.body?.password, 200);
+      if (!name || !email || password.length < 6) {
+        res.status(400).json({ error: 'Name, email, and password (min 6 chars) are required.' });
+        return;
+      }
+      const store = await loadStoreAsync();
+      if (findUserByIdentifier(store, email)) {
+        res.status(409).json({ error: 'An account with this email already exists.' });
+        return;
+      }
+      const passwordHash = await hashPassword(password);
+      const user = upsertUserRecord(store, {
+        name,
+        email,
+        phone,
+        role: 'user',
+        passwordHash,
+      });
+      await saveStoreAsync(store, ['users']);
+      const token = signAuthToken({ sub: user.id, role: user.role, email: user.email, name: user.name });
+      setAuthCookie(res, token);
+      res.status(201).json({ user: sanitizePublicUser(user), token });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Registration failed.' });
     }
-    const store = loadStore();
-    if (findUserByIdentifier(store, email)) {
-      res.status(409).json({ error: 'An account with this email already exists.' });
-      return;
-    }
-    const passwordHash = await hashPassword(password);
-    const user = upsertUserRecord(store, {
-      name,
-      email,
-      phone,
-      role: 'user',
-      passwordHash,
-    });
-    saveStore(store);
-    const token = signAuthToken({ sub: user.id, role: user.role, email: user.email, name: user.name });
-    setAuthCookie(res, token);
-    res.status(201).json({ user: sanitizePublicUser(user), token });
   });
 
-  app.get('/api/users/profile', requireAuth, (req: AuthenticatedRequest, res) => {
-    const store = loadStore();
-    const user = (store.users || []).find((u) => u.id === req.auth?.sub);
-    if (!user) {
-      res.status(404).json({ error: 'User profile not found.' });
-      return;
+  app.get('/api/users/profile', requireAuth, async (req: AuthenticatedRequest, res) => {
+    try {
+      const store = await loadStoreAsync();
+      const user = (store.users || []).find((u) => u.id === req.auth?.sub);
+      if (!user) {
+        res.status(404).json({ error: 'User profile not found.' });
+        return;
+      }
+      res.json(sanitizePublicUser(user));
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to load profile.' });
     }
-    res.json(sanitizePublicUser(user));
   });
 
-  app.put('/api/users/profile', requireAuth, (req: AuthenticatedRequest, res) => {
-    const store = loadStore();
-    const user = (store.users || []).find((u) => u.id === req.auth?.sub);
-    if (!user) {
-      res.status(404).json({ error: 'User profile not found.' });
-      return;
+  app.put('/api/users/profile', requireAuth, async (req: AuthenticatedRequest, res) => {
+    try {
+      const store = await loadStoreAsync();
+      const user = (store.users || []).find((u) => u.id === req.auth?.sub);
+      if (!user) {
+        res.status(404).json({ error: 'User profile not found.' });
+        return;
+      }
+      if (req.body?.name) user.name = asSafeString(req.body.name, 120);
+      if (typeof req.body?.phone === 'string') user.phone = asSafeString(req.body.phone, 40);
+      if (typeof req.body?.address === 'string') user.address = asSafeString(req.body.address, 300);
+      if (typeof req.body?.city === 'string') user.city = asSafeString(req.body.city, 80);
+      if (typeof req.body?.state === 'string') user.state = asSafeString(req.body.state, 80);
+      if (typeof req.body?.postalCode === 'string') user.postalCode = asSafeString(req.body.postalCode, 20);
+      await saveStoreAsync(store, ['users']);
+      res.json(sanitizePublicUser(user));
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to save profile.' });
     }
-    if (req.body?.name) user.name = asSafeString(req.body.name, 120);
-    if (typeof req.body?.phone === 'string') user.phone = asSafeString(req.body.phone, 40);
-    if (typeof req.body?.address === 'string') user.address = asSafeString(req.body.address, 300);
-    if (typeof req.body?.city === 'string') user.city = asSafeString(req.body.city, 80);
-    if (typeof req.body?.state === 'string') user.state = asSafeString(req.body.state, 80);
-    if (typeof req.body?.postalCode === 'string') user.postalCode = asSafeString(req.body.postalCode, 20);
-    saveStore(store);
-    res.json(sanitizePublicUser(user));
   });
 
   // ---------------- ADMIN: PRODUCTS, DEALERS, EMPLOYEES, ORDERS ----------------
 
-  app.get('/api/admin/products', requireStaffOrAdmin, (_req, res) => {
-    const store = loadStore();
-    res.json(store.products);
+  app.get('/api/admin/products', requireStaffOrAdmin, async (_req, res) => {
+    try {
+      const store = await loadStoreAsync();
+      res.json(store.products);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to load products.' });
+    }
   });
 
-  app.get('/api/admin/users', requireAdmin, (_req, res) => {
-    const store = loadStore();
-    res.json((store.users || []).map(sanitizePublicUser));
+  app.get('/api/admin/users', requireAdmin, async (_req, res) => {
+    try {
+      const store = await loadStoreAsync();
+      res.json((store.users || []).map(sanitizePublicUser));
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to load users.' });
+    }
   });
 
   app.post('/api/admin/users', requireAdmin, async (req, res) => {
@@ -817,7 +920,7 @@ export function createApp() {
         res.status(400).json({ error: 'Name, email/username, and password (min 6 chars) are required.' });
         return;
       }
-      const store = loadStore();
+      const store = await loadStoreAsync();
       const passwordHash = await hashPassword(password);
       const created = upsertUserRecord(store, {
         name,
@@ -836,26 +939,30 @@ export function createApp() {
         designation: asSafeString(req.body?.designation, 80),
         employeeCode: asSafeString(req.body?.employeeCode, 40),
       });
-      saveStore(store);
+      await saveStoreAsync(store, ['users']);
       res.status(201).json(sanitizePublicUser(created));
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to create user.' });
     }
   });
 
-  app.delete('/api/admin/users/:id', requireAdmin, (req, res) => {
-    const store = loadStore();
-    if (!deleteUserRecord(store, asSafeString(req.params.id, 100))) {
-      res.status(404).json({ error: 'User not found.' });
-      return;
+  app.delete('/api/admin/users/:id', requireAdmin, async (req, res) => {
+    try {
+      const store = await loadStoreAsync();
+      if (!deleteUserRecord(store, asSafeString(req.params.id, 100))) {
+        res.status(404).json({ error: 'User not found.' });
+        return;
+      }
+      await saveStoreAsync(store, ['users']);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to delete user.' });
     }
-    saveStore(store);
-    res.json({ ok: true });
   });
 
   app.post('/api/staff/orders', requireStaffOrAdmin, async (req: AuthenticatedRequest, res) => {
     try {
-      const store = loadStore();
+      const store = await loadStoreAsync();
       const customerName = asSafeString(req.body?.customerName, 120);
       const customerEmail = asSafeString(req.body?.customerEmail, 160).toLowerCase();
       const customerPhone = asSafeString(req.body?.customerPhone, 40);
@@ -922,16 +1029,16 @@ export function createApp() {
         attribution,
       });
 
-      saveStore(store);
+      await saveStoreAsync(store, ['products', 'orders', 'movements', 'users']);
       res.status(201).json(order);
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to create order.' });
     }
   });
 
-  app.put('/api/orders/:id', requireAuth, (req: AuthenticatedRequest, res) => {
+  app.put('/api/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
     try {
-      const store = loadStore();
+      const store = await loadStoreAsync();
       const orderId = asSafeString(req.params.id, 100);
       const order = store.orders.find((o) => o.id === orderId);
       if (!order) {
@@ -946,7 +1053,7 @@ export function createApp() {
           trackingAwb: typeof req.body?.trackingAwb === 'string' ? req.body.trackingAwb : undefined,
           trackingUrl: typeof req.body?.trackingUrl === 'string' ? req.body.trackingUrl : undefined,
         });
-        saveStore(store);
+        await saveStoreAsync(store, ['orders']);
         res.json(updated);
         return;
       }
@@ -957,7 +1064,7 @@ export function createApp() {
         order.status !== 'Delivered'
       ) {
         order.status = 'Cancelled';
-        saveStore(store);
+        await saveStoreAsync(store, ['orders']);
         res.json(order);
         return;
       }
@@ -967,33 +1074,45 @@ export function createApp() {
     }
   });
 
-  app.delete('/api/orders/:id', requireAdmin, (req, res) => {
-    const store = loadStore();
-    if (!deleteOrderRecord(store, asSafeString(req.params.id, 100))) {
-      res.status(404).json({ error: 'Order not found.' });
-      return;
+  app.delete('/api/orders/:id', requireAdmin, async (req, res) => {
+    try {
+      const store = await loadStoreAsync();
+      if (!deleteOrderRecord(store, asSafeString(req.params.id, 100))) {
+        res.status(404).json({ error: 'Order not found.' });
+        return;
+      }
+      await saveStoreAsync(store, ['orders']);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to delete order.' });
     }
-    saveStore(store);
-    res.json({ ok: true });
   });
 
-  app.get('/api/offers', (_req, res) => {
-    const store = loadStore();
-    res.json(store.offers || DEFAULT_OFFERS);
+  app.get('/api/offers', async (_req, res) => {
+    try {
+      const store = await loadStoreAsync();
+      res.json(store.offers || DEFAULT_OFFERS);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to load offers.' });
+    }
   });
 
-  app.put('/api/offers', requireAdmin, (req, res) => {
-    const store = loadStore();
-    store.offers = {
-      festiveBadgeText: asSafeString(req.body?.festiveBadgeText, 160) || DEFAULT_OFFERS.festiveBadgeText,
-      couponCode: asSafeString(req.body?.couponCode, 40).toUpperCase(),
-      discountPercent: asSafeNumber(req.body?.discountPercent, 0, 0, 80),
-      heroHeadline: asSafeString(req.body?.heroHeadline, 200) || DEFAULT_OFFERS.heroHeadline,
-      heroVideoUrl: sanitizeUrl(req.body?.heroVideoUrl),
-      bannerActive: Boolean(req.body?.bannerActive),
-    };
-    saveStore(store);
-    res.json(store.offers);
+  app.put('/api/offers', requireAdmin, async (req, res) => {
+    try {
+      const store = await loadStoreAsync();
+      store.offers = {
+        festiveBadgeText: asSafeString(req.body?.festiveBadgeText, 160) || DEFAULT_OFFERS.festiveBadgeText,
+        couponCode: asSafeString(req.body?.couponCode, 40).toUpperCase(),
+        discountPercent: asSafeNumber(req.body?.discountPercent, 0, 0, 80),
+        heroHeadline: asSafeString(req.body?.heroHeadline, 200) || DEFAULT_OFFERS.heroHeadline,
+        heroVideoUrl: sanitizeUrl(req.body?.heroVideoUrl),
+        bannerActive: Boolean(req.body?.bannerActive),
+      };
+      await saveStoreAsync(store, ['offers']);
+      res.json(store.offers);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to save offers.' });
+    }
   });
 
   return app;

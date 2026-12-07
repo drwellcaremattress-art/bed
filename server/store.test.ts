@@ -20,6 +20,8 @@ import {
   resolveSuggestedMattresses,
 } from '../src/lib/mattresses.ts';
 import type { MattressProduct } from '../src/types/inventory.ts';
+import { EXTRA_ORIGINAL_COT_PRODUCTS } from '../src/data/seedCatalog.ts';
+import { collectProductPhotos, promotePrimaryImage } from '../src/lib/woodPricing.ts';
 
 test('placeOrderRecord deducts stock, logs movement, and applies delivery threshold', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alder-store-'));
@@ -293,6 +295,26 @@ test('mattress matching, product suggestedMattressSlugs, and combo customItems o
 
   assert.equal(matchMattressVariant(catalog[0], 'Queen')?.sku, 'MS-Q');
   assert.equal(mattressExternalUrl('mona-softy'), 'https://www.drwellcaremattress.com/products/mona-softy');
+  assert.equal(
+    mattressExternalUrl('mona-softy', 'Single'),
+    'https://www.drwellcaremattress.com/products/mona-softy?size=Single&dim=72x36'
+  );
+  assert.equal(
+    mattressExternalUrl('mona-softy', 'Diwan'),
+    'https://www.drwellcaremattress.com/products/mona-softy?size=Double&dim=72x48'
+  );
+  assert.equal(
+    mattressExternalUrl('mona-softy', 'Queen'),
+    'https://www.drwellcaremattress.com/products/mona-softy?size=Queen&dim=78x60'
+  );
+  assert.equal(
+    mattressExternalUrl('mona-softy', 'King'),
+    'https://www.drwellcaremattress.com/products/mona-softy?size=King&dim=78x72'
+  );
+  assert.equal(
+    mattressExternalUrl('mona-softy', 'Queen', '84" × 60"'),
+    'https://www.drwellcaremattress.com/products/mona-softy?size=Queen&dim=84x60'
+  );
   assert.deepEqual(
     resolveSuggestedMattresses({ suggestedMattressSlugs: ['natural-latex-8'] }, catalog).map((m) => m.slug),
     ['natural-latex-8']
@@ -407,4 +429,19 @@ test('Razorpay config exposes public key only and verify checks HMAC signature',
     if (prevSecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
     else process.env.RAZORPAY_KEY_SECRET = prevSecret;
   }
+});
+
+test('seven original-folder cots each have two distinct images and promotePrimaryImage swaps without duplicates', () => {
+  assert.equal(EXTRA_ORIGINAL_COT_PRODUCTS.length, 7);
+  for (const prod of EXTRA_ORIGINAL_COT_PRODUCTS) {
+    const photos = collectProductPhotos(prod);
+    assert.equal(photos.length, 2, `${prod.name} should have 2 unique images`);
+    assert.ok(prod.imageUrl.startsWith('/src/assets/images/original/'));
+    assert.equal(prod.galleryImages?.length, 1);
+    assert.notEqual(prod.imageUrl, prod.galleryImages?.[0]);
+  }
+
+  const swapped = promotePrimaryImage('/a.jpg', ['/b.jpg', '/a.jpg', '/c.jpg'], '/b.jpg');
+  assert.equal(swapped.imageUrl, '/b.jpg');
+  assert.deepEqual(swapped.galleryImages, ['/a.jpg', '/c.jpg']);
 });

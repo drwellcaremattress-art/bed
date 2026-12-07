@@ -24,6 +24,41 @@ export function mapCotSizeToMattressSize(sizeLabel: BedSize): string {
   }
 }
 
+export function recommendedMattressDimension(
+  cotSize: BedSize,
+  customDim?: string
+): {
+  size: string;
+  dim: string;
+  label: string;
+} {
+  const defaults = (() => {
+    switch (cotSize) {
+      case 'Single':
+        return { size: 'Single', dim: '72x36', label: '72" × 36"' };
+      case 'Diwan':
+        return { size: 'Double', dim: '72x48', label: '72" × 48"' };
+      case 'Queen':
+        return { size: 'Queen', dim: '78x60', label: '78" × 60"' };
+      case 'King':
+        return { size: 'King', dim: '78x72', label: '78" × 72"' };
+      case 'Super King':
+        return { size: 'King', dim: '84x72', label: '84" × 72"' };
+    }
+  })();
+
+  const trimmed = (customDim || '').trim();
+  if (!trimmed) return defaults;
+
+  const nums = trimmed.match(/\d+/g);
+  const compact = nums && nums.length >= 2 ? `${nums[0]}x${nums[1]}` : trimmed.replace(/[^0-9x×*]+/gi, '').replace(/[×*]/g, 'x');
+  return {
+    size: defaults.size,
+    dim: compact || defaults.dim,
+    label: trimmed,
+  };
+}
+
 export function matchMattressVariant(
   mattress: MattressProduct,
   cotSize: BedSize
@@ -59,8 +94,11 @@ export function resolveSuggestedMattresses(
   return (defaults.length > 0 ? defaults : catalog).slice(0, limit);
 }
 
-export function mattressExternalUrl(slug: string): string {
-  return `${DR_WELL_CARE_BASE_URL}/products/${encodeURIComponent(slug)}`;
+export function mattressExternalUrl(slug: string, cotSize?: BedSize, customDim?: string): string {
+  const base = `${DR_WELL_CARE_BASE_URL}/products/${encodeURIComponent(slug)}`;
+  if (!cotSize) return base;
+  const rec = recommendedMattressDimension(cotSize, customDim);
+  return `${base}?size=${encodeURIComponent(rec.size)}&dim=${encodeURIComponent(rec.dim)}`;
 }
 
 /** Resolve thumbnail URL for either a solid wood cot or a paired Dr. Well Care mattress order item. */
@@ -75,10 +113,7 @@ export function resolveOrderItemImage(
     products.find((p) => p.id === item.productId) ||
     products.find((p) => p.variants.some((v) => v.id === item.variantId));
   if (cotMatch) {
-    if (item.woodChoice === 'Mahogany Wood' && cotMatch.mahoganyImageUrl) {
-      return cotMatch.mahoganyImageUrl;
-    }
-    return cotMatch.teakImageUrl || cotMatch.imageUrl;
+    return cotMatch.imageUrl || cotMatch.teakImageUrl || cotMatch.mahoganyImageUrl || '/logo.png';
   }
 
   const slugFromId = item.productId?.startsWith('dwc-') ? item.productId.slice(4) : '';

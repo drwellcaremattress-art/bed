@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -22,7 +22,12 @@ import type {
   WoodBedProduct,
 } from '../types/inventory.ts';
 import { formatCurrency, storeApi } from '../lib/storeApi.ts';
-import { mattressExternalUrl, matchMattressVariant, resolveSuggestedMattresses } from '../lib/mattresses.ts';
+import {
+  mattressExternalUrl,
+  matchMattressVariant,
+  recommendedMattressDimension,
+  resolveSuggestedMattresses,
+} from '../lib/mattresses.ts';
 import { collectRazorpayPaymentNote } from '../lib/payment.ts';
 import { saveCustomerOrder, type CustomerUser } from '../lib/customerAuth.ts';
 import { OrderInvoiceModal } from './OrderInvoiceModal.tsx';
@@ -70,6 +75,15 @@ export function CartPage({
   const [errorMsg, setErrorMsg] = useState('');
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
   const [invoiceOpen, setInvoiceOpen] = useState(false);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    setCustomerName((prev) => prev || currentUser.name || '');
+    setCustomerEmail((prev) => prev || currentUser.email || '');
+    setCustomerPhone((prev) => prev || currentUser.phone || '');
+    setShippingAddress((prev) => prev || currentUser.address || '');
+    setPostalCode((prev) => prev || currentUser.postalCode || '');
+  }, [currentUser]);
 
   const getMaxStock = (item: CartItem): number => {
     if (item.itemType === 'mattress') return 20;
@@ -368,7 +382,7 @@ export function CartPage({
                           <div className="min-w-0 flex-1">
                             <p className="text-sm font-semibold text-[#18181B] truncate">{m.name}</p>
                             <p className="text-xs font-mono text-[#143326] font-bold">
-                              {formatCurrency(Math.round(v.priceRupees * 100))} · {v.size}
+                              {formatCurrency(Math.round(v.priceRupees * 100))} · {v.size} ({recommendedMattressDimension(firstCotItem.sizeLabel).label})
                             </p>
                           </div>
                           <button
@@ -379,7 +393,7 @@ export function CartPage({
                             + Add
                           </button>
                           <a
-                            href={mattressExternalUrl(m.slug)}
+                            href={mattressExternalUrl(m.slug, firstCotItem.sizeLabel)}
                             target="_blank"
                             rel="noopener noreferrer"
                             aria-label={`Open ${m.name} on drwellcaremattress.com`}

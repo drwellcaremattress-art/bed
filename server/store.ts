@@ -135,6 +135,9 @@ export function createProductRecord(store: StoreData, payload: CreateBedPayload)
       sizeLabel: v.sizeLabel,
       ...(v.woodChoice ? { woodChoice: v.woodChoice } : {}),
       dimensionsIn: v.dimensionsIn.trim(),
+      ...(v.suggestedMattressDim?.trim()
+        ? { suggestedMattressDim: v.suggestedMattressDim.trim() }
+        : {}),
       weightLbs: Math.max(1, Math.round(v.weightLbs || 100)),
       priceCents: Math.max(100, Math.round(v.priceCents)),
       stockQuantity: Math.max(0, Math.floor(v.stockQuantity || 0)),
@@ -155,6 +158,14 @@ export function updateProductImagesRecord(
   if (!product) throw new Error('Product not found.');
   if (patch.name?.trim()) product.name = patch.name.trim();
   if (patch.collection) product.collection = patch.collection;
+  if (patch.woodSpecies?.trim()) product.woodSpecies = patch.woodSpecies.trim();
+  if (patch.timberOrigin?.trim()) product.timberOrigin = patch.timberOrigin.trim();
+  if (patch.joineryMethod?.trim()) product.joineryMethod = patch.joineryMethod.trim();
+  if (patch.finishType?.trim()) product.finishType = patch.finishType.trim();
+  if (typeof patch.leadTimeDays === 'number' && patch.leadTimeDays > 0) {
+    product.leadTimeDays = Math.round(patch.leadTimeDays);
+  }
+  if (patch.description?.trim()) product.description = patch.description.trim();
   if (patch.specs) product.specs = { ...product.specs, ...patch.specs };
   if (patch.imageUrl?.trim()) product.imageUrl = patch.imageUrl.trim();
 
@@ -201,6 +212,9 @@ export function updateProductImagesRecord(
       sizeLabel: v.sizeLabel,
       ...(v.woodChoice ? { woodChoice: v.woodChoice } : {}),
       dimensionsIn: v.dimensionsIn.trim(),
+      ...(v.suggestedMattressDim?.trim()
+        ? { suggestedMattressDim: v.suggestedMattressDim.trim() }
+        : {}),
       weightLbs: Math.max(1, Math.round(v.weightLbs || 100)),
       priceCents: Math.max(100, Math.round(v.priceCents)),
       stockQuantity: Math.max(0, Math.floor(v.stockQuantity || 0)),
@@ -381,8 +395,9 @@ export function placeOrderRecord(store: StoreData, payload: PlaceOrderPayload): 
           ? { specsLabel: `${r.woodChoice} · ${r.platformChoice}` }
           : {}),
         imageUrl:
-          (r.woodChoice === 'Mahogany Wood' ? r.product.mahoganyImageUrl : r.product.teakImageUrl) ||
-          r.product.imageUrl,
+          r.product.imageUrl ||
+          r.product.teakImageUrl ||
+          r.product.mahoganyImageUrl,
       })),
       ...customItems.map((c) => ({
         id: `oi-${crypto.randomUUID().slice(0, 8)}`,

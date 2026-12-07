@@ -747,6 +747,7 @@ export default function App() {
         cart={cart}
         products={products}
         mattresses={mattresses}
+        currentUser={currentUser}
         onClose={() => setCartOpen(false)}
         onUpdateQty={handleUpdateCartQty}
         onRemoveItem={handleRemoveCartItem}

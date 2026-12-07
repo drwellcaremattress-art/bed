@@ -1,4 +1,230 @@
-import type { Order, StockMovement, WoodBedProduct } from '../types/inventory.ts';
+import type { BedCollection, Order, StockMovement, WoodBedProduct } from '../types/inventory.ts';
+import { ORIGINAL_COT_PHOTOS } from './originalImages.ts';
+
+function buildDualImageCot(spec: {
+  id: string;
+  slug: string;
+  skuCode: string;
+  name: string;
+  collection: BedCollection;
+  leadTimeDays: number;
+  description: string;
+  primaryUrl: string;
+  secondaryUrl: string;
+  teakQueenCents: number;
+  teakKingCents: number;
+  mahoganyQueenCents: number;
+  mahoganyKingCents: number;
+  createdAt: string;
+}): WoodBedProduct {
+  return {
+    id: spec.id,
+    slug: spec.slug,
+    name: spec.name,
+    collection: spec.collection,
+    woodSpecies: 'Teak Wood & Mahogany Wood',
+    timberOrigin: 'Pollachi & Karaikudi Guild, Tamil Nadu',
+    joineryMethod: 'Wedged mortise & tenon',
+    finishType: 'Cold-pressed linseed & beeswax',
+    leadTimeDays: spec.leadTimeDays,
+    description: spec.description,
+    imageUrl: spec.primaryUrl,
+    galleryImages: [spec.secondaryUrl],
+    teakImageUrl: spec.primaryUrl,
+    teakGalleryImages: [spec.secondaryUrl],
+    teakFullWoodExtraCents: 1200000,
+    mahoganyImageUrl: spec.primaryUrl,
+    mahoganyGalleryImages: [spec.secondaryUrl],
+    mahoganyFullWoodExtraCents: 1000000,
+    suggestedMattressSlugs: ['mona-softy', 'luxoria', 'memory-dump-6', 'memory-dump-8'],
+    isFeatured: true,
+    createdAt: spec.createdAt,
+    specs: {
+      headSideHeightIn: '40"',
+      legSideHeightIn: '20"',
+      sideBarSize: '5" × 2"',
+      legThickness: '4" × 4"',
+      baseSpec: 'Plywood Platform (Full Wood +₹12000 Teak / +₹10000 Mahogany)',
+      crossBarsCount: 4,
+    },
+    variants: [
+      {
+        id: `${spec.id}-tek-qn`,
+        productId: spec.id,
+        sku: `TN-${spec.skuCode}-TEK-QN`,
+        sizeLabel: 'Queen',
+        woodChoice: 'Teak Wood',
+        dimensionsIn: '60" W × 75" L × 40" H',
+        suggestedMattressDim: '78" × 60"',
+        weightLbs: 185,
+        priceCents: spec.teakQueenCents,
+        stockQuantity: 6,
+        reorderThreshold: 3,
+      },
+      {
+        id: `${spec.id}-tek-kg`,
+        productId: spec.id,
+        sku: `TN-${spec.skuCode}-TEK-KG`,
+        sizeLabel: 'King',
+        woodChoice: 'Teak Wood',
+        dimensionsIn: '72" W × 75" L × 40" H',
+        suggestedMattressDim: '78" × 72"',
+        weightLbs: 215,
+        priceCents: spec.teakKingCents,
+        stockQuantity: 5,
+        reorderThreshold: 3,
+      },
+      {
+        id: `${spec.id}-mhg-qn`,
+        productId: spec.id,
+        sku: `TN-${spec.skuCode}-MHG-QN`,
+        sizeLabel: 'Queen',
+        woodChoice: 'Mahogany Wood',
+        dimensionsIn: '60" W × 75" L × 40" H',
+        suggestedMattressDim: '78" × 60"',
+        weightLbs: 185,
+        priceCents: spec.mahoganyQueenCents,
+        stockQuantity: 6,
+        reorderThreshold: 3,
+      },
+      {
+        id: `${spec.id}-mhg-kg`,
+        productId: spec.id,
+        sku: `TN-${spec.skuCode}-MHG-KG`,
+        sizeLabel: 'King',
+        woodChoice: 'Mahogany Wood',
+        dimensionsIn: '72" W × 75" L × 40" H',
+        suggestedMattressDim: '78" × 72"',
+        weightLbs: 215,
+        priceCents: spec.mahoganyKingCents,
+        stockQuantity: 5,
+        reorderThreshold: 3,
+      },
+    ],
+  };
+}
+
+export const EXTRA_ORIGINAL_COT_PRODUCTS: WoodBedProduct[] = [
+  buildDualImageCot({
+    id: 'prod-orig-diamond-tuft',
+    slug: 'karaikudi-diamond-tuft-cot',
+    skuCode: 'DIATFT',
+    name: 'Karaikudi Diamond Tuft Cot',
+    collection: 'Headboard',
+    leadTimeDays: 8,
+    description:
+      'Hand-carved diamond-quilted wooden headboard with integrated top display niches and matching footboard panels.',
+    primaryUrl: ORIGINAL_COT_PHOTOS[0].url,
+    secondaryUrl: ORIGINAL_COT_PHOTOS[1].url,
+    teakQueenCents: 4200000,
+    teakKingCents: 4500000,
+    mahoganyQueenCents: 3450000,
+    mahoganyKingCents: 3750000,
+    createdAt: '2026-12-06T08:00:00.000Z',
+  }),
+  buildDualImageCot({
+    id: 'prod-orig-cube-weave',
+    slug: 'chettinad-cube-weave-shelf-cot',
+    skuCode: 'CUBWEV',
+    name: 'Chettinad Cube Weave Shelf Cot',
+    collection: 'Storage',
+    leadTimeDays: 10,
+    description:
+      'Three-dimensional woven hardwood cube facade paired with deep bedside shelving in the headboard.',
+    primaryUrl: ORIGINAL_COT_PHOTOS[2].url,
+    secondaryUrl: ORIGINAL_COT_PHOTOS[3].url,
+    teakQueenCents: 4400000,
+    teakKingCents: 4750000,
+    mahoganyQueenCents: 3600000,
+    mahoganyKingCents: 3950000,
+    createdAt: '2026-12-06T09:00:00.000Z',
+  }),
+  buildDualImageCot({
+    id: 'prod-orig-slatted-gallery',
+    slug: 'pollachi-slatted-gallery-cot',
+    skuCode: 'SLTGAL',
+    name: 'Pollachi Slatted Gallery Cot',
+    collection: 'Headboard',
+    leadTimeDays: 7,
+    description:
+      'Breathable vertical spindle gallery headboard and twin framed footboard rails crafted in solid seasoned timber.',
+    primaryUrl: ORIGINAL_COT_PHOTOS[4].url,
+    secondaryUrl: ORIGINAL_COT_PHOTOS[5].url,
+    teakQueenCents: 3950000,
+    teakKingCents: 4250000,
+    mahoganyQueenCents: 3250000,
+    mahoganyKingCents: 3550000,
+    createdAt: '2026-12-06T10:00:00.000Z',
+  }),
+  buildDualImageCot({
+    id: 'prod-orig-prism-block',
+    slug: 'madurai-prism-block-teak-cot',
+    skuCode: 'PRSMBK',
+    name: 'Madurai Prism Block Teak Cot',
+    collection: 'Headboard',
+    leadTimeDays: 12,
+    description:
+      'Architectural hand-faceted prism wood blocks across both headboard and footboard with heavy solid corner posts.',
+    primaryUrl: ORIGINAL_COT_PHOTOS[6].url,
+    secondaryUrl: ORIGINAL_COT_PHOTOS[7].url,
+    teakQueenCents: 4600000,
+    teakKingCents: 4950000,
+    mahoganyQueenCents: 3800000,
+    mahoganyKingCents: 4150000,
+    createdAt: '2026-12-06T11:00:00.000Z',
+  }),
+  buildDualImageCot({
+    id: 'prod-orig-chevron-panel',
+    slug: 'kovai-chevron-panel-shelf-cot',
+    skuCode: 'CHVPNL',
+    name: 'Kovai Chevron Panel Shelf Cot',
+    collection: 'Storage',
+    leadTimeDays: 8,
+    description:
+      'Clean contemporary twin-panel solid wood headboard with open upper alcove storage and clean mitered edges.',
+    primaryUrl: ORIGINAL_COT_PHOTOS[8].url,
+    secondaryUrl: ORIGINAL_COT_PHOTOS[9].url,
+    teakQueenCents: 4100000,
+    teakKingCents: 4400000,
+    mahoganyQueenCents: 3350000,
+    mahoganyKingCents: 3650000,
+    createdAt: '2026-12-06T12:00:00.000Z',
+  }),
+  buildDualImageCot({
+    id: 'prod-orig-diamond-medallion',
+    slug: 'nilgiri-diamond-medallion-cot',
+    skuCode: 'DIAMDL',
+    name: 'Nilgiri Diamond Medallion Cot',
+    collection: 'Platform',
+    leadTimeDays: 9,
+    description:
+      'Rich deep-toned hardwood cot accented with carved floral diamond medallions and convenient top headboard compartments.',
+    primaryUrl: ORIGINAL_COT_PHOTOS[10].url,
+    secondaryUrl: ORIGINAL_COT_PHOTOS[11].url,
+    teakQueenCents: 4050000,
+    teakKingCents: 4350000,
+    mahoganyQueenCents: 3300000,
+    mahoganyKingCents: 3600000,
+    createdAt: '2026-12-06T13:00:00.000Z',
+  }),
+  buildDualImageCot({
+    id: 'prod-orig-espresso-studded',
+    slug: 'thanjavur-espresso-studded-cot',
+    skuCode: 'ESPSTD',
+    name: 'Thanjavur Espresso Studded Cot',
+    collection: 'Platform',
+    leadTimeDays: 8,
+    description:
+      'Low-sheen dark timber platform bed featuring studded lattice reliefs, thick block legs, and a 18 mm support deck.',
+    primaryUrl: ORIGINAL_COT_PHOTOS[12].url,
+    secondaryUrl: ORIGINAL_COT_PHOTOS[13].url,
+    teakQueenCents: 4300000,
+    teakKingCents: 4650000,
+    mahoganyQueenCents: 3500000,
+    mahoganyKingCents: 3850000,
+    createdAt: '2026-12-06T14:00:00.000Z',
+  }),
+];
 
 export const SEED_PRODUCTS: WoodBedProduct[] = [
   {
@@ -71,6 +297,7 @@ export const SEED_PRODUCTS: WoodBedProduct[] = [
       },
     ],
   },
+  ...EXTRA_ORIGINAL_COT_PRODUCTS,
 ];
 
 export const SEED_ORDERS: Order[] = [

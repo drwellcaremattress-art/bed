@@ -29,20 +29,25 @@ import type {
   WoodChoice,
 } from '../types/inventory.ts';
 import { formatCurrency } from '../lib/storeApi.ts';
-import { mattressExternalUrl, matchMattressVariant, resolveSuggestedMattresses } from '../lib/mattresses.ts';
+import {
+  mattressExternalUrl,
+  matchMattressVariant,
+  recommendedMattressDimension,
+  resolveSuggestedMattresses,
+} from '../lib/mattresses.ts';
 import { getProductRatingStats } from '../lib/reviews.ts';
 import {
   computeProductVariantPriceCents,
   defaultWoodForProduct,
   getFullWoodExtraCents,
   getVariantsForWood,
-  resolveWoodImageUrl,
   resolveWoodMedia,
   WOOD_OPTIONS,
 } from '../lib/woodPricing.ts';
 import { ResilientImage } from './ResilientImage.tsx';
 import { ProductCard } from './ProductCard.tsx';
 import { ProductReviewsSection } from './ProductReviewsSection.tsx';
+import { Warranty10Year3D } from './Warranty10Year3D.tsx';
 import sideBarImg from '../assets/images/section view/Teak Wood Rail with Measurement Arrow.png';
 import plywoodImg from '../assets/images/section view/Layered Plywood Corner Close-Up.png';
 
@@ -150,6 +155,10 @@ export function ProductFullPage({
   const isTeak = selectedWood === 'Teak Wood';
   const woodMedia = resolveWoodMedia(product, selectedWood);
   const suggestedMattresses = resolveSuggestedMattresses(product, mattresses, 3);
+  const recMattressDim = recommendedMattressDimension(
+    selectedVariant.sizeLabel,
+    selectedVariant.suggestedMattressDim
+  );
   const woodImageUrl = woodMedia.mainImage;
   const fullWoodExtraCents = getFullWoodExtraCents(product, selectedWood);
   const activePriceCents = computeProductVariantPriceCents(
@@ -164,15 +173,23 @@ export function ProductFullPage({
   const compareAtCents = Math.round((activePriceCents * 1.125) / 100000) * 100000;
   const savingsCents = Math.max(0, compareAtCents - activePriceCents);
 
+  const seenGallery = new Set<string>([woodImageUrl].filter(Boolean));
+  const uniqueGalleryImages = woodMedia.galleryImages.filter((gUrl) => {
+    const clean = (gUrl || '').trim();
+    if (!clean || seenGallery.has(clean)) return false;
+    seenGallery.add(clean);
+    return true;
+  });
+
   const galleryThumbs = [
-    { src: woodImageUrl, label: `${product.name} (${selectedWood})`, isVideo: false },
-    ...woodMedia.galleryImages.map((gUrl, idx) => ({
+    { src: woodImageUrl, label: product.name, isVideo: false },
+    ...uniqueGalleryImages.map((gUrl, idx) => ({
       src: gUrl,
       label: `${product.name} View ${idx + 2}`,
       isVideo: false,
     })),
     ...(woodMedia.videoUrl
-      ? [{ src: woodMedia.videoUrl, label: `${product.name} (${selectedWood}) Video`, isVideo: true }]
+      ? [{ src: woodMedia.videoUrl, label: `${product.name} Video`, isVideo: true }]
       : []),
   ];
 
@@ -458,29 +475,30 @@ export function ProductFullPage({
                 {(['Teak Wood', 'Mahogany Wood'] as WoodChoice[]).map((wc) => {
                   const opt = WOOD_OPTIONS[wc];
                   const active = selectedWood === wc;
-                  const swatchSrc = resolveWoodImageUrl(product, wc);
                   return (
                     <button
                       key={wc}
                       type="button"
                       onClick={() => {
                         setSelectedWood(wc);
-                        setActiveImage(swatchSrc);
                         const nextVars = getVariantsForWood(product, wc);
                         const sameSize =
                           nextVars.find((v) => v.sizeLabel === selectedVariant.sizeLabel) ||
                           nextVars[0];
                         if (sameSize) setSelectedVariantId(sameSize.id);
                       }}
-                      className={`relative text-left p-2 rounded-xl border-2 transition-all cursor-pointer flex items-center gap-2.5 ${active
+                      className={`relative text-left px-3.5 py-2.5 rounded-xl border-2 transition-all cursor-pointer flex items-center gap-2.5 ${active
                           ? 'border-[#143326] bg-gradient-to-r from-[#0F2A1F] to-[#1A4332] text-white shadow-md'
                           : 'border-[#E2CFA8] bg-[#FAF6EE] text-[#18181B] hover:border-[#C9924A]'
                         }`}
                     >
-                      <img
-                        src={swatchSrc}
-                        alt={opt.label}
-                        className="w-12 h-8 rounded-lg object-cover border border-white/40 shrink-0"
+                      <span
+                        aria-hidden="true"
+                        className={`w-3.5 h-3.5 rounded-full shrink-0 border ${
+                          wc === 'Teak Wood'
+                            ? 'bg-[#C48B3B] border-[#F5C56B]/60'
+                            : 'bg-[#6E3422] border-[#E2CFA8]/60'
+                        }`}
                       />
                       <span className="text-xs font-bold flex-1 truncate">{opt.label}</span>
                       {active && (
@@ -667,6 +685,9 @@ export function ProductFullPage({
           </div>
         </div>
 
+        {/* 10-Year Structural Warranty Interactive 3D Motion Graphic */}
+        <Warranty10Year3D productName={product.name} woodSpecies={selectedWood} />
+
         {/* Recommended Dr. Well Care Mattresses for this Cot */}
         {suggestedMattresses.length > 0 && (
           <section className="mt-14 pt-10 border-t border-[#E6DFD3]">
@@ -674,7 +695,7 @@ export function ProductFullPage({
               <div>
                 <p className="inline-flex items-center gap-1.5 text-[11px] font-mono tracking-[0.2em] uppercase text-[#7A6348] mb-1">
                   <Sparkles className="w-3.5 h-3.5 text-[#D4A14A]" aria-hidden="true" />
-                  Perfect Fit For {selectedVariant.sizeLabel} ({selectedVariant.dimensionsIn})
+                  Best Fit: {recMattressDim.size} ({recMattressDim.label}) Mattress for {selectedVariant.sizeLabel} Cot
                 </p>
                 <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#18181B]">
                   Recommended Dr. Well Care Mattresses
@@ -751,11 +772,14 @@ export function ProductFullPage({
                           <h3 className="text-xl font-bold text-[#0077D7] leading-tight truncate">
                             {mattress.name}
                           </h3>
+                          <p className="text-[11px] font-semibold text-[#0369A1] mt-1">
+                            Recommended Size: {recMattressDim.size} ({recMattressDim.label})
+                          </p>
                           <div className="w-8 h-[2px] bg-[#0077D7] mt-1.5 rounded-full" />
                         </div>
                         <div className="text-right shrink-0">
                           <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#0284C7] text-[10px] font-bold uppercase tracking-wider mb-1">
-                            {variant.size} FIT
+                            {recMattressDim.size} · {recMattressDim.label}
                           </span>
                           <div className="flex items-baseline justify-end gap-1.5">
                             {mrpCents > priceCents && (
@@ -814,13 +838,20 @@ export function ProductFullPage({
                     {/* Blue Pill View Details Button + Optional Quick Pair Button */}
                     <div className="flex items-center gap-2">
                       <a
-                        href={mattressExternalUrl(mattress.slug)}
+                        href={mattressExternalUrl(
+                          mattress.slug,
+                          selectedVariant.sizeLabel,
+                          selectedVariant.suggestedMattressDim
+                        )}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex-1 h-11 rounded-full bg-[#0077D7] hover:bg-[#0063B5] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm transition-colors"
+                        title={`Select ${recMattressDim.size} (${recMattressDim.label}) on Dr. Well Care`}
+                        className="flex-1 h-11 px-3 rounded-full bg-[#0077D7] hover:bg-[#0063B5] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors"
                       >
-                        <span>View Details</span>
-                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                        <span className="truncate">
+                          Select {recMattressDim.size} ({recMattressDim.label})
+                        </span>
+                        <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                       </a>
                       {onAddMattressToCart && (
                         <button

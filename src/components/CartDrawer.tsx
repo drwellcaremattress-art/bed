@@ -1,5 +1,16 @@
-import { useState, type FormEvent } from 'react';
-import { ArrowLeft, CheckCircle2, ExternalLink, Minus, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  ExternalLink,
+  MapPin,
+  Minus,
+  Pencil,
+  Plus,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
 import type {
   BedSize,
   CartItem,
@@ -10,8 +21,14 @@ import type {
   WoodBedProduct,
 } from '../types/inventory.ts';
 import { formatCurrency, storeApi } from '../lib/storeApi.ts';
+import type { CustomerUser } from '../lib/customerAuth.ts';
 import { collectRazorpayPaymentNote } from '../lib/payment.ts';
-import { mattressExternalUrl, matchMattressVariant, resolveSuggestedMattresses } from '../lib/mattresses.ts';
+import {
+  mattressExternalUrl,
+  matchMattressVariant,
+  recommendedMattressDimension,
+  resolveSuggestedMattresses,
+} from '../lib/mattresses.ts';
 import { ResilientImage } from './ResilientImage.tsx';
 
 interface CartDrawerProps {
@@ -19,6 +36,7 @@ interface CartDrawerProps {
   cart: CartItem[];
   products: WoodBedProduct[];
   mattresses?: MattressProduct[];
+  currentUser?: CustomerUser | null;
   onClose: () => void;
   onUpdateQty: (variantId: string, nextQty: number) => void;
   onRemoveItem: (variantId: string) => void;
@@ -37,6 +55,7 @@ export function CartDrawer({
   cart,
   products,
   mattresses = [],
+  currentUser = null,
   onClose,
   onUpdateQty,
   onRemoveItem,
@@ -56,6 +75,30 @@ export function CartDrawer({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
+  const [editingAddress, setEditingAddress] = useState(false);
+
+  const hasSavedDelivery = Boolean(
+    currentUser?.name &&
+      currentUser?.phone &&
+      currentUser?.address &&
+      currentUser?.postalCode
+  );
+
+  useEffect(() => {
+    if (!isOpen || !currentUser) return;
+    const fullAddress =
+      currentUser.address &&
+      currentUser.city &&
+      !currentUser.address.toLowerCase().includes(currentUser.city.toLowerCase())
+        ? `${currentUser.address}, ${currentUser.city}`
+        : currentUser.address || '';
+    setCustomerName((prev) => prev || currentUser.name || '');
+    setCustomerEmail((prev) => prev || currentUser.email || '');
+    setCustomerPhone((prev) => prev || currentUser.phone || '');
+    setShippingAddress((prev) => prev || fullAddress);
+    setPostalCode((prev) => prev || currentUser.postalCode || '');
+    setEditingAddress(false);
+  }, [isOpen, currentUser]);
 
   if (!isOpen) return null;
 
@@ -371,7 +414,7 @@ export function CartDrawer({
                           <div className="min-w-0 flex-1">
                             <p className="text-xs font-semibold text-[#18181B] truncate">{m.name}</p>
                             <p className="text-[11px] font-mono text-[#143326] font-bold">
-                              {formatCurrency(Math.round(v.priceRupees * 100))} · {v.size}
+                              {formatCurrency(Math.round(v.priceRupees * 100))} · {v.size} ({recommendedMattressDimension(firstCotItem.sizeLabel).label})
                             </p>
                           </div>
                           <button
@@ -382,7 +425,7 @@ export function CartDrawer({
                             + Add
                           </button>
                           <a
-                            href={mattressExternalUrl(m.slug)}
+                            href={mattressExternalUrl(m.slug, firstCotItem.sizeLabel)}
                             target="_blank"
                             rel="noopener noreferrer"
                             aria-label={`View ${m.name} on drwellcaremattress.com`}
@@ -405,77 +448,117 @@ export function CartDrawer({
                 </div>
               )}
 
-              <div>
-                <label className="block text-xs font-semibold text-[#18181B] mb-1.5">
-                  Full Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="Aravindhan Natarajan"
-                  className="w-full h-10 px-3 rounded-lg border border-[#E6E4DE] bg-white text-sm focus:outline-none focus:border-[#1F3A2E]"
-                />
-              </div>
+              {currentUser && hasSavedDelivery && !editingAddress ? (
+                <div className="rounded-xl border border-[#D4A14A]/50 bg-[#FAF6EE] p-4 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="w-7 h-7 rounded-full bg-[#143326] text-[#F5C56B] flex items-center justify-center shrink-0">
+                        <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                      </span>
+                      <div>
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-[#A6752A]">
+                          Delivering to Saved Account
+                        </p>
+                        <p className="text-sm font-bold text-[#143326]">{customerName}</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setEditingAddress(true)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#E2CFA8] bg-white text-[11px] font-semibold text-[#143326] hover:bg-[#F3ECE1] cursor-pointer"
+                    >
+                      <Pencil className="w-3 h-3" aria-hidden="true" />
+                      <span>Change</span>
+                    </button>
+                  </div>
+                  <p className="text-xs text-[#18181B] pl-9">
+                    {shippingAddress} — <span className="font-mono font-semibold">{postalCode}</span>
+                  </p>
+                  <p className="text-[11px] text-[#57534E] pl-9">
+                    {customerPhone} · {customerEmail}
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {currentUser && !hasSavedDelivery && (
+                    <div className="rounded-lg border border-[#E2CFA8] bg-[#FAF6EE] px-3 py-2 text-[11px] text-[#143326]">
+                      Signed in as <strong>{currentUser.name}</strong> — your contact details are pre-filled. Enter your delivery address below.
+                    </div>
+                  )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-[#18181B] mb-1.5">
-                    Email Address
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={customerEmail}
-                    onChange={(e) => setCustomerEmail(e.target.value)}
-                    placeholder="aravind@example.com"
-                    className="w-full h-10 px-3 rounded-lg border border-[#E6E4DE] bg-white text-sm focus:outline-none focus:border-[#1F3A2E]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#18181B] mb-1.5">
-                    Phone Number
-                  </label>
-                  <input
-                    type="tel"
-                    required
-                    value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
-                    placeholder="+91 98400 12345"
-                    className="w-full h-10 px-3 rounded-lg border border-[#E6E4DE] bg-white text-sm focus:outline-none focus:border-[#1F3A2E]"
-                  />
-                </div>
-              </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#18181B] mb-1.5">
+                      Full Name
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder="Aravindhan Natarajan"
+                      className="w-full h-10 px-3 rounded-lg border border-[#E6E4DE] bg-white text-sm focus:outline-none focus:border-[#1F3A2E]"
+                    />
+                  </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-[#18181B] mb-1.5">
-                    Delivery Address (Tamil Nadu)
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={shippingAddress}
-                    onChange={(e) => setShippingAddress(e.target.value)}
-                    placeholder="24 Anna Nagar East, Chennai, Tamil Nadu"
-                    className="w-full h-10 px-3 rounded-lg border border-[#E6E4DE] bg-white text-sm focus:outline-none focus:border-[#1F3A2E]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#18181B] mb-1.5">
-                    PIN Code
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={postalCode}
-                    onChange={(e) => setPostalCode(e.target.value)}
-                    placeholder="600102"
-                    className="w-full h-10 px-3 rounded-lg border border-[#E6E4DE] bg-white text-sm font-mono focus:outline-none focus:border-[#1F3A2E]"
-                  />
-                </div>
-              </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#18181B] mb-1.5">
+                        Email Address
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        value={customerEmail}
+                        onChange={(e) => setCustomerEmail(e.target.value)}
+                        placeholder="aravind@example.com"
+                        className="w-full h-10 px-3 rounded-lg border border-[#E6E4DE] bg-white text-sm focus:outline-none focus:border-[#1F3A2E]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#18181B] mb-1.5">
+                        Phone Number
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        value={customerPhone}
+                        onChange={(e) => setCustomerPhone(e.target.value)}
+                        placeholder="+91 98400 12345"
+                        className="w-full h-10 px-3 rounded-lg border border-[#E6E4DE] bg-white text-sm focus:outline-none focus:border-[#1F3A2E]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-semibold text-[#18181B] mb-1.5">
+                        Delivery Address (Tamil Nadu)
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={shippingAddress}
+                        onChange={(e) => setShippingAddress(e.target.value)}
+                        placeholder="24 Anna Nagar East, Chennai, Tamil Nadu"
+                        className="w-full h-10 px-3 rounded-lg border border-[#E6E4DE] bg-white text-sm focus:outline-none focus:border-[#1F3A2E]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#18181B] mb-1.5">
+                        PIN Code
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={postalCode}
+                        onChange={(e) => setPostalCode(e.target.value)}
+                        placeholder="600102"
+                        className="w-full h-10 px-3 rounded-lg border border-[#E6E4DE] bg-white text-sm font-mono focus:outline-none focus:border-[#1F3A2E]"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
 
               <div>
                 <span className="block text-xs font-semibold text-[#18181B] mb-1.5">
