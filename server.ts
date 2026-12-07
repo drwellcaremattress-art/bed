@@ -37,6 +37,7 @@ import {
 } from './server/store.ts';
 import {
   isMongoEnabled,
+  loadProductsAsync,
   loadStoreAsync,
   readMediaFromMongo,
   saveMediaInMongo,
@@ -337,8 +338,8 @@ export function createApp() {
 
   app.get('/api/products', async (_req, res) => {
     try {
-      const store = await loadStoreAsync();
-      res.json(store.products);
+      const products = await loadProductsAsync();
+      res.json(products);
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to load products.' });
     }

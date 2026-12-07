@@ -157,6 +157,20 @@ async function syncStoreCollections(
   await Promise.all(tasks);
 }
 
+export async function loadProductsAsync(): Promise<StoreData['products']> {
+  if (!isMongoEnabled()) {
+    return loadStore().products;
+  }
+  const db = await getMongoDb();
+  await ensureInitialSeed(db);
+  const products = await db
+    .collection('products')
+    .find({}, { projection: { _id: 0 } })
+    .sort({ createdAt: -1 })
+    .toArray();
+  return products as unknown as StoreData['products'];
+}
+
 export async function loadStoreAsync(): Promise<StoreData> {
   if (!isMongoEnabled()) {
     return loadStore();

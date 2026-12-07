@@ -77,11 +77,11 @@ function loadInitialCart(): CartItem[] {
 
 export default function App() {
   const [activePage, setActivePage] = useState<ActivePage>('home');
-  const [products, setProducts] = useState<WoodBedProduct[]>([]);
+  const [products, setProducts] = useState<WoodBedProduct[]>(() => storeApi.getCachedProducts());
   const [mattresses, setMattresses] = useState<MattressProduct[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [movements, setMovements] = useState<StockMovement[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => storeApi.getCachedProducts().length === 0);
   const [error, setError] = useState('');
   const [isAdmin, setIsAdmin] = useState<boolean>(isSupabaseConfigured);
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);

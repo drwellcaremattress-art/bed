@@ -124,7 +124,21 @@ function mapSupabaseProduct(row: Record<string, unknown>): WoodBedProduct {
   };
 }
 
+const PRODUCTS_CACHE_KEY = 'alder_products_cache_v1';
+
 export const storeApi = {
+  getCachedProducts(): WoodBedProduct[] {
+    try {
+      if (typeof window === 'undefined') return [];
+      const raw = window.localStorage.getItem(PRODUCTS_CACHE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as WoodBedProduct[]) : [];
+    } catch {
+      return [];
+    }
+  },
+
   async listProducts(): Promise<WoodBedProduct[]> {
     if (supabase) {
       const { data, error } = await supabase
@@ -139,7 +153,15 @@ export const storeApi = {
     }
     try {
       const data = await apiJson<WoodBedProduct[]>('/api/products');
-      return Array.isArray(data) ? data : (storeFallback.products as WoodBedProduct[]);
+      const list = Array.isArray(data) ? data : (storeFallback.products as WoodBedProduct[]);
+      try {
+        if (typeof window !== 'undefined' && list.length > 0) {
+          window.localStorage.setItem(PRODUCTS_CACHE_KEY, JSON.stringify(list));
+        }
+      } catch {
+        // ignore storage quota errors
+      }
+      return list;
     } catch {
       return storeFallback.products as WoodBedProduct[];
     }
