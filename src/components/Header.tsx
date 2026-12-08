@@ -34,9 +34,10 @@ export function Header({
   const [alertsOpen, setAlertsOpen] = useState(false);
   const alertsRef = useRef<HTMLDivElement | null>(null);
 
-  const navItems: Array<{ id: ActivePage; label: string }> = [
+  const navItems: Array<{ id: ActivePage; label: string; anchorId?: string }> = [
     { id: 'home', label: 'Home' },
     { id: 'storefront', label: 'Collection' },
+    { id: 'home', label: 'Hybrid & Solid', anchorId: 'wood-craft-accordion' },
     { id: 'about', label: 'About' },
     { id: 'contact', label: 'Contact' },
   ];
@@ -61,10 +62,15 @@ export function Header({
     };
   }, [alertsOpen]);
 
-  const handleNavClick = (page: ActivePage) => {
+  const handleNavClick = (page: ActivePage, anchorId?: string) => {
     setMobileOpen(false);
     setAlertsOpen(false);
     onNavigate(page);
+    if (anchorId) {
+      window.setTimeout(() => {
+        document.getElementById(anchorId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
   };
 
   const affectedModelCount = new Set(lowStockAlerts.map((item) => item.product.id)).size;
@@ -90,12 +96,12 @@ export function Header({
         {/* Zone 2: 4 single-line navigation links */}
         <nav aria-label="Primary" className="hidden md:flex items-center gap-8 text-sm font-medium">
           {navItems.map((item) => {
-            const isActive = activePage === item.id;
+            const isActive = !item.anchorId && activePage === item.id;
             return (
               <button
-                key={item.id}
+                key={item.label}
                 type="button"
-                onClick={() => handleNavClick(item.id)}
+                onClick={() => handleNavClick(item.id, item.anchorId)}
                 className={`relative py-1 whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1F3A2E] ${isActive
                   ? 'text-[#18181B] font-semibold'
                   : 'text-[#57534E] hover:text-[#18181B]'
@@ -297,12 +303,12 @@ export function Header({
           className="md:hidden border-t border-[#E6E4DE] bg-[#FAFAF8] px-4 py-3 flex flex-col gap-1"
         >
           {navItems.map((item) => {
-            const isActive = activePage === item.id;
+            const isActive = !item.anchorId && activePage === item.id;
             return (
               <button
-                key={item.id}
+                key={item.label}
                 type="button"
-                onClick={() => handleNavClick(item.id)}
+                onClick={() => handleNavClick(item.id, item.anchorId)}
                 className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium whitespace-nowrap ${isActive
                   ? 'bg-[#F3F2EE] text-[#18181B] font-semibold'
                   : 'text-[#57534E] hover:bg-[#F3F2EE] hover:text-[#18181B]'

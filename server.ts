@@ -55,7 +55,7 @@ import type {
 } from './src/types/inventory.ts';
 import { DR_WELL_CARE_BASE_URL } from './src/lib/mattresses.ts';
 
-const ALLOWED_COLLECTIONS: BedCollection[] = ['Platform', 'Canopy', 'Storage', 'Headboard'];
+const ALLOWED_COLLECTIONS: BedCollection[] = ['Hybrid', 'Solid'];
 const ALLOWED_SIZES: BedSize[] = ['Single', 'Diwan', 'Queen', 'King', 'Super King'];
 const ALLOWED_PAYMENT_METHODS: PaymentMethod[] = ['Card', 'UPI', 'Cash on Delivery'];
 const ALLOWED_ORDER_STATUSES: OrderStatus[] = [
@@ -459,7 +459,7 @@ export function createApp() {
         return;
       }
 
-      const safeCollection = ALLOWED_COLLECTIONS.includes(collection) ? collection : 'Platform';
+      const safeCollection = ALLOWED_COLLECTIONS.includes(collection) ? collection : 'Hybrid';
       const store = await loadStoreAsync();
       const created = createProductRecord(store, {
         name,

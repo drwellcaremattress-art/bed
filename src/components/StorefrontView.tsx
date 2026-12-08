@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { ArrowRight, Heart, Search } from 'lucide-react';
-import type { BedCollection, WoodBedProduct } from '../types/inventory.ts';
+import { normalizeBedCollection, type BedCollection, type WoodBedProduct } from '../types/inventory.ts';
 import { formatCurrency } from '../lib/storeApi.ts';
 import { ResilientImage } from './ResilientImage.tsx';
 import { WoodBed3DViewer } from './WoodBed3DViewer.tsx';
@@ -17,13 +17,7 @@ interface StorefrontViewProps {
   onRetry: () => void;
 }
 
-const COLLECTIONS: Array<'All' | BedCollection> = [
-  'All',
-  'Headboard',
-  'Platform',
-  'Canopy',
-  'Storage',
-];
+const COLLECTIONS: Array<'All' | BedCollection> = ['All', 'Hybrid', 'Solid'];
 
 export function StorefrontView({
   products,
@@ -48,7 +42,7 @@ export function StorefrontView({
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = products.filter((p) => {
-      if (activeCollection !== 'All' && p.collection !== activeCollection) return false;
+      if (activeCollection !== 'All' && normalizeBedCollection(p.collection) !== activeCollection) return false;
       if (speciesFilter !== 'All' && p.woodSpecies !== speciesFilter) return false;
       if (q) {
         const hay =

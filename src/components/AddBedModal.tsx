@@ -1,12 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { BedDouble, Check, Image as ImageIcon, Plus, Star, Trash2, Upload, Video, X } from 'lucide-react';
-import type {
-  BedCollection,
-  BedSize,
-  CreateBedPayload,
-  MattressProduct,
-  WoodBedProduct,
-  WoodChoice,
+import {
+  normalizeBedCollection,
+  type BedCollection,
+  type BedSize,
+  type CreateBedPayload,
+  type MattressProduct,
+  type WoodBedProduct,
+  type WoodChoice,
 } from '../types/inventory.ts';
 import { storeApi } from '../lib/storeApi.ts';
 import { recommendedMattressDimension } from '../lib/mattresses.ts';
@@ -106,7 +107,7 @@ function buildBranchFromProduct(product: WoodBedProduct, wood: WoodChoice): Wood
 
 export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }: AddBedModalProps) {
   const [name, setName] = useState('');
-  const [collection, setCollection] = useState<BedCollection>('Platform');
+  const [collection, setCollection] = useState<BedCollection>('Hybrid');
   const [imageUrl, setImageUrl] = useState(DEFAULT_COT_PHOTO);
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
   const [videoUrl, setVideoUrl] = useState('');
@@ -131,7 +132,7 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
     void storeApi.listMattresses().then(setMattresses);
     if (editProduct) {
       setName(editProduct.name);
-      setCollection(editProduct.collection);
+      setCollection(normalizeBedCollection(editProduct.collection));
       setImageUrl(editProduct.imageUrl || editProduct.teakImageUrl || DEFAULT_COT_PHOTO);
       setGalleryImages(
         editProduct.galleryImages?.length
@@ -148,7 +149,7 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
       setSuggestedMattressSlugs(editProduct.suggestedMattressSlugs || []);
     } else {
       setName('');
-      setCollection('Platform');
+      setCollection('Hybrid');
       setImageUrl(DEFAULT_COT_PHOTO);
       setGalleryImages([]);
       setVideoUrl('');
@@ -409,10 +410,8 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
                 onChange={(e) => setCollection(e.target.value as BedCollection)}
                 className="w-full h-10 px-3 rounded-xl border border-[#E6DFD3] bg-[#FAFAF8] text-sm font-medium focus:outline-none focus:border-[#143326]"
               >
-                <option value="Platform">Platform</option>
-                <option value="Headboard">Headboard</option>
-                <option value="Canopy">Canopy</option>
-                <option value="Storage">Storage</option>
+                <option value="Hybrid">Hybrid Wood</option>
+                <option value="Solid">Solid Wood</option>
               </select>
             </div>
           </div>

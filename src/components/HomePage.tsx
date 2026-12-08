@@ -3,6 +3,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { ArrowRight, Award, Bug, Layers, Leaf, Play, Shield, ShieldCheck, Star, TreePine, Truck, Wrench } from 'lucide-react';
 import { ResilientImage } from './ResilientImage.tsx';
 import { CotAnatomySection } from './CotAnatomySection.tsx';
+import { WoodTypeAccordionSection } from './WoodTypeAccordionSection.tsx';
 import { ProductCard } from './ProductCard.tsx';
 import { getHighlightReviews } from '../lib/reviews.ts';
 import type { WoodBedProduct } from '../types/inventory.ts';
@@ -181,7 +182,7 @@ export function HomePage({
                 </div>
                 <div className="flex flex-col gap-1">
                   <ShieldCheck className="w-4 h-4 text-[#7A6348]" aria-hidden="true" />
-                  <p className="font-semibold text-[#18181B]">25 Years</p>
+                  <p className="font-semibold text-[#18181B]">10 Years</p>
                   <p className="text-[11px] text-[#57534E]">Frame Warranty</p>
                 </div>
                 <div className="flex flex-col gap-1">
@@ -327,6 +328,9 @@ export function HomePage({
         </div>
       </section>
 
+      {/* ── HYBRID WOOD VS SOLID WOOD ACCORDION ──────────────── */}
+      <WoodTypeAccordionSection onExploreCollection={onNavigateProducts} />
+
       {/* ── FEATURED BEDS ────────────────────────────────────── */}
       {!loading && featured.length > 0 && (
         <section className="max-w-7xl mx-auto px-6 sm:px-10 lg:px-16 py-20 sm:py-28">
@@ -377,7 +381,7 @@ export function HomePage({
       <CotAnatomySection onExploreCollection={onNavigateProducts} />
 
       {/* ── CRAFT SPLIT ──────────────────────────────────────── */}
-      <section className="bg-[#F3F2EE]">
+      {/* <section className="bg-[#F3F2EE]">
         <div className="max-w-7xl mx-auto px-6 sm:px-10 lg:px-16 py-20 sm:py-28 grid lg:grid-cols-2 gap-12 lg:gap-20 items-center">
           <motion.div {...fade()}>
             <div className="aspect-[4/3] rounded-2xl overflow-hidden">
@@ -405,7 +409,7 @@ export function HomePage({
                 <li key={s} className="flex items-start gap-3 text-sm text-[#57534E]">
                   <span className="w-5 h-5 rounded-full bg-[#1F3A2E]/10 flex items-center justify-center shrink-0 mt-0.5">
                     <svg className="w-2.5 h-2.5 text-[#1F3A2E]" viewBox="0 0 10 10" fill="none">
-                      <path d="M2 5l2.5 2.5L8 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                      <path d="M2 5l2.5 2.5L8 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
                   </span>
                   {s}
@@ -421,7 +425,7 @@ export function HomePage({
             </button>
           </motion.div>
         </div>
-      </section>
+      </section> */}
 
       {/* ── PILLARS ──────────────────────────────────────────── */}
       <section className="max-w-7xl mx-auto px-6 sm:px-10 lg:px-16 py-20 sm:py-28">

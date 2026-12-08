@@ -1,7 +1,7 @@
 import { motion, useReducedMotion } from 'motion/react';
 import { Search, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import type { BedCollection, WoodBedProduct } from '../types/inventory.ts';
+import { normalizeBedCollection, type BedCollection, type WoodBedProduct } from '../types/inventory.ts';
 import { ProductCard } from './ProductCard.tsx';
 
 interface ProductsPageProps {
@@ -14,7 +14,7 @@ interface ProductsPageProps {
   onRetry: () => void;
 }
 
-const COLLECTIONS: Array<'All' | BedCollection> = ['All', 'Headboard', 'Platform', 'Canopy', 'Storage'];
+const COLLECTIONS: Array<'All' | BedCollection> = ['All', 'Hybrid', 'Solid'];
 
 export function ProductsPage({
   products,
@@ -39,7 +39,7 @@ export function ProductsPage({
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     let list = products.filter((p) => {
-      if (activeCollection !== 'All' && p.collection !== activeCollection) return false;
+      if (activeCollection !== 'All' && normalizeBedCollection(p.collection) !== activeCollection) return false;
       if (speciesFilter !== 'All' && p.woodSpecies !== speciesFilter) return false;
       if (q) {
         const hay = `${p.name} ${p.woodSpecies} ${p.timberOrigin} ${p.collection} ${p.joineryMethod}`.toLowerCase();

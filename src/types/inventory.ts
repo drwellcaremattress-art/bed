@@ -1,4 +1,9 @@
-export type BedCollection = 'Platform' | 'Canopy' | 'Storage' | 'Headboard';
+export type BedCollection = 'Hybrid' | 'Solid';
+
+export function normalizeBedCollection(raw: string | undefined): BedCollection {
+  if (raw === 'Solid' || raw === 'Platform') return 'Solid';
+  return 'Hybrid';
+}
 
 export type BedSize = 'Single' | 'Diwan' | 'Queen' | 'King' | 'Super King';
 

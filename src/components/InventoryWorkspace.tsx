@@ -29,6 +29,7 @@ import type {
 } from '../types/inventory.ts';
 import { formatCurrency, formatDateTime, storeApi } from '../lib/storeApi.ts';
 import { collectProductPhotos, promotePrimaryImage } from '../lib/woodPricing.ts';
+import { normalizeBedCollection } from '../types/inventory.ts';
 import { ResilientImage } from './ResilientImage.tsx';
 import { StockAdjustModal } from './StockAdjustModal.tsx';
 import { AddBedModal } from './AddBedModal.tsx';
@@ -890,7 +891,9 @@ export function InventoryWorkspace({
                                   </div>
                                 </div>
                               </td>
-                              <td className="py-3 px-4 text-[#18181B]">{product.collection}</td>
+                              <td className="py-3 px-4 text-[#18181B]">
+                                {normalizeBedCollection(product.collection)}
+                              </td>
                               <td className="py-3 px-4">
                                 <p className="font-medium text-[#18181B]">{product.woodSpecies}</p>
                                 <p className="text-[11px] text-[#57534E]">{product.joineryMethod}</p>

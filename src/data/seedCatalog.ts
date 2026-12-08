@@ -110,7 +110,7 @@ export const EXTRA_ORIGINAL_COT_PRODUCTS: WoodBedProduct[] = [
     slug: 'karaikudi-diamond-tuft-cot',
     skuCode: 'DIATFT',
     name: 'Karaikudi Diamond Tuft Cot',
-    collection: 'Headboard',
+    collection: 'Hybrid',
     leadTimeDays: 8,
     description:
       'Hand-carved diamond-quilted wooden headboard with integrated top display niches and matching footboard panels.',
@@ -127,7 +127,7 @@ export const EXTRA_ORIGINAL_COT_PRODUCTS: WoodBedProduct[] = [
     slug: 'chettinad-cube-weave-shelf-cot',
     skuCode: 'CUBWEV',
     name: 'Chettinad Cube Weave Shelf Cot',
-    collection: 'Storage',
+    collection: 'Hybrid',
     leadTimeDays: 10,
     description:
       'Three-dimensional woven hardwood cube facade paired with deep bedside shelving in the headboard.',
@@ -144,7 +144,7 @@ export const EXTRA_ORIGINAL_COT_PRODUCTS: WoodBedProduct[] = [
     slug: 'pollachi-slatted-gallery-cot',
     skuCode: 'SLTGAL',
     name: 'Pollachi Slatted Gallery Cot',
-    collection: 'Headboard',
+    collection: 'Hybrid',
     leadTimeDays: 7,
     description:
       'Breathable vertical spindle gallery headboard and twin framed footboard rails crafted in solid seasoned timber.',
@@ -161,7 +161,7 @@ export const EXTRA_ORIGINAL_COT_PRODUCTS: WoodBedProduct[] = [
     slug: 'madurai-prism-block-teak-cot',
     skuCode: 'PRSMBK',
     name: 'Madurai Prism Block Teak Cot',
-    collection: 'Headboard',
+    collection: 'Hybrid',
     leadTimeDays: 12,
     description:
       'Architectural hand-faceted prism wood blocks across both headboard and footboard with heavy solid corner posts.',
@@ -178,7 +178,7 @@ export const EXTRA_ORIGINAL_COT_PRODUCTS: WoodBedProduct[] = [
     slug: 'kovai-chevron-panel-shelf-cot',
     skuCode: 'CHVPNL',
     name: 'Kovai Chevron Panel Shelf Cot',
-    collection: 'Storage',
+    collection: 'Hybrid',
     leadTimeDays: 8,
     description:
       'Clean contemporary twin-panel solid wood headboard with open upper alcove storage and clean mitered edges.',
@@ -195,7 +195,7 @@ export const EXTRA_ORIGINAL_COT_PRODUCTS: WoodBedProduct[] = [
     slug: 'nilgiri-diamond-medallion-cot',
     skuCode: 'DIAMDL',
     name: 'Nilgiri Diamond Medallion Cot',
-    collection: 'Platform',
+    collection: 'Solid',
     leadTimeDays: 9,
     description:
       'Rich deep-toned hardwood cot accented with carved floral diamond medallions and convenient top headboard compartments.',
@@ -212,7 +212,7 @@ export const EXTRA_ORIGINAL_COT_PRODUCTS: WoodBedProduct[] = [
     slug: 'thanjavur-espresso-studded-cot',
     skuCode: 'ESPSTD',
     name: 'Thanjavur Espresso Studded Cot',
-    collection: 'Platform',
+    collection: 'Solid',
     leadTimeDays: 8,
     description:
       'Low-sheen dark timber platform bed featuring studded lattice reliefs, thick block legs, and a 18 mm support deck.',
@@ -231,7 +231,7 @@ export const SEED_PRODUCTS: WoodBedProduct[] = [
     id: 'prod-chettinad-teak',
     slug: 'karaikudi-chettinad-burma-teak-cot',
     name: 'Karaikudi Carved Teak Cot Frame',
-    collection: 'Headboard',
+    collection: 'Hybrid',
     woodSpecies: 'Burma Teak (Thekku)',
     timberOrigin: 'Karaikudi & Pollachi Timber Guild, Tamil Nadu',
     joineryMethod: 'Hand-carved wedged mortise & tenon',
