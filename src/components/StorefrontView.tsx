@@ -17,7 +17,13 @@ interface StorefrontViewProps {
   onRetry: () => void;
 }
 
-const COLLECTIONS: Array<'All' | BedCollection> = ['All', 'Hybrid', 'Solid'];
+const COLLECTIONS: Array<'All' | BedCollection> = [
+  'All',
+  'Hybrid',
+  'Solid',
+  'Upholstery Cot',
+  'Upholstery Sofa',
+];
 
 export function StorefrontView({
   products,

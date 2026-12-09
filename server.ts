@@ -53,9 +53,9 @@ import type {
   UserRole,
   WoodChoice,
 } from './src/types/inventory.ts';
-import { DR_WELL_CARE_BASE_URL } from './src/lib/mattresses.ts';
+import { LOCAL_MATTRESS_CATALOG } from './src/lib/mattresses.ts';
 
-const ALLOWED_COLLECTIONS: BedCollection[] = ['Hybrid', 'Solid'];
+const ALLOWED_COLLECTIONS: BedCollection[] = ['Hybrid', 'Solid', 'Upholstery Cot', 'Upholstery Sofa'];
 const ALLOWED_SIZES: BedSize[] = ['Single', 'Diwan', 'Queen', 'King', 'Super King'];
 const ALLOWED_PAYMENT_METHODS: PaymentMethod[] = ['Card', 'UPI', 'Cash on Delivery'];
 const ALLOWED_ORDER_STATUSES: OrderStatus[] = [
@@ -66,54 +66,8 @@ const ALLOWED_ORDER_STATUSES: OrderStatus[] = [
   'Cancelled',
 ];
 
-// Simple in-memory cache for Dr. Well Care Mattress catalog (10-min TTL)
-let mattressCache: { items: MattressProduct[]; fetchedAt: number } | null = null;
 async function getMattressCatalog(): Promise<MattressProduct[]> {
-  const now = Date.now();
-  if (mattressCache && now - mattressCache.fetchedAt < 10 * 60 * 1000) {
-    return mattressCache.items;
-  }
-  try {
-    const res = await fetch(`${DR_WELL_CARE_BASE_URL}/api/products`, {
-      signal: AbortSignal.timeout(8000),
-      headers: { Accept: 'application/json' },
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = (await res.json()) as unknown;
-    if (Array.isArray(data)) {
-      const items: MattressProduct[] = data.map((raw: Record<string, unknown>) => {
-        const imgs = Array.isArray(raw.images) ? (raw.images as Array<Record<string, unknown>>) : [];
-        const vars = Array.isArray(raw.variants) ? (raw.variants as Array<Record<string, unknown>>) : [];
-        const firstImg = imgs[0]?.url ? String(imgs[0].url) : '';
-        return {
-          slug: String(raw.slug || ''),
-          name: String(raw.name || ''),
-          category: String(raw.category || 'Mattress'),
-          description: String(raw.description || ''),
-          benefits: Array.isArray(raw.benefits) ? raw.benefits.map(String) : [],
-          imageUrl: String(raw.imageUrl || firstImg),
-          ...(raw.videoUrl ? { videoUrl: String(raw.videoUrl) } : {}),
-          ...(typeof raw.ratingAvg === 'number' ? { ratingAvg: raw.ratingAvg } : {}),
-          ...(typeof raw.ratingCount === 'number' ? { ratingCount: raw.ratingCount } : {}),
-          ...(typeof raw.warranty_years === 'number' ? { warrantyYears: raw.warranty_years } : {}),
-          ...(raw.thickness ? { thicknessLabel: String(raw.thickness) } : {}),
-          variants: vars.map((v) => ({
-            size: String(v.size || 'Queen'),
-            dimensions: String(v.dimensions || ''),
-            thicknessCm: Number(v.thicknessCm ?? v.thickness_cm ?? 15),
-            priceRupees: Number(v.priceRupees ?? v.price ?? 0),
-            mrpRupees: Number(v.mrpRupees ?? v.mrp ?? 0),
-            sku: String(v.sku || ''),
-          })),
-        };
-      });
-      mattressCache = { items, fetchedAt: now };
-      return items;
-    }
-  } catch {
-    if (mattressCache) return mattressCache.items;
-  }
-  return mattressCache?.items ?? [];
+  return LOCAL_MATTRESS_CATALOG;
 }
 
 // Simple in-memory rate limiter for auth endpoints (10 attempts / 15 min per IP)
@@ -733,7 +687,7 @@ export function createApp() {
           customItems.push({
             productId: `dwc-${mattress.slug}`,
             variantId: `dwc-${mattress.slug}-${variant.sku}`,
-            name: `${mattress.name} Mattress (Dr. Well Care)`,
+            name: `${mattress.name} Mattress`,
             sizeLabel: variant.size,
             sku: variant.sku,
             quantity: qty,

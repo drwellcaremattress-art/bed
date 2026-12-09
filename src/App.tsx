@@ -404,12 +404,20 @@ export default function App() {
           {activePage === 'home' && (
             <HomePage
               products={products}
+              mattresses={mattresses}
               loading={loading}
               wishlistIds={wishlistIds}
+              currentUserName={currentUser?.name}
+              currentUserPhone={currentUser?.phone}
               onToggleWishlist={handleToggleWishlist}
               onNavigateProducts={() => handleNavigate('storefront')}
               onNavigateAbout={() => handleNavigate('about')}
+              onNavigateContact={() => handleNavigate('contact')}
               onSelectProduct={handleOpenProduct}
+              onAddComboToCart={({ product, variant, mattress, mattressVariant, size }) => {
+                handleAddToCart(product, variant, 1);
+                handleAddMattressToCart(mattress, mattressVariant, size);
+              }}
             />
           )}
 
@@ -568,11 +576,11 @@ export default function App() {
       </main>
 
       {/* FOOTER */}
-      <footer className="relative overflow-hidden bg-gradient-to-br from-[#0D261C] via-[#143728] to-[#0A1E15] text-white border-t border-[#D4A14A]/30">
+      <footer className="relative overflow-hidden bg-gradient-to-br from-[#D95B00] via-[#F58220] to-[#C84E00] text-white border-t border-white/25">
         {/* Subtle radial spotlight */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(212,161,74,0.12),transparent_60%)]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.18),transparent_60%)]"
         />
 
         {/* Subtle bottom-left solid wood cot watermark */}
@@ -598,8 +606,8 @@ export default function App() {
                 <p className="font-serif text-3xl sm:text-4xl font-semibold text-white tracking-tight">
                   Teak-In-Furnitures
                 </p>
-                <div className="w-28 h-px bg-gradient-to-r from-[#D4A14A] to-transparent my-3" aria-hidden="true" />
-                <p className="text-sm font-medium text-[#E5B869]">
+                <div className="w-28 h-px bg-gradient-to-r from-white/80 to-transparent my-3" aria-hidden="true" />
+                <p className="text-sm font-medium text-white">
                   Pollachi &amp; Karaikudi Timber Guild
                 </p>
                 <p className="text-xs italic text-white/75 mt-1">
@@ -610,7 +618,7 @@ export default function App() {
 
             {/* Middle Column: Navigate */}
             <div className="md:col-span-3 lg:border-l lg:border-white/12 lg:px-10">
-              <p className="text-xs font-serif tracking-[0.22em] text-[#E5B869] uppercase">
+              <p className="text-xs font-serif tracking-[0.22em] text-white/90 uppercase">
                 Navigate
               </p>
               <div className="w-8 h-px bg-[#D4A14A] mt-2 mb-5" aria-hidden="true" />
@@ -641,7 +649,7 @@ export default function App() {
 
             {/* Right Column: Address */}
             <div className="md:col-span-4 lg:border-l lg:border-white/12 lg:pl-10">
-              <p className="text-xs font-serif tracking-[0.22em] text-[#E5B869] uppercase">
+              <p className="text-xs font-serif tracking-[0.22em] text-white/90 uppercase">
                 Address
               </p>
               <div className="w-8 h-px bg-[#D4A14A] mt-2 mb-5" aria-hidden="true" />
@@ -718,7 +726,7 @@ export default function App() {
                       y: -14,
                       rotate: idx % 2 === 0 ? -6 : 6,
                       scale: 1.08,
-                      color: '#F5C56B',
+                      color: '#FFFFFF',
                     }}
                     transition={{
                       type: 'spring',
@@ -726,7 +734,7 @@ export default function App() {
                       damping: 18,
                       delay: idx * 0.02,
                     }}
-                    className={`inline-block cursor-default transition-colors ${isAccent ? 'text-[#D4A14A] mx-[0.02em]' : ''
+                    className={`inline-block cursor-default transition-colors ${isAccent ? 'text-white/75 mx-[0.02em]' : ''
                       }`}
                   >
                     {char}
@@ -736,8 +744,8 @@ export default function App() {
             </div>
           </div>
 
-          <p className="mt-6 text-center text-xs text-white/60">
-            Design by <span className="font-semibold text-[#F5C56B]">bnytechnologies</span>
+          <p className="mt-6 text-center text-xs text-white/80">
+            Design by <span className="font-semibold text-white">bnytechnologies</span>
           </p>
         </div>
       </footer>

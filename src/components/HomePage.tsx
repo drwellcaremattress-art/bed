@@ -3,10 +3,18 @@ import { motion, useReducedMotion } from 'motion/react';
 import { ArrowRight, Award, Bug, Layers, Leaf, Play, Shield, ShieldCheck, Star, TreePine, Truck, Wrench } from 'lucide-react';
 import { ResilientImage } from './ResilientImage.tsx';
 import { CotAnatomySection } from './CotAnatomySection.tsx';
+import { CotMattressComboSection } from './CotMattressComboSection.tsx';
+import { UpholsteryCategoriesSection } from './UpholsteryCategoriesSection.tsx';
 import { WoodTypeAccordionSection } from './WoodTypeAccordionSection.tsx';
 import { ProductCard } from './ProductCard.tsx';
 import { getHighlightReviews } from '../lib/reviews.ts';
-import type { WoodBedProduct } from '../types/inventory.ts';
+import type {
+  BedSize,
+  BedVariant,
+  MattressProduct,
+  MattressVariant,
+  WoodBedProduct,
+} from '../types/inventory.ts';
 
 const WoodBed3DViewer = lazy(() =>
   import('./WoodBed3DViewer.tsx').then((m) => ({ default: m.WoodBed3DViewer }))
@@ -14,12 +22,23 @@ const WoodBed3DViewer = lazy(() =>
 
 interface HomePageProps {
   products: WoodBedProduct[];
+  mattresses?: MattressProduct[];
   loading: boolean;
   wishlistIds: string[];
+  currentUserName?: string;
+  currentUserPhone?: string;
   onToggleWishlist: (productId: string) => void;
   onNavigateProducts: () => void;
   onNavigateAbout: () => void;
+  onNavigateContact?: () => void;
   onSelectProduct: (product: WoodBedProduct) => void;
+  onAddComboToCart?: (params: {
+    product: WoodBedProduct;
+    variant: BedVariant;
+    mattress: MattressProduct;
+    mattressVariant: MattressVariant;
+    size: BedSize;
+  }) => void;
 }
 
 const CRAFT_IMAGE = '/src/assets/images/craft_wood_joinery_1795071999133.jpg';
@@ -89,15 +108,20 @@ const TESTIMONIALS = [
 
 export function HomePage({
   products,
+  mattresses = [],
   loading,
   wishlistIds,
+  currentUserName,
+  currentUserPhone,
   onToggleWishlist,
   onNavigateProducts,
   onNavigateAbout,
+  onNavigateContact,
   onSelectProduct,
+  onAddComboToCart,
 }: HomePageProps) {
   const shouldReduceMotion = useReducedMotion();
-  const featured = products.filter((p) => p.isFeatured).slice(0, 3);
+  const showcaseProducts = products;
 
   const fade = (delay = 0) =>
     shouldReduceMotion
@@ -328,20 +352,41 @@ export function HomePage({
         </div>
       </section>
 
+      {/* ── COT + MATTRESS COMBO BUILDER ─────────────────────── */}
+      <CotMattressComboSection
+        products={products}
+        mattresses={mattresses}
+        defaultName={currentUserName}
+        defaultPhone={currentUserPhone}
+        onAddComboToCart={onAddComboToCart}
+      />
+
       {/* ── HYBRID WOOD VS SOLID WOOD ACCORDION ──────────────── */}
       <WoodTypeAccordionSection onExploreCollection={onNavigateProducts} />
 
-      {/* ── FEATURED BEDS ────────────────────────────────────── */}
-      {!loading && featured.length > 0 && (
-        <section className="max-w-7xl mx-auto px-6 sm:px-10 lg:px-16 py-20 sm:py-28">
-          <motion.div {...fade()} className="flex items-end justify-between gap-6 mb-12">
+      {/* ── INDIVIDUAL CATEGORIES: UPHOLSTERY COT & SOFA ─────── */}
+      <UpholsteryCategoriesSection
+        products={products}
+        wishlistIds={wishlistIds}
+        onSelectProduct={onSelectProduct}
+        onToggleWishlist={onToggleWishlist}
+        onEnquire={onNavigateContact}
+      />
+
+      {/* ── FEATURED BEDS MARQUEE (ALL PRODUCTS) ─────────────── */}
+      {!loading && showcaseProducts.length > 0 && (
+        <section className="py-16 sm:py-24 overflow-hidden bg-[#FAFAF8]">
+          <div className="max-w-7xl mx-auto px-6 sm:px-10 lg:px-16 mb-10 flex items-end justify-between gap-6">
             <div>
               <p className="text-xs font-mono tracking-[0.2em] text-[#C9924A] uppercase mb-2">
-                Selected Frames
+                Complete Collection · {showcaseProducts.length} Designs
               </p>
               <h2 className="font-serif text-4xl sm:text-5xl font-semibold text-[#18181B]">
                 Featured Collection
               </h2>
+              <p className="mt-1.5 text-xs text-[#57534E]">
+                Hover any card to pause · Click to open full specifications
+              </p>
             </div>
             <button
               type="button"
@@ -350,20 +395,41 @@ export function HomePage({
             >
               View all <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
-          </motion.div>
-
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
-            {featured.map((product, i) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                index={i}
-                isWished={wishlistIds.includes(product.id)}
-                onSelect={onSelectProduct}
-                onToggleWishlist={onToggleWishlist}
-              />
-            ))}
           </div>
+
+          {shouldReduceMotion || showcaseProducts.length <= 2 ? (
+            <div className="max-w-7xl mx-auto px-6 sm:px-10 lg:px-16 grid sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
+              {showcaseProducts.map((product, i) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  index={i}
+                  isWished={wishlistIds.includes(product.id)}
+                  onSelect={onSelectProduct}
+                  onToggleWishlist={onToggleWishlist}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="relative overflow-hidden">
+              <div
+                className="animate-marquee items-stretch gap-6 px-3"
+                style={{ animationDuration: `${Math.max(38, showcaseProducts.length * 4.5)}s` }}
+              >
+                {[...showcaseProducts, ...showcaseProducts].map((product, i) => (
+                  <div key={`${product.id}-${i}`} className="w-[300px] sm:w-[335px] shrink-0">
+                    <ProductCard
+                      product={product}
+                      index={i % showcaseProducts.length}
+                      isWished={wishlistIds.includes(product.id)}
+                      onSelect={onSelectProduct}
+                      onToggleWishlist={onToggleWishlist}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="mt-10 text-center sm:hidden">
             <button

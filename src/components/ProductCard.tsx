@@ -1,6 +1,6 @@
 import { ArrowRight, Columns2, Heart, Layers, Star, TreePine } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
-import type { WoodBedProduct } from '../types/inventory.ts';
+import { normalizeBedCollection, type WoodBedProduct } from '../types/inventory.ts';
 import { formatCurrency } from '../lib/storeApi.ts';
 import { getProductRatingStats } from '../lib/reviews.ts';
 import { ResilientImage } from './ResilientImage.tsx';
@@ -22,7 +22,17 @@ export function ProductCard({
 }: ProductCardProps) {
   const shouldReduceMotion = useReducedMotion();
   const minP = Math.min(...product.variants.map((v) => v.priceCents));
+  const collection = normalizeBedCollection(product.collection);
+  const isUpholstery = collection === 'Upholstery Cot' || collection === 'Upholstery Sofa';
   const isTeak = product.woodSpecies.toLowerCase().includes('teak');
+  const eyebrowLabel =
+    collection === 'Upholstery Sofa'
+      ? 'Upholstery Sofa'
+      : collection === 'Upholstery Cot'
+        ? 'Upholstery Cot'
+        : isTeak
+          ? 'Solid Teak Wood'
+          : 'Solid Mahogany Wood';
   const rating = getProductRatingStats(product.id);
 
   const fade = shouldReduceMotion
@@ -41,7 +51,7 @@ export function ProductCard({
   return (
     <motion.article
       {...fade}
-      className="group relative rounded-3xl border border-[#E2CFA8] bg-gradient-to-b from-[#FAF6EE] via-[#FDFBF7] to-[#FAF3E6] shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 overflow-hidden flex flex-col"
+      className="group relative h-full rounded-3xl border border-[#E2CFA8] bg-gradient-to-b from-[#FAF6EE] via-[#FDFBF7] to-[#FAF3E6] shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 overflow-hidden flex flex-col"
     >
       {/* Top-Right Wishlist Heart */}
       {onToggleWishlist && (
@@ -65,12 +75,12 @@ export function ProductCard({
       <button
         type="button"
         onClick={() => onSelect(product)}
-        className="relative block w-full aspect-[4/3] overflow-hidden bg-white cursor-pointer"
+        className="relative block w-full aspect-[4/3] overflow-hidden bg-[#FAF6EE] cursor-pointer shrink-0"
       >
         <ResilientImage
           src={product.imageUrl}
           alt={product.name}
-          className="w-full h-full object-contain p-1 group-hover:scale-105 transition-transform duration-500"
+          className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
         />
         <div
           aria-hidden="true"
@@ -83,16 +93,16 @@ export function ProductCard({
         {/* Eyebrow with gold flanking lines */}
         <div className="inline-flex items-center justify-center gap-2.5 text-xs font-semibold text-[#143326]">
           <span className="w-8 h-px bg-[#D4A14A]" aria-hidden="true" />
-          <span>{isTeak ? 'Solid Teak Wood' : 'Solid Mahogany Wood'}</span>
+          <span>{eyebrowLabel}</span>
           <span className="w-8 h-px bg-[#D4A14A]" aria-hidden="true" />
         </div>
 
         <button
           type="button"
           onClick={() => onSelect(product)}
-          className="mt-1 cursor-pointer"
+          className="mt-1 cursor-pointer w-full"
         >
-          <h3 className="font-serif text-2xl sm:text-[1.75rem] font-bold text-[#143326] leading-tight group-hover:text-[#1F4A37] transition-colors">
+          <h3 className="font-serif text-xl sm:text-2xl font-bold text-[#143326] leading-snug line-clamp-2 min-h-[3.25rem] flex items-center justify-center group-hover:text-[#1F4A37] transition-colors">
             {product.name}
           </h3>
         </button>
@@ -124,8 +134,12 @@ export function ProductCard({
               <Layers className="w-3.5 h-3.5 text-[#143326]" aria-hidden="true" />
             </span>
             <div>
-              <p className="text-[11px] font-bold text-[#18181B] leading-tight">18 mm</p>
-              <p className="text-[10px] text-[#57534E] leading-tight">Plywood Base</p>
+              <p className="text-[11px] font-bold text-[#18181B] leading-tight">
+                {isUpholstery ? 'Fluted' : '18 mm'}
+              </p>
+              <p className="text-[10px] text-[#57534E] leading-tight">
+                {isUpholstery ? 'Velvet Fabric' : 'Plywood Base'}
+              </p>
             </div>
           </div>
           <div className="flex items-center gap-2 px-1.5 justify-center">
@@ -133,8 +147,12 @@ export function ProductCard({
               <Columns2 className="w-3.5 h-3.5 text-[#143326]" aria-hidden="true" />
             </span>
             <div>
-              <p className="text-[11px] font-bold text-[#18181B] leading-tight">Center</p>
-              <p className="text-[10px] text-[#57534E] leading-tight">Support Bar</p>
+              <p className="text-[11px] font-bold text-[#18181B] leading-tight whitespace-nowrap">
+                {collection === 'Upholstery Sofa' ? '2 / 3' : 'Center'}
+              </p>
+              <p className="text-[10px] text-[#57534E] leading-tight whitespace-nowrap">
+                {collection === 'Upholstery Sofa' ? 'Seater' : 'Support Bar'}
+              </p>
             </div>
           </div>
         </div>

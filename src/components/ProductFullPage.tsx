@@ -19,18 +19,18 @@ import {
   Star,
   X,
 } from 'lucide-react';
-import type {
-  BedSize,
-  BedVariant,
-  MattressProduct,
-  MattressVariant,
-  PlatformChoice,
-  WoodBedProduct,
-  WoodChoice,
+import {
+  normalizeBedCollection,
+  type BedSize,
+  type BedVariant,
+  type MattressProduct,
+  type MattressVariant,
+  type PlatformChoice,
+  type WoodBedProduct,
+  type WoodChoice,
 } from '../types/inventory.ts';
 import { formatCurrency } from '../lib/storeApi.ts';
 import {
-  mattressExternalUrl,
   matchMattressVariant,
   recommendedMattressDimension,
   resolveSuggestedMattresses,
@@ -688,8 +688,9 @@ export function ProductFullPage({
         {/* 10-Year Structural Warranty Interactive 3D Motion Graphic */}
         <Warranty10Year3D productName={product.name} woodSpecies={selectedWood} />
 
-        {/* Recommended Dr. Well Care Mattresses for this Cot */}
-        {suggestedMattresses.length > 0 && (
+        {/* Recommended Paired Mattresses (hidden for Upholstery Sofa) */}
+        {normalizeBedCollection(product.collection) !== 'Upholstery Sofa' &&
+          suggestedMattresses.length > 0 && (
           <section className="mt-14 pt-10 border-t border-[#E6DFD3]">
             <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
               <div>
@@ -698,18 +699,12 @@ export function ProductFullPage({
                   Best Fit: {recMattressDim.size} ({recMattressDim.label}) Mattress for {selectedVariant.sizeLabel} Cot
                 </p>
                 <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#18181B]">
-                  Recommended Dr. Well Care Mattresses
+                  Recommended Paired Mattresses
                 </h2>
               </div>
-              <a
-                href="https://www.drwellcaremattress.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0077D7] hover:underline underline-offset-4"
-              >
-                <span>Explore Full Mattress Store</span>
-                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-              </a>
+              <span className="text-xs font-semibold text-[#143326] bg-[#FAF6EE] border border-[#E2CFA8] px-3 py-1 rounded-full">
+                Queen &amp; King Fit Ready
+              </span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -835,37 +830,23 @@ export function ProductFullPage({
                       </div>
                     </div>
 
-                    {/* Blue Pill View Details Button + Optional Quick Pair Button */}
-                    <div className="flex items-center gap-2">
-                      <a
-                        href={mattressExternalUrl(
-                          mattress.slug,
-                          selectedVariant.sizeLabel,
-                          selectedVariant.suggestedMattressDim
-                        )}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title={`Select ${recMattressDim.size} (${recMattressDim.label}) on Dr. Well Care`}
-                        className="flex-1 h-11 px-3 rounded-full bg-[#0077D7] hover:bg-[#0063B5] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors"
+                    {/* Direct On-Site Add / Pair Button (stays on site) */}
+                    {onAddMattressToCart && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onAddMattressToCart(mattress, variant, selectedVariant.sizeLabel)
+                        }
+                        className="w-full h-11 px-4 rounded-full bg-[#143326] hover:bg-[#1E4735] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm cursor-pointer transition-colors"
                       >
+                        <Plus className="w-4 h-4 text-[#F5C56B] shrink-0" aria-hidden="true" />
                         <span className="truncate">
-                          Select {recMattressDim.size} ({recMattressDim.label})
+                          {inBagQty > 0
+                            ? `Added ${recMattressDim.size} (${inBagQty} in Bag)`
+                            : `Add ${recMattressDim.size} (${recMattressDim.label}) Mattress`}
                         </span>
-                        <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      </a>
-                      {onAddMattressToCart && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onAddMattressToCart(mattress, variant, selectedVariant.sizeLabel)
-                          }
-                          className="h-11 px-4 rounded-full border border-[#BAE6FD] bg-[#F0F9FF] hover:bg-[#E0F2FE] text-xs font-bold text-[#0369A1] inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
-                        >
-                          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>{inBagQty > 0 ? `Added (${inBagQty})` : 'Pair'}</span>
-                        </button>
-                      )}
-                    </div>
+                      </button>
+                    )}
                   </article>
                 );
               })}

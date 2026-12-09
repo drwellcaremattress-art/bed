@@ -1,6 +1,8 @@
-export type BedCollection = 'Hybrid' | 'Solid';
+export type BedCollection = 'Hybrid' | 'Solid' | 'Upholstery Cot' | 'Upholstery Sofa';
 
 export function normalizeBedCollection(raw: string | undefined): BedCollection {
+  if (raw === 'Upholstery Cot') return 'Upholstery Cot';
+  if (raw === 'Upholstery Sofa') return 'Upholstery Sofa';
   if (raw === 'Solid' || raw === 'Platform') return 'Solid';
   return 'Hybrid';
 }

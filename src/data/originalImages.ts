@@ -123,4 +123,19 @@ export const ORIGINAL_COT_PHOTOS: StudioFolderPhoto[] = [
     label: 'Waffle Grid Deck View',
     url: toUrl('WhatsApp Image 2026-12-03 at 1.15.10 PM.jpeg'),
   },
+  {
+    filename: 'un/WhatsApp Image 2026-12-08 at 4.49.45 PM.jpeg',
+    label: 'Upholstery Cot — Teal Wingback',
+    url: '/images/un/WhatsApp%20Image%202026-12-08%20at%204.49.45%20PM.jpeg',
+  },
+  {
+    filename: 'un/WhatsApp Image 2026-12-08 at 4.48.53 PM.jpeg',
+    label: 'Upholstery Cot — Emerald Channel',
+    url: '/images/un/WhatsApp%20Image%202026-12-08%20at%204.48.53%20PM.jpeg',
+  },
+  {
+    filename: 'sofa/WhatsApp Image 2026-12-08 at 4.45.15 PM.jpeg',
+    label: 'Upholstery Sofa — Terracotta Fluted',
+    url: '/images/sofa/WhatsApp%20Image%202026-12-08%20at%204.45.15%20PM.jpeg',
+  },
 ];

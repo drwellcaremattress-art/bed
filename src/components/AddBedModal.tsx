@@ -412,6 +412,8 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
               >
                 <option value="Hybrid">Hybrid Wood</option>
                 <option value="Solid">Solid Wood</option>
+                <option value="Upholstery Cot">Upholstery Cot</option>
+                <option value="Upholstery Sofa">Upholstery Sofa</option>
               </select>
             </div>
           </div>
@@ -796,12 +798,12 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
             </div>
           </div>
 
-          {/* Step 4: Suggested Dr. Well Care Mattresses */}
+          {/* Step 4: Suggested Paired Mattresses */}
           <div className="rounded-2xl bg-white border border-[#E2CFA8] p-4 space-y-2.5 shadow-2xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[#143326]">
-                  Suggested Mattresses (Dr. Well Care)
+                  Suggested Mattresses
                 </h3>
                 <p className="text-[11px] text-[#57534E]">
                   Pick mattresses to recommend with this cot (leave empty to auto-pick top 3 picks).
@@ -820,7 +822,7 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
 
             {mattresses.length === 0 ? (
               <p className="text-xs text-[#71717A] italic">
-                Loading mattress catalog from drwellcaremattress.com...
+                Loading mattress catalog...
               </p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">

@@ -2,7 +2,6 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
-  ExternalLink,
   MapPin,
   Minus,
   Pencil,
@@ -24,7 +23,6 @@ import { formatCurrency, storeApi } from '../lib/storeApi.ts';
 import type { CustomerUser } from '../lib/customerAuth.ts';
 import { collectRazorpayPaymentNote } from '../lib/payment.ts';
 import {
-  mattressExternalUrl,
   matchMattressVariant,
   recommendedMattressDimension,
   resolveSuggestedMattresses,
@@ -424,15 +422,6 @@ export function CartDrawer({
                           >
                             + Add
                           </button>
-                          <a
-                            href={mattressExternalUrl(m.slug, firstCotItem.sizeLabel)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            aria-label={`View ${m.name} on drwellcaremattress.com`}
-                            className="p-1.5 text-[#57534E] hover:text-[#143326]"
-                          >
-                            <ExternalLink className="w-3.5 h-3.5" />
-                          </a>
                         </div>
                       );
                     })}

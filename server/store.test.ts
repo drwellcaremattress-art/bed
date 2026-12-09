@@ -14,13 +14,16 @@ import {
 import { createApp } from '../server.ts';
 import { sanitizeUrl } from './auth.ts';
 import {
+  LOCAL_MATTRESS_CATALOG,
+  MATTRESS_CATEGORIES,
   mattressExternalUrl,
   matchMattressVariant,
   resolveOrderItemImage,
   resolveSuggestedMattresses,
 } from '../src/lib/mattresses.ts';
 import type { MattressProduct } from '../src/types/inventory.ts';
-import { EXTRA_ORIGINAL_COT_PRODUCTS } from '../src/data/seedCatalog.ts';
+import { EXTRA_ORIGINAL_COT_PRODUCTS, UPHOLSTERY_PRODUCTS } from '../src/data/seedCatalog.ts';
+import { normalizeBedCollection } from '../src/types/inventory.ts';
 import { collectProductPhotos, promotePrimaryImage } from '../src/lib/woodPricing.ts';
 
 test('placeOrderRecord deducts stock, logs movement, and applies delivery threshold', () => {
@@ -444,4 +447,28 @@ test('seven original-folder cots each have two distinct images and promotePrimar
   const swapped = promotePrimaryImage('/a.jpg', ['/b.jpg', '/a.jpg', '/c.jpg'], '/b.jpg');
   assert.equal(swapped.imageUrl, '/b.jpg');
   assert.deepEqual(swapped.galleryImages, ['/a.jpg', '/c.jpg']);
+});
+
+test('LOCAL_MATTRESS_CATALOG includes 8 requested mattresses across 4 categories with Single, Double, Queen & King sizes', () => {
+  assert.equal(LOCAL_MATTRESS_CATALOG.length, 8);
+  assert.deepEqual(
+    Array.from(new Set(LOCAL_MATTRESS_CATALOG.map((m) => m.category))),
+    MATTRESS_CATEGORIES
+  );
+  for (const m of LOCAL_MATTRESS_CATALOG) {
+    assert.deepEqual(
+      m.variants.map((v) => v.size),
+      ['Single', 'Double', 'Queen', 'King'],
+      `${m.name} should have Single, Double, Queen, and King variants`
+    );
+  }
+});
+
+test('UPHOLSTERY_PRODUCTS wire Upholstery Cot and Upholstery Sofa collections properly', () => {
+  assert.equal(UPHOLSTERY_PRODUCTS.length, 3);
+  assert.equal(normalizeBedCollection('Upholstery Cot'), 'Upholstery Cot');
+  assert.equal(normalizeBedCollection('Upholstery Sofa'), 'Upholstery Sofa');
+  assert.equal(normalizeBedCollection('Platform'), 'Solid');
+  assert.equal(UPHOLSTERY_PRODUCTS.filter((p) => p.collection === 'Upholstery Cot').length, 2);
+  assert.equal(UPHOLSTERY_PRODUCTS.filter((p) => p.collection === 'Upholstery Sofa').length, 1);
 });
