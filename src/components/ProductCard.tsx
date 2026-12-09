@@ -23,10 +23,12 @@ export function ProductCard({
   const shouldReduceMotion = useReducedMotion();
   const minP = Math.min(...product.variants.map((v) => v.priceCents));
   const collection = normalizeBedCollection(product.collection);
+  const isRecliner = collection === 'Recliner';
   const isUpholstery = collection === 'Upholstery Cot' || collection === 'Upholstery Sofa';
   const isTeak = product.woodSpecies.toLowerCase().includes('teak');
-  const eyebrowLabel =
-    collection === 'Upholstery Sofa'
+  const eyebrowLabel = isRecliner
+    ? 'Signature Recliner'
+    : collection === 'Upholstery Sofa'
       ? 'Upholstery Sofa'
       : collection === 'Upholstery Cot'
         ? 'Upholstery Cot'
@@ -134,11 +136,11 @@ export function ProductCard({
               <Layers className="w-3.5 h-3.5 text-[#143326]" aria-hidden="true" />
             </span>
             <div>
-              <p className="text-[11px] font-bold text-[#18181B] leading-tight">
-                {isUpholstery ? 'Fluted' : '18 mm'}
+              <p className="text-[11px] font-bold text-[#18181B] leading-tight whitespace-nowrap">
+                {isRecliner ? '160°' : isUpholstery ? 'Fluted' : '18 mm'}
               </p>
-              <p className="text-[10px] text-[#57534E] leading-tight">
-                {isUpholstery ? 'Velvet Fabric' : 'Plywood Base'}
+              <p className="text-[10px] text-[#57534E] leading-tight whitespace-nowrap">
+                {isRecliner ? 'Power Recline' : isUpholstery ? 'Velvet Fabric' : 'Plywood Base'}
               </p>
             </div>
           </div>
@@ -148,10 +150,10 @@ export function ProductCard({
             </span>
             <div>
               <p className="text-[11px] font-bold text-[#18181B] leading-tight whitespace-nowrap">
-                {collection === 'Upholstery Sofa' ? '2 / 3' : 'Center'}
+                {isRecliner ? 'Zero' : collection === 'Upholstery Sofa' ? '2 / 3' : 'Center'}
               </p>
               <p className="text-[10px] text-[#57534E] leading-tight whitespace-nowrap">
-                {collection === 'Upholstery Sofa' ? 'Seater' : 'Support Bar'}
+                {isRecliner ? 'Gravity Lounge' : collection === 'Upholstery Sofa' ? 'Seater' : 'Support Bar'}
               </p>
             </div>
           </div>

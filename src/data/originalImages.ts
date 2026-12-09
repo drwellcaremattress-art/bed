@@ -138,4 +138,19 @@ export const ORIGINAL_COT_PHOTOS: StudioFolderPhoto[] = [
     label: 'Upholstery Sofa — Terracotta Fluted',
     url: '/images/sofa/WhatsApp%20Image%202026-12-08%20at%204.45.15%20PM.jpeg',
   },
+  {
+    filename: 'recliner/WhatsApp Image 2026-12-08 at 5.28.10 PM.jpeg',
+    label: 'Recliner — Single Power Lounge',
+    url: '/images/recliner/WhatsApp%20Image%202026-12-08%20at%205.28.10%20PM.jpeg',
+  },
+  {
+    filename: 'recliner/WhatsApp Image 2026-12-08 at 5.28.10 PM(1).jpeg',
+    label: 'Recliner — Double Dual Lounge',
+    url: '/images/recliner/WhatsApp%20Image%202026-12-08%20at%205.28.10%20PM(1).jpeg',
+  },
+  {
+    filename: 'recliner/WhatsApp Image 2026-12-08 at 5.28.10 PM(2).jpeg',
+    label: 'Recliner — Triple 3-Seater Lounge',
+    url: '/images/recliner/WhatsApp%20Image%202026-12-08%20at%205.28.10%20PM(2).jpeg',
+  },
 ];

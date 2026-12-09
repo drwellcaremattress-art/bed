@@ -20,6 +20,7 @@ const COLLECTIONS: Array<'All' | BedCollection> = [
   'Solid',
   'Upholstery Cot',
   'Upholstery Sofa',
+  'Recliner',
 ];
 
 export function ProductsPage({

@@ -22,7 +22,7 @@ import {
   resolveSuggestedMattresses,
 } from '../src/lib/mattresses.ts';
 import type { MattressProduct } from '../src/types/inventory.ts';
-import { EXTRA_ORIGINAL_COT_PRODUCTS, UPHOLSTERY_PRODUCTS } from '../src/data/seedCatalog.ts';
+import { EXTRA_ORIGINAL_COT_PRODUCTS, RECLINER_PRODUCTS, UPHOLSTERY_PRODUCTS } from '../src/data/seedCatalog.ts';
 import { normalizeBedCollection } from '../src/types/inventory.ts';
 import { collectProductPhotos, promotePrimaryImage } from '../src/lib/woodPricing.ts';
 
@@ -449,8 +449,8 @@ test('seven original-folder cots each have two distinct images and promotePrimar
   assert.deepEqual(swapped.galleryImages, ['/a.jpg', '/c.jpg']);
 });
 
-test('LOCAL_MATTRESS_CATALOG includes 8 requested mattresses across 4 categories with Single, Double, Queen & King sizes', () => {
-  assert.equal(LOCAL_MATTRESS_CATALOG.length, 8);
+test('LOCAL_MATTRESS_CATALOG includes 13 requested thicknesses across 6 categories with Single, Double, Queen & King sizes', () => {
+  assert.equal(LOCAL_MATTRESS_CATALOG.length, 13);
   assert.deepEqual(
     Array.from(new Set(LOCAL_MATTRESS_CATALOG.map((m) => m.category))),
     MATTRESS_CATEGORIES
@@ -461,14 +461,18 @@ test('LOCAL_MATTRESS_CATALOG includes 8 requested mattresses across 4 categories
       ['Single', 'Double', 'Queen', 'King'],
       `${m.name} should have Single, Double, Queen, and King variants`
     );
+    assert.ok(m.imageUrl.startsWith('/images/mattresses/'), `${m.name} should use local distinct studio image`);
   }
 });
 
-test('UPHOLSTERY_PRODUCTS wire Upholstery Cot and Upholstery Sofa collections properly', () => {
+test('UPHOLSTERY_PRODUCTS and RECLINER_PRODUCTS wire all collections cleanly', () => {
   assert.equal(UPHOLSTERY_PRODUCTS.length, 3);
+  assert.equal(RECLINER_PRODUCTS.length, 3);
   assert.equal(normalizeBedCollection('Upholstery Cot'), 'Upholstery Cot');
   assert.equal(normalizeBedCollection('Upholstery Sofa'), 'Upholstery Sofa');
+  assert.equal(normalizeBedCollection('Recliner'), 'Recliner');
   assert.equal(normalizeBedCollection('Platform'), 'Solid');
   assert.equal(UPHOLSTERY_PRODUCTS.filter((p) => p.collection === 'Upholstery Cot').length, 2);
   assert.equal(UPHOLSTERY_PRODUCTS.filter((p) => p.collection === 'Upholstery Sofa').length, 1);
+  assert.equal(RECLINER_PRODUCTS.filter((p) => p.collection === 'Recliner').length, 3);
 });

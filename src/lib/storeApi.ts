@@ -1,6 +1,6 @@
 import { supabase } from './supabase.ts';
 import storeFallback from '../../data/store.json';
-import { LOCAL_MATTRESS_CATALOG } from './mattresses.ts';
+import { LOCAL_MATTRESS_CATALOG, MATTRESS_CATEGORIES } from './mattresses.ts';
 import type {
   AppUser,
   BedVariant,
@@ -669,7 +669,10 @@ export const storeApi = {
   async listMattresses(): Promise<MattressProduct[]> {
     try {
       const data = await apiJson<MattressProduct[]>('/api/mattresses');
-      return Array.isArray(data) && data.length > 0 ? data : LOCAL_MATTRESS_CATALOG;
+      const hasAllCategories =
+        Array.isArray(data) &&
+        MATTRESS_CATEGORIES.every((cat) => data.some((m) => m.category === cat));
+      return hasAllCategories ? data : LOCAL_MATTRESS_CATALOG;
     } catch {
       return LOCAL_MATTRESS_CATALOG;
     }

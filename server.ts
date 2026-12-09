@@ -55,7 +55,13 @@ import type {
 } from './src/types/inventory.ts';
 import { LOCAL_MATTRESS_CATALOG } from './src/lib/mattresses.ts';
 
-const ALLOWED_COLLECTIONS: BedCollection[] = ['Hybrid', 'Solid', 'Upholstery Cot', 'Upholstery Sofa'];
+const ALLOWED_COLLECTIONS: BedCollection[] = [
+  'Hybrid',
+  'Solid',
+  'Upholstery Cot',
+  'Upholstery Sofa',
+  'Recliner',
+];
 const ALLOWED_SIZES: BedSize[] = ['Single', 'Diwan', 'Queen', 'King', 'Super King'];
 const ALLOWED_PAYMENT_METHODS: PaymentMethod[] = ['Card', 'UPI', 'Cash on Delivery'];
 const ALLOWED_ORDER_STATUSES: OrderStatus[] = [

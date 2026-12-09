@@ -1,9 +1,25 @@
-import { lazy, Suspense } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
-import { ArrowRight, Award, Bug, Layers, Leaf, Play, Shield, ShieldCheck, Star, TreePine, Truck, Wrench } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import {
+  Armchair,
+  ArrowRight,
+  Award,
+  BedDouble,
+  ChevronLeft,
+  ChevronRight,
+  Gem,
+  Layers,
+  Leaf,
+  Shield,
+  ShieldCheck,
+  Star,
+  Truck,
+  Wrench,
+} from 'lucide-react';
 import { ResilientImage } from './ResilientImage.tsx';
 import { CotAnatomySection } from './CotAnatomySection.tsx';
 import { CotMattressComboSection } from './CotMattressComboSection.tsx';
+import { ReclinerSection } from './ReclinerSection.tsx';
 import { UpholsteryCategoriesSection } from './UpholsteryCategoriesSection.tsx';
 import { WoodTypeAccordionSection } from './WoodTypeAccordionSection.tsx';
 import { ProductCard } from './ProductCard.tsx';
@@ -16,9 +32,124 @@ import type {
   WoodBedProduct,
 } from '../types/inventory.ts';
 
-const WoodBed3DViewer = lazy(() =>
-  import('./WoodBed3DViewer.tsx').then((m) => ({ default: m.WoodBed3DViewer }))
-);
+interface HeroSlide {
+  id: string;
+  tabLabel: string;
+  image: string;
+  alt: string;
+  eyebrow: string;
+  titleTop: string;
+  titleBottom: string;
+  description: string;
+  ctaLabel: string;
+  offerSub: string;
+  theme: 'mahogany' | 'emerald';
+  topIcon: 'leaves' | 'bed' | 'armchair';
+  features: Array<{ icon: 'leaf' | 'layers' | 'gem' | 'shield' | 'bed' | 'armchair'; label: string }>;
+}
+
+const HERO_SLIDES: HeroSlide[] = [
+  {
+    id: 'royal-teak',
+    tabLabel: 'Teak Wood Cots',
+    image: '/images/hero-luxury-teak.jpg',
+    alt: 'Handcrafted Royal Teak Wood Cot in a sunlit architectural bedroom',
+    eyebrow: 'Premium Teak Wood Cots',
+    titleTop: 'Royal Comfort',
+    titleBottom: 'for Your Home',
+    description: 'Handcrafted teak wood cots that blend strength, elegance and lasting comfort.',
+    ctaLabel: 'Explore Cots',
+    offerSub: 'On Bedroom Sets',
+    theme: 'mahogany',
+    topIcon: 'leaves',
+    features: [
+      { icon: 'leaf', label: '100% Teak Wood' },
+      { icon: 'shield', label: 'Durable & Long Lasting' },
+      { icon: 'bed', label: 'Elegant Designs' },
+    ],
+  },
+  {
+    id: 'upholstery-cot',
+    tabLabel: 'Upholstery Cot',
+    image: '/images/banners/upholstery-cot.png',
+    alt: 'Emerald Velvet Upholstery Cot in warm architectural bedroom',
+    eyebrow: 'Premium Bed Collection',
+    titleTop: 'Upholstery Cot',
+    titleBottom: 'Soft Luxury, Everyday Comfort',
+    description:
+      'Elegantly cushioned cots with premium upholstery, plush comfort and a modern look for your dream bedroom.',
+    ctaLabel: 'Explore Upholstery Cots',
+    offerSub: 'On Bedroom Sets',
+    theme: 'emerald',
+    topIcon: 'bed',
+    features: [
+      { icon: 'leaf', label: 'Plush Comfort' },
+      { icon: 'layers', label: 'Premium Upholstery' },
+      { icon: 'gem', label: 'Modern & Stylish' },
+      { icon: 'shield', label: 'Durable & Long Lasting' },
+    ],
+  },
+  {
+    id: 'upholstery-sofa',
+    tabLabel: 'Upholstery Sofa',
+    image: '/images/banners/upholstery-sofa.png',
+    alt: 'Fluted Emerald Velvet Upholstery Sofa in sunlit luxury interior',
+    eyebrow: 'Signature Living Collection',
+    titleTop: 'Upholstery Sofa',
+    titleBottom: 'Tailored Velvet, Timeless Lounge',
+    description:
+      'Hand-tufted emerald velvet sofa silhouettes crafted over seasoned solid hardwood underframes.',
+    ctaLabel: 'Explore Upholstery Sofas',
+    offerSub: 'On Living Room Sets',
+    theme: 'emerald',
+    topIcon: 'armchair',
+    features: [
+      { icon: 'layers', label: 'Fluted Velvet' },
+      { icon: 'shield', label: 'Solid Timber Base' },
+      { icon: 'gem', label: '2 & 3 Seater' },
+      { icon: 'leaf', label: 'Custom Fabrics' },
+    ],
+  },
+  {
+    id: 'recliner-retreat',
+    tabLabel: 'Recliners',
+    image: '/images/banners/recliner-retreat.png',
+    alt: 'Luxury Leather Lounge Recliner in warm sunlit living retreat',
+    eyebrow: 'Executive Lounge Series',
+    titleTop: 'Signature Recliners',
+    titleBottom: 'Zero-Gravity Relaxation',
+    description:
+      '160° effortless recline seating tailored in Single, Double, and Triple lounge configurations.',
+    ctaLabel: 'Explore Recliners',
+    offerSub: 'On Lounge Seating',
+    theme: 'mahogany',
+    topIcon: 'armchair',
+    features: [
+      { icon: 'armchair', label: '160° Smooth Recline' },
+      { icon: 'layers', label: 'Single · Double · Triple' },
+      { icon: 'shield', label: 'Heavy-Duty Frame' },
+      { icon: 'gem', label: 'Plush Lumbar Fit' },
+    ],
+  },
+];
+
+function SlideFeatureIcon({ name }: { name: HeroSlide['features'][number]['icon'] }) {
+  const cls = 'w-4 h-4 text-[#E5C185] shrink-0';
+  switch (name) {
+    case 'leaf':
+      return <Leaf className={cls} aria-hidden="true" />;
+    case 'layers':
+      return <Layers className={cls} aria-hidden="true" />;
+    case 'gem':
+      return <Gem className={cls} aria-hidden="true" />;
+    case 'shield':
+      return <ShieldCheck className={cls} aria-hidden="true" />;
+    case 'bed':
+      return <BedDouble className={cls} aria-hidden="true" />;
+    case 'armchair':
+      return <Armchair className={cls} aria-hidden="true" />;
+  }
+}
 
 interface HomePageProps {
   products: WoodBedProduct[];
@@ -42,30 +173,6 @@ interface HomePageProps {
 }
 
 const CRAFT_IMAGE = '/src/assets/images/craft_wood_joinery_1795071999133.jpg';
-const HERO_BG_IMAGE = '/src/assets/images/hero_sunlit_atelier.jpg';
-
-const DIFFERENCE_CARDS = [
-  {
-    title: 'Premium Materials',
-    body: 'Teak Wood & Mahogany Wood only',
-    image: '/src/assets/images/original/WhatsApp%20Image%202026-11-20%20at%204.46.11%20PM(1).jpeg',
-  },
-  {
-    title: 'Artisanal Craftsmanship',
-    body: "Tamil Nadu's time-honoured woodcraft",
-    image: '/src/assets/images/craft_wood_joinery_1795071999133.jpg',
-  },
-  {
-    title: 'Traditional Joinery',
-    body: 'Stronger, longer-lasting mortise & tenon',
-    image: '/src/assets/images/original/WhatsApp%20Image%202026-12-03%20at%201.15.10%20PM(4).jpeg',
-  },
-  {
-    title: 'Customisation',
-    body: '15 cot models & custom sizes for your home',
-    image: '/src/assets/images/original/WhatsApp%20Image%202026-11-20%20at%204.33.47%20PM(4).jpeg',
-  },
-];
 
 const PILLARS = [
   {
@@ -122,6 +229,21 @@ export function HomePage({
 }: HomePageProps) {
   const shouldReduceMotion = useReducedMotion();
   const showcaseProducts = products;
+  const [heroIdx, setHeroIdx] = useState(0);
+  const [heroPaused, setHeroPaused] = useState(false);
+
+  useEffect(() => {
+    if (shouldReduceMotion || heroPaused) return;
+    const id = window.setInterval(() => {
+      setHeroIdx((prev) => (prev + 1) % HERO_SLIDES.length);
+    }, 6500);
+    return () => window.clearInterval(id);
+  }, [shouldReduceMotion, heroPaused]);
+
+  const activeSlide = HERO_SLIDES[heroIdx];
+  const isEmeraldSlide = activeSlide.theme === 'emerald';
+  const prevSlide = () => setHeroIdx((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length);
+  const nextSlide = () => setHeroIdx((prev) => (prev + 1) % HERO_SLIDES.length);
 
   const fade = (delay = 0) =>
     shouldReduceMotion
@@ -130,224 +252,288 @@ export function HomePage({
 
   return (
     <div className="bg-[#FAFAF8]">
-      {/* ── 3D & MOTION-GRAPHIC HERO WITH SUNLIT ATELIER BG ── */}
-      <section className="relative overflow-hidden border-b border-[#E5DCCF]">
-        {/* Full-bleed sunlit room background */}
-        <div className="absolute inset-0 pointer-events-none">
-          <img
-            src={HERO_BG_IMAGE}
-            alt=""
-            aria-hidden="true"
-            className="w-full h-full object-cover object-center"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#FAF6EE]/92 via-[#FAF6EE]/68 to-[#FAF6EE]/25" />
-          <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#FAF6EE] to-transparent" />
-        </div>
-
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-12 lg:pt-14 lg:pb-16">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-            <motion.div
-              initial={shouldReduceMotion ? false : { opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, ease: "easeOut" as import("motion/react").Easing }}
-              className="lg:col-span-5 flex flex-col justify-between py-2"
+      {/* ── ROYAL PANORAMIC HERO SLIDER (4 COLLECTIONS) ── */}
+      <section
+        aria-label="Featured Collections Slider"
+        onMouseEnter={() => setHeroPaused(true)}
+        onMouseLeave={() => setHeroPaused(false)}
+        className="relative w-full min-h-[calc(100svh-4rem)] lg:h-[calc(100svh-4rem)] flex flex-col justify-between overflow-hidden bg-[#1D1510]"
+      >
+        {/* Crossfading Full-Bleed Architectural Room Slides */}
+        <div className="absolute inset-0">
+          {HERO_SLIDES.map((slide, idx) => (
+            <div
+              key={slide.id}
+              className={`absolute inset-0 transition-opacity duration-700 ease-out ${
+                idx === heroIdx ? 'opacity-100 z-0' : 'opacity-0 pointer-events-none -z-10'
+              }`}
             >
-              <div>
-                <div className="inline-flex items-center gap-3 text-[11px] font-mono tracking-[0.2em] text-[#7A6348] uppercase mb-4">
-                  <span className="w-7 h-px bg-[#C9924A]" aria-hidden="true" />
-                  <span>Tamil Nadu Heritage Collection</span>
-                  <span className="w-7 h-px bg-[#C9924A]" aria-hidden="true" />
-                </div>
-
-                <h1
-                  className="font-serif font-semibold text-[#18181B] leading-[1.05] tracking-tight"
-                  style={{ fontSize: 'clamp(2.5rem, 4.2vw, 3.85rem)', textWrap: 'balance' }}
-                >
-                  Tamil Nadu<br />
-                  Solid Wood Cots —<br />
-                  <span className="italic font-medium text-[#2C241D]">Pure Timber. Built to Last.</span>
-                </h1>
-
-                <p className="mt-5 text-sm sm:text-base text-[#4B4237] leading-relaxed max-w-md">
-                  Handcrafted in Tamil Nadu across 15 signature cot models in solid{' '}
-                  <strong className="font-semibold text-[#18181B]">Teak Wood</strong> and{' '}
-                  <strong className="font-semibold text-[#18181B]">Mahogany Wood</strong> — with
-                  traditional joinery, exceptional strength, and timeless beauty.
-                </p>
-
-                <div className="mt-8 flex flex-wrap items-center gap-5">
-                  <button
-                    type="button"
-                    onClick={onNavigateProducts}
-                    className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-full bg-[#1F3A2E] text-white text-sm font-semibold border border-[#C9924A]/50 shadow-md hover:bg-[#162920] transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <span>Explore Wood Cots</span>
-                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onNavigateAbout}
-                    className="inline-flex items-center gap-2 text-sm font-semibold text-[#18181B] hover:text-[#1F3A2E] transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <span className="w-7 h-7 rounded-full border border-[#8B7355]/50 flex items-center justify-center">
-                      <Play className="w-3 h-3 fill-current ml-0.5" aria-hidden="true" />
-                    </span>
-                    <span className="underline underline-offset-4 decoration-[#C9924A]/60">Our Story</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* 4-column Trust Strip (hidden on mobile view) */}
-              <div className="hidden sm:grid mt-10 pt-6 border-t border-[#DED4C5] grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-                <div className="flex flex-col gap-1">
-                  <TreePine className="w-4 h-4 text-[#7A6348]" aria-hidden="true" />
-                  <p className="font-semibold text-[#18181B]">100%</p>
-                  <p className="text-[11px] text-[#57534E]">Hardwood Only</p>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <ShieldCheck className="w-4 h-4 text-[#7A6348]" aria-hidden="true" />
-                  <p className="font-semibold text-[#18181B]">10 Years</p>
-                  <p className="text-[11px] text-[#57534E]">Frame Warranty</p>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <Bug className="w-4 h-4 text-[#7A6348]" aria-hidden="true" />
-                  <p className="font-semibold text-[#18181B]">Termite</p>
-                  <p className="text-[11px] text-[#57534E]">Protection</p>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <Truck className="w-4 h-4 text-[#7A6348]" aria-hidden="true" />
-                  <p className="font-semibold text-[#18181B]">Pan-India</p>
-                  <p className="text-[11px] text-[#57534E]">Free over ₹50,000</p>
-                </div>
-              </div>
-            </motion.div>
-
-            {/* Interactive 3D Solid Wood Bed Frame Viewport */}
-            <div className="lg:col-span-7">
-              <Suspense
-                fallback={
-                  <div className="h-[380px] sm:h-[440px] rounded-3xl bg-[#FAF6EE]/60 border border-[#E5DCCF] flex items-center justify-center text-xs text-[#57534E]">
-                    Loading 3D Timber Frame…
-                  </div>
-                }
-              >
-                <WoodBed3DViewer />
-              </Suspense>
+              <ResilientImage
+                src={slide.image}
+                alt={slide.alt}
+                className="w-full h-full object-cover object-center"
+              />
             </div>
-          </div>
+          ))}
+          {/* Left editorial legibility vignette & bottom contrast fade */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#1A130F]/85 via-[#1A130F]/45 to-transparent z-[1]"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black/65 to-transparent z-[1]"
+          />
         </div>
-      </section>
 
-      {/* ── DIFFERENCE STRIP (MATCHING REFERENCE BOTTOM BAND) ── */}
-      <section className="bg-[#FAF6EE] border-b border-[#E6DFD3]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 lg:py-12">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-            <div className="lg:col-span-3">
-              <div className="inline-flex items-center gap-2 text-[10px] font-mono tracking-[0.2em] text-[#7A6348] uppercase mb-2">
-                <span className="w-4 h-px bg-[#C9924A]" aria-hidden="true" />
-                <span>More Than A Cot</span>
-                <span className="w-4 h-px bg-[#C9924A]" aria-hidden="true" />
-              </div>
-              <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#18181B] leading-tight">
-                The Teak-In-Furnitures Difference
-              </h2>
-            </div>
+        {/* Left / Right Subtle Arrow Controls */}
+        <button
+          type="button"
+          onClick={prevSlide}
+          aria-label="Previous hero banner"
+          className="hidden sm:flex absolute left-3 lg:left-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-black/35 hover:bg-black/65 text-white border border-white/20 items-center justify-center backdrop-blur-xs transition-colors cursor-pointer"
+        >
+          <ChevronLeft className="w-5 h-5" />
+        </button>
+        <button
+          type="button"
+          onClick={nextSlide}
+          aria-label="Next hero banner"
+          className="hidden sm:flex absolute right-3 lg:right-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-black/35 hover:bg-black/65 text-white border border-white/20 items-center justify-center backdrop-blur-xs transition-colors cursor-pointer"
+        >
+          <ChevronRight className="w-5 h-5" />
+        </button>
 
-            <div className="lg:col-span-9 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {DIFFERENCE_CARDS.map((card) => (
-                <button
-                  key={card.title}
-                  type="button"
-                  onClick={onNavigateProducts}
-                  className="group text-left bg-white rounded-2xl border border-[#E6DFD3] overflow-hidden hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col"
-                >
-                  <div className="aspect-[16/9] overflow-hidden bg-[#F3ECE1]">
-                    <ResilientImage
-                      src={card.image}
-                      alt={card.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+        {/* Main Hero Row: Left Copy/CTA + Top-Right Floating Offer Card */}
+        <div className="relative z-10 flex-1 w-full max-w-[1440px] mx-auto px-5 sm:px-14 lg:px-20 pt-6 sm:pt-8 pb-4 flex flex-col lg:flex-row lg:items-start lg:justify-between gap-6">
+          {/* LEFT COPY OVER TEXTURED PLASTER WALL */}
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeSlide.id}
+              initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={shouldReduceMotion ? undefined : { opacity: 0, y: -8 }}
+              transition={{ duration: 0.35, ease: 'easeOut' as import('motion/react').Easing }}
+              className="lg:my-auto max-w-[540px] flex flex-col items-start text-left"
+            >
+              {/* Delicate Top Emblem + Centered Hairlines */}
+              <div
+                className="w-full max-w-[400px] flex items-center justify-center gap-3 text-[#E8D7BC]/85 mb-2"
+                aria-hidden="true"
+              >
+                <span className="w-6 h-px bg-white/35" />
+                {activeSlide.topIcon === 'leaves' ? (
+                  <svg viewBox="0 0 36 20" className="w-8 h-4.5" fill="none">
+                    <path
+                      d="M17 17 C11 16, 7 11, 8 4 C14 5, 18 10, 17 17 Z M17 17 C20 11, 25 7, 30 8 C29 14, 24 18, 17 17 Z"
+                      stroke="currentColor"
+                      strokeWidth="1.2"
+                      strokeLinejoin="round"
                     />
-                  </div>
-                  <div className="p-3.5 flex items-end justify-between gap-2 flex-1">
-                    <div>
-                      <p className="text-xs font-semibold text-[#18181B]">{card.title}</p>
-                      <p className="text-[11px] text-[#57534E] mt-0.5 leading-snug">{card.body}</p>
-                    </div>
-                    <span className="w-6 h-6 rounded-full border border-[#E2D6C5] flex items-center justify-center text-[#18181B] group-hover:bg-[#1F3A2E] group-hover:text-white group-hover:border-[#1F3A2E] transition-colors shrink-0">
-                      <ArrowRight className="w-3 h-3" aria-hidden="true" />
-                    </span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
+                    <path
+                      d="M10 7 L17 17 M27 10 L17 17"
+                      stroke="currentColor"
+                      strokeWidth="1"
+                      opacity="0.7"
+                    />
+                  </svg>
+                ) : activeSlide.topIcon === 'bed' ? (
+                  <BedDouble className="w-5 h-5 text-[#F2BD5C]" />
+                ) : (
+                  <Armchair className="w-5 h-5 text-[#F2BD5C]" />
+                )}
+                <span className="w-6 h-px bg-white/35" />
+              </div>
 
-      {/* ── ANIMATED HERITAGE STAT STRIP ─────────────────────── */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-[#FAF6EE] via-[#FDFBF7] to-[#FAF6EE] border-b border-[#E6DFD3]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-14">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-            {[
-              {
-                n: '62+',
-                label: 'Years Crafting',
-                sub: 'Three generations since 1962',
-                icon: Award,
-              },
-              {
-                n: '15',
-                label: 'Teak & Mahogany Cots',
-                sub: 'Solid hardwood frames only',
-                icon: Layers,
-              },
-              {
-                n: '400 kg',
-                label: 'Load-Tested Joints',
-                sub: 'Wedged mortise & tenon',
-                icon: ShieldCheck,
-              },
-              {
-                n: '0',
-                label: 'Veneers Used — Ever',
-                sub: '100% pure heartwood section',
-                icon: Leaf,
-              },
-            ].map((s, idx) => (
-              <motion.div
-                key={s.label}
-                initial={shouldReduceMotion ? false : { opacity: 0, y: 20, scale: 0.97 }}
-                whileInView={{ opacity: 1, y: 0, scale: 1 }}
-                viewport={{ once: true, amount: 0.3 }}
-                transition={{
-                  duration: 0.5,
-                  delay: idx * 0.08,
-                  ease: 'easeOut' as import('motion/react').Easing,
-                }}
-                whileHover={shouldReduceMotion ? undefined : { y: -4 }}
-                className="group relative rounded-2xl bg-white/95 border border-[#E2CFA8] p-5 sm:p-6 shadow-xs hover:shadow-lg transition-shadow overflow-hidden"
+              <p className="w-full max-w-[410px] inline-flex items-center justify-between gap-3 text-xs sm:text-[13px] font-semibold tracking-[0.22em] text-[#F1E7D9] uppercase mb-3">
+                <span className="flex-1 h-px bg-[#E5C185]/65" aria-hidden="true" />
+                <span className="shrink-0">{activeSlide.eyebrow}</span>
+                <span className="flex-1 h-px bg-[#E5C185]/65" aria-hidden="true" />
+              </p>
+
+              <h1 className="font-['Playfair_Display',Georgia,serif] text-[2.7rem] sm:text-[3.5rem] xl:text-[4.1rem] font-bold text-[#FAF5ED] leading-[1.04] tracking-tight drop-shadow-[0_3px_14px_rgba(0,0,0,0.45)]">
+                {activeSlide.titleTop}
+                <span
+                  className={`block italic font-semibold mt-1 ${
+                    isEmeraldSlide
+                      ? 'text-[#F2BD5C] text-[1.85rem] sm:text-[2.35rem] xl:text-[2.65rem]'
+                      : 'text-[#EE922E]'
+                  }`}
+                >
+                  {activeSlide.titleBottom}
+                </span>
+              </h1>
+
+              {/* Sweeping Swoosh Underline */}
+              <div className="w-full max-w-[410px] flex justify-end pr-2 mt-1.5 mb-2.5" aria-hidden="true">
+                <svg
+                  viewBox="0 0 180 16"
+                  className={`w-44 sm:w-52 h-3.5 ${
+                    isEmeraldSlide ? 'text-[#F2BD5C]' : 'text-[#EE922E]'
+                  }`}
+                  fill="none"
+                >
+                  <path d="M4 13 Q78 2 174 5 Q82 7 8 15 Z" fill="currentColor" />
+                </svg>
+              </div>
+
+              <p className="mt-1 text-sm sm:text-base text-[#F1E9DF]/95 leading-relaxed max-w-[420px]">
+                {activeSlide.description}
+              </p>
+
+              <button
+                type="button"
+                onClick={onNavigateProducts}
+                className={`mt-7 inline-flex items-center gap-3 px-8 py-3.5 rounded-full text-sm sm:text-base font-semibold transition-all hover:-translate-y-0.5 cursor-pointer whitespace-nowrap ${
+                  isEmeraldSlide
+                    ? 'bg-gradient-to-b from-[#F7D47A] via-[#DFA844] to-[#BD8226] hover:from-[#FCE08E] hover:to-[#C98E2E] text-[#1A130D] border border-[#FFF2BE]/90 shadow-[0_0_26px_rgba(223,168,68,0.55),inset_0_1px_1px_rgba(255,255,255,0.7)]'
+                    : 'bg-gradient-to-b from-[#EE7820] via-[#CE520C] to-[#9F3604] hover:from-[#F48732] hover:to-[#B84007] text-white border border-[#FDBA74]/85 shadow-[0_0_26px_rgba(249,115,22,0.6),inset_0_1px_1px_rgba(255,244,209,0.72)]'
+                }`}
               >
-                {/* Top animated gold accent bar */}
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#143326] via-[#D4A14A] to-[#143326] opacity-80 group-hover:opacity-100 transition-opacity"
-                />
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="font-sans text-3xl sm:text-4xl font-extrabold text-[#143326] tracking-tight tabular-nums lining-nums">
-                      {s.n}
-                    </p>
-                    <p className="text-xs font-semibold text-[#18181B] uppercase tracking-wider mt-1.5">
-                      {s.label}
-                    </p>
-                    <p className="text-[11px] text-[#57534E] mt-1">{s.sub}</p>
-                  </div>
-                  <span className="w-10 h-10 rounded-xl bg-[#FDF2DF] border border-[#EED9B3] flex items-center justify-center text-[#143326] group-hover:bg-[#143326] group-hover:text-[#F5C56B] transition-colors shrink-0">
-                    <s.icon className="w-4 h-4" aria-hidden="true" />
+                <span>{activeSlide.ctaLabel}</span>
+                <ArrowRight className="w-4.5 h-4.5" aria-hidden="true" />
+              </button>
+            </motion.div>
+          </AnimatePresence>
+
+          {/* TOP-RIGHT SCULPTED FLOATING OFFER CARD (Mahogany or Emerald matched to slide) */}
+          <motion.button
+            type="button"
+            initial={shouldReduceMotion ? false : { opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, delay: 0.1, ease: 'easeOut' as import('motion/react').Easing }}
+            onClick={() =>
+              document.getElementById('combo-builder')?.scrollIntoView({ behavior: 'smooth' })
+            }
+            className="relative self-start mt-1 sm:mt-2 w-[214px] sm:w-[238px] h-[284px] sm:h-[312px] drop-shadow-[0_22px_40px_rgba(0,0,0,0.62)] hover:scale-[1.03] transition-transform cursor-pointer shrink-0 flex flex-col justify-between text-center"
+          >
+            <svg
+              viewBox="0 0 210 280"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 w-full h-full"
+            >
+              <defs>
+                <linearGradient id="offerMahogany" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#9D3511" />
+                  <stop offset="48%" stopColor="#661904" />
+                  <stop offset="100%" stopColor="#350901" />
+                </linearGradient>
+                <linearGradient id="offerEmerald" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#1D563F" />
+                  <stop offset="48%" stopColor="#0E3022" />
+                  <stop offset="100%" stopColor="#04150E" />
+                </linearGradient>
+                <linearGradient id="offerGoldTray" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#FFF7DC" />
+                  <stop offset="55%" stopColor="#F5D383" />
+                  <stop offset="100%" stopColor="#DCA244" />
+                </linearGradient>
+                <linearGradient id="rimHighlight" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#FFFDF5" />
+                  <stop offset="45%" stopColor="#FCD34D" />
+                  <stop offset="100%" stopColor="#D97706" stopOpacity="0.45" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M 2,58 Q 2,42 26,34 L 176,4 Q 208,-1 208,30 L 208,248 Q 208,278 178,278 L 56,278 Q 2,278 2,222 Z"
+                fill={isEmeraldSlide ? 'url(#offerEmerald)' : 'url(#offerMahogany)'}
+              />
+              <path
+                d="M 2,222 C 8,192 26,176 58,176 L 208,176 L 208,248 Q 208,278 178,278 L 56,278 Q 2,278 2,222 Z"
+                fill="url(#offerGoldTray)"
+              />
+              <path
+                d="M 3,218 C 9,191 27,176 58,176 L 208,176"
+                fill="none"
+                stroke="#FFF7D6"
+                strokeWidth="2.2"
+                opacity="0.95"
+              />
+              <path
+                d="M 2,220 L 2,58 Q 2,42 26,34 L 176,4"
+                fill="none"
+                stroke="url(#rimHighlight)"
+                strokeWidth="2.8"
+              />
+            </svg>
+
+            <div className="relative z-10 flex-1 flex flex-col items-center justify-center pt-8 pb-2 px-4">
+              <p className="text-xs sm:text-sm font-semibold tracking-[0.22em] text-[#FDF5E6] uppercase">
+                Up To
+              </p>
+              <p className="font-['Playfair_Display',Georgia,serif] lining-nums text-[3.5rem] sm:text-[4.15rem] font-bold text-[#FDF5E6] leading-[0.98] tracking-tight my-1">
+                30%
+              </p>
+              <p className="text-base sm:text-xl font-semibold tracking-[0.2em] text-[#FDF5E6] uppercase">
+                Off
+              </p>
+            </div>
+
+            <div className="relative z-10 h-[112px] flex flex-col items-center justify-center px-4 pb-2">
+              <p
+                className={`text-xs font-extrabold tracking-[0.14em] uppercase ${
+                  isEmeraldSlide ? 'text-[#0B2E20]' : 'text-[#5A2006]'
+                }`}
+              >
+                + Extra
+              </p>
+              <p
+                className={`font-sans text-2xl sm:text-[1.6rem] font-extrabold leading-tight tabular-nums mt-0.5 ${
+                  isEmeraldSlide ? 'text-[#0B2E20]' : 'text-[#6E1F05]'
+                }`}
+              >
+                ₹5,000 OFF
+              </p>
+              <p
+                className={`text-xs font-semibold mt-0.5 ${
+                  isEmeraldSlide ? 'text-[#183C2D]' : 'text-[#4E2A12]'
+                }`}
+              >
+                {activeSlide.offerSub}
+              </p>
+            </div>
+          </motion.button>
+        </div>
+
+        {/* SLIDE SWITCHER PILLS + BOTTOM FROSTED GLASS TRUST BAR */}
+        <div className="relative z-10">
+          {/* Interactive Collection Slide Pills */}
+          <div className="flex flex-wrap items-center justify-center gap-2 px-4 pb-3">
+            {HERO_SLIDES.map((s, idx) => {
+              const active = idx === heroIdx;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setHeroIdx(idx)}
+                  className={`px-3 py-1 rounded-full text-[11px] font-semibold tracking-wide transition-all cursor-pointer backdrop-blur-xs border ${
+                    active
+                      ? 'bg-white text-[#18181B] border-white shadow-sm'
+                      : 'bg-black/35 text-white/80 border-white/20 hover:bg-black/55 hover:text-white'
+                  }`}
+                >
+                  {s.tabLabel}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="w-full bg-black/45 backdrop-blur-md border-t border-white/15">
+            <div
+              className={`max-w-4xl mx-auto px-4 py-3 grid ${
+                activeSlide.features.length === 4 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'
+              } divide-x divide-white/25 text-center text-white`}
+            >
+              {activeSlide.features.map((feat) => (
+                <div key={feat.label} className="flex items-center justify-center gap-2 px-2 py-0.5">
+                  <SlideFeatureIcon name={feat.icon} />
+                  <span className="text-[11px] sm:text-xs font-medium tracking-wide">
+                    {feat.label}
                   </span>
                 </div>
-              </motion.div>
-            ))}
+              ))}
+            </div>
           </div>
         </div>
       </section>
@@ -366,6 +552,15 @@ export function HomePage({
 
       {/* ── INDIVIDUAL CATEGORIES: UPHOLSTERY COT & SOFA ─────── */}
       <UpholsteryCategoriesSection
+        products={products}
+        wishlistIds={wishlistIds}
+        onSelectProduct={onSelectProduct}
+        onToggleWishlist={onToggleWishlist}
+        onEnquire={onNavigateContact}
+      />
+
+      {/* ── RECLINER LOUNGE SERIES (SINGLE / DOUBLE / TRIPLE) ── */}
+      <ReclinerSection
         products={products}
         wishlistIds={wishlistIds}
         onSelectProduct={onSelectProduct}

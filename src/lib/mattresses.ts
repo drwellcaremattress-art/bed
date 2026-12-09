@@ -8,24 +8,39 @@ import type {
 
 export const DR_WELL_CARE_BASE_URL = 'https://www.drwellcaremattress.com';
 
-const DEFAULT_RECOMMENDED_SLUGS = ['luxoria', 'ecolatex-6', 'memory-dump-8'];
+const DEFAULT_RECOMMENDED_SLUGS = ['pocket-spring-6', 'natural-latex-6', 'ortho-8'];
+
+export const MATTRESS_CATEGORIES = [
+  'Foam Mattress',
+  'Spring Mattress',
+  'Coir Mattress',
+  'Pocket Spring',
+  'Natural Latex Mattress',
+  'Ortho Mattress',
+] as const;
+
+export type MattressCategory = (typeof MATTRESS_CATEGORIES)[number];
 
 function makeCuratedMattress(spec: {
   slug: string;
   name: string;
-  category: 'Foam Mattress' | 'Spring Mattress' | 'Pocket Spring Mattress' | 'Latex Mattress';
+  category: MattressCategory;
   thicknessCm: number;
   thicknessLabel: string;
   warrantyYears: number;
   description: string;
   benefits: string[];
   imageUrl: string;
+  singlePriceRupees?: number;
+  doublePriceRupees?: number;
   queenPriceRupees: number;
   kingPriceRupees: number;
   skuPrefix: string;
 }): MattressProduct {
-  const singlePriceRupees = Math.round((spec.queenPriceRupees * 0.6) / 10) * 10;
-  const doublePriceRupees = Math.round((spec.queenPriceRupees * 0.8) / 10) * 10;
+  const singlePriceRupees =
+    spec.singlePriceRupees ?? Math.round((spec.queenPriceRupees * 0.6) / 10) * 10;
+  const doublePriceRupees =
+    spec.doublePriceRupees ?? Math.round((spec.queenPriceRupees * 0.8) / 10) * 10;
   return {
     slug: spec.slug,
     name: spec.name,
@@ -43,7 +58,7 @@ function makeCuratedMattress(spec: {
         dimensions: '72" × 36"',
         thicknessCm: spec.thicknessCm,
         priceRupees: singlePriceRupees,
-        mrpRupees: Math.round(singlePriceRupees * 1.2),
+        mrpRupees: Math.round(singlePriceRupees * 1.25),
         sku: `${spec.skuPrefix}-SG`,
       },
       {
@@ -51,7 +66,7 @@ function makeCuratedMattress(spec: {
         dimensions: '72" × 48"',
         thicknessCm: spec.thicknessCm,
         priceRupees: doublePriceRupees,
-        mrpRupees: Math.round(doublePriceRupees * 1.2),
+        mrpRupees: Math.round(doublePriceRupees * 1.25),
         sku: `${spec.skuPrefix}-DB`,
       },
       {
@@ -59,7 +74,7 @@ function makeCuratedMattress(spec: {
         dimensions: '78" × 60"',
         thicknessCm: spec.thicknessCm,
         priceRupees: spec.queenPriceRupees,
-        mrpRupees: Math.round(spec.queenPriceRupees * 1.2),
+        mrpRupees: Math.round(spec.queenPriceRupees * 1.25),
         sku: `${spec.skuPrefix}-QN`,
       },
       {
@@ -67,136 +82,225 @@ function makeCuratedMattress(spec: {
         dimensions: '78" × 72"',
         thicknessCm: spec.thicknessCm,
         priceRupees: spec.kingPriceRupees,
-        mrpRupees: Math.round(spec.kingPriceRupees * 1.2),
+        mrpRupees: Math.round(spec.kingPriceRupees * 1.25),
         sku: `${spec.skuPrefix}-KG`,
       },
     ],
   };
 }
 
-/** Curated in-house paired mattress catalog across Single, Double, Queen & King sizes. */
+/** Curated mattress catalog combining official Dr Well Care specs/images with 4"/5"/6"/8" thicknesses. */
 export const LOCAL_MATTRESS_CATALOG: MattressProduct[] = [
-  // 1. Foam Mattress
+  // 1. Foam Mattress (4", 5", 6")
   makeCuratedMattress({
-    slug: 'mona-softy',
-    name: 'Mona Softy',
+    slug: 'foam-4',
+    name: 'Foam Mattress — 4"',
     category: 'Foam Mattress',
-    thicknessCm: 15,
-    thicknessLabel: '6 Inch',
-    warrantyYears: 7,
-    description: 'Plush soft-feel multi-density foam core engineered for breathable everyday comfort.',
-    benefits: ['Plush Soft Comfort', 'Breathable Quilted Knit', 'All Standard Sizes'],
-    imageUrl: 'https://res.cloudinary.com/m1dy2af4/image/upload/v1785309266/file_sikimv.png',
-    queenPriceRupees: 15840,
-    kingPriceRupees: 19008,
-    skuPrefix: 'MONA-SOFTY',
+    thicknessCm: 10,
+    thicknessLabel: '4"',
+    warrantyYears: 5,
+    description: 'Compact 4-inch high-density PU comfort foam mattress ideal for firm everyday support.',
+    benefits: ['4" Compact Firm Profile', 'Breathable Cotton Quilting', 'Flip-Friendly Core'],
+    imageUrl: '/images/mattresses/foam-4.jpg',
+    singlePriceRupees: 5800,
+    doublePriceRupees: 7700,
+    queenPriceRupees: 9600,
+    kingPriceRupees: 11500,
+    skuPrefix: 'FOAM-4IN',
   }),
   makeCuratedMattress({
-    slug: 'mona-lite',
-    name: 'Mona Lite',
+    slug: 'foam-5',
+    name: 'Mona Lite (Foam) — 5"',
     category: 'Foam Mattress',
-    thicknessCm: 12,
-    thicknessLabel: '5 Inch',
+    thicknessCm: 13,
+    thicknessLabel: '5"',
     warrantyYears: 5,
-    description: 'Lightweight responsive PU foam mattress offering balanced support and great value.',
-    benefits: ['Light & Flip-Friendly', 'Balanced Firmness', 'Zero Sagging Core'],
-    imageUrl: 'https://res.cloudinary.com/m1dy2af4/image/upload/v1785320545/file_vqwkha.png',
+    description: 'Dr Well Care Mona Lite 5-inch breathable knitted PU foam mattress for balanced everyday sleep.',
+    benefits: ['5" Mona Lite Core', 'Netted Breathable Fabric', 'Durable Ortho Support'],
+    imageUrl: '/images/mattresses/dwc-mona-lite-5.png',
+    singlePriceRupees: 7200,
+    doublePriceRupees: 9600,
     queenPriceRupees: 12000,
     kingPriceRupees: 14400,
-    skuPrefix: 'MONA-LITE',
+    skuPrefix: 'FOAM-5IN',
   }),
   makeCuratedMattress({
-    slug: 'memory-dump-8',
-    name: 'Memory Dumb',
+    slug: 'foam-6',
+    name: 'Mona Softy (Foam) — 6"',
     category: 'Foam Mattress',
-    thicknessCm: 20,
-    thicknessLabel: '8 Inch',
-    warrantyYears: 10,
-    description: 'Deep 8-inch cooling gel memory foam top layer with contouring ortho pressure relief.',
-    benefits: ['Cooling Gel Memory Foam', 'Contour Pressure Relief', 'Zero Partner Motion'],
-    imageUrl: 'https://res.cloudinary.com/m1dy2af4/image/upload/v1785309276/file_tzxmrk.png',
-    queenPriceRupees: 26400,
-    kingPriceRupees: 31680,
-    skuPrefix: 'MEM-DUMB',
+    thicknessCm: 15,
+    thicknessLabel: '6"',
+    warrantyYears: 5,
+    description: 'Dr Well Care Mona Softy 6-inch cooling gel & super-soft HR foam mattress engineered for daily rest.',
+    benefits: ['6" Cool Gel + HR Foam', 'Breathable Netted Fabric', 'Zero Partner Motion'],
+    imageUrl: '/images/mattresses/dwc-mona-softy-6.png',
+    singlePriceRupees: 9504,
+    doublePriceRupees: 12672,
+    queenPriceRupees: 15840,
+    kingPriceRupees: 19008,
+    skuPrefix: 'FOAM-6IN',
   }),
-  // 2. Spring Mattress
+
+  // 2. Spring Mattress (6", 8")
   makeCuratedMattress({
-    slug: 'bonnell-spring',
-    name: 'Bonnell Spring',
+    slug: 'spring-6',
+    name: 'Spring Mattress — 6"',
     category: 'Spring Mattress',
     thicknessCm: 15,
-    thicknessLabel: '6 Inch',
+    thicknessLabel: '6"',
     warrantyYears: 7,
-    description: 'Classic tempered-steel Bonnell coil grid paired with cushioned high-resilience border foam.',
-    benefits: ['Hourglass Tempered Coils', 'Edge-to-Edge Stability', 'High Airflow Core'],
-    imageUrl: 'https://res.cloudinary.com/m1dy2af4/image/upload/v1785309251/file_haqtcw.png',
+    description: 'Classic 6-inch tempered steel Bonnell coil spring grid with high-resilience comfort quilting.',
+    benefits: ['6" Tempered Coil Grid', 'High Airflow Core', 'Edge-to-Edge Stability'],
+    imageUrl: '/images/mattresses/spring-6.jpg',
     queenPriceRupees: 14500,
     kingPriceRupees: 17500,
-    skuPrefix: 'BONNELL-SPR',
+    skuPrefix: 'SPR-6IN',
   }),
   makeCuratedMattress({
-    slug: 'euro-top',
-    name: 'Euro Top',
+    slug: 'spring-8',
+    name: 'Spring Mattress — 8"',
     category: 'Spring Mattress',
     thicknessCm: 20,
-    thicknessLabel: '8 Inch',
+    thicknessLabel: '8"',
     warrantyYears: 10,
-    description: 'Plush flush-stitched Euro-top comfort layer bonded over reinforced heavy-gauge spring coils.',
-    benefits: ['Plush Euro-Top Cushion', 'Flush Edge Finish', 'Heavy-Gauge Coil Base'],
-    imageUrl: 'https://res.cloudinary.com/m1dy2af4/image/upload/v1785320065/file_oago8b.png',
+    description: 'Hotel-grade 8-inch Euro-top spring mattress combining deep bouncy coils with a plush quilted crown.',
+    benefits: ['8" Euro-Top Crown', 'Reinforced Perimeter', 'Heavy-Gauge Coils'],
+    imageUrl: '/images/mattresses/spring-8.jpg',
     queenPriceRupees: 18500,
     kingPriceRupees: 22200,
-    skuPrefix: 'EURO-TOP',
+    skuPrefix: 'SPR-8IN',
   }),
-  // 3. Pocket Spring Mattress
+
+  // 3. Coir Mattress (4", 5", 6")
   makeCuratedMattress({
-    slug: 'luxoria',
-    name: 'Luxoria',
-    category: 'Pocket Spring Mattress',
-    thicknessCm: 20,
-    thicknessLabel: '8 Inch',
+    slug: 'coir-4',
+    name: 'Coir Mattress — 4"',
+    category: 'Coir Mattress',
+    thicknessCm: 10,
+    thicknessLabel: '4"',
+    warrantyYears: 5,
+    description: 'Firm 4-inch rubberized natural coconut coir mattress engineered for cool tropical ventilation.',
+    benefits: ['4" Pure Rubberized Coir', 'Naturally Cool Airflow', 'Extra-Firm Posture'],
+    imageUrl: '/images/mattresses/coir-4.jpg',
+    queenPriceRupees: 10500,
+    kingPriceRupees: 12600,
+    skuPrefix: 'COIR-4IN',
+  }),
+  makeCuratedMattress({
+    slug: 'coir-5',
+    name: 'Coir Mattress — 5"',
+    category: 'Coir Mattress',
+    thicknessCm: 13,
+    thicknessLabel: '5"',
+    warrantyYears: 7,
+    description: '5-inch hybrid coconut coir core bonded with a cushioned high-resilience comfort top sheet.',
+    benefits: ['5" Coir + Comfort Top', 'Anti-Dustmite Treated', 'Balanced Back Support'],
+    imageUrl: '/images/mattresses/coir-5.jpg',
+    queenPriceRupees: 13200,
+    kingPriceRupees: 15900,
+    skuPrefix: 'COIR-5IN',
+  }),
+  makeCuratedMattress({
+    slug: 'coir-6',
+    name: 'Coir Mattress — 6"',
+    category: 'Coir Mattress',
+    thicknessCm: 15,
+    thicknessLabel: '6"',
+    warrantyYears: 7,
+    description: 'Plush 6-inch diamond-quilted coir mattress layering ventilated natural fibers with deep comfort padding.',
+    benefits: ['6" Deep Quilted Coir', 'Humidity-Regulating Core', 'Long-Life Edge Bind'],
+    imageUrl: '/images/mattresses/coir-6.jpg',
+    queenPriceRupees: 16200,
+    kingPriceRupees: 19400,
+    skuPrefix: 'COIR-6IN',
+  }),
+
+  // 4. Pocket Spring (6")
+  makeCuratedMattress({
+    slug: 'pocket-spring-6',
+    name: 'Luxoria Pocket Spring — 6"',
+    category: 'Pocket Spring',
+    thicknessCm: 15,
+    thicknessLabel: '6"',
     warrantyYears: 10,
-    description: 'Individually fabric-wrapped pocketed springs for zero partner disturbance and hotel-grade plushness.',
-    benefits: ['Zero Partner Disturbance', 'Independent Pocket Coils', '5-Zone Lumbar Support'],
-    imageUrl: 'https://res.cloudinary.com/m1dy2af4/image/upload/v1785309270/file_ljyz2d.png',
+    description: 'Dr Well Care Luxoria individually cloth-wrapped 6-inch pocket springs with 2" super-soft comfort top.',
+    benefits: ['6" Pocket Spring Core', 'Zero Partner Disturbance', 'Foam Border Edge Support'],
+    imageUrl: '/images/mattresses/dwc-luxoria-pocket-6.png',
+    singlePriceRupees: 12960,
+    doublePriceRupees: 17280,
     queenPriceRupees: 21600,
     kingPriceRupees: 25920,
-    skuPrefix: 'LUXORIA-PS',
+    skuPrefix: 'PKT-6IN',
   }),
-  // 4. Latex Mattress
+
+  // 5. Natural Latex Mattress (6", 8")
   makeCuratedMattress({
-    slug: 'ecolatex-6',
-    name: 'Eco Latex',
-    category: 'Latex Mattress',
+    slug: 'natural-latex-6',
+    name: 'Natural Latex — 6"',
+    category: 'Natural Latex Mattress',
     thicknessCm: 15,
-    thicknessLabel: '6 Inch',
+    thicknessLabel: '6"',
     warrantyYears: 10,
-    description: 'Pin-core breathable natural latex core delivering cool, hypoallergenic spinal alignment.',
-    benefits: ['Pin-Core Natural Latex', 'Naturally Cool & Breathable', 'Hypoallergenic Core'],
-    imageUrl: 'https://res.cloudinary.com/m1dy2af4/image/upload/v1785320926/file_lmoa9w.png',
-    queenPriceRupees: 20160,
-    kingPriceRupees: 24192,
-    skuPrefix: 'ECO-LATEX',
+    description: 'Dr Well Care 6-inch pure pin-core aerated 100% botanical natural latex core for cool spinal alignment.',
+    benefits: ['6" 100% Natural Latex', 'Breathable Pin-Core Air', 'Orthopedic Alignment'],
+    imageUrl: '/images/mattresses/dwc-natural-latex-6.png',
+    singlePriceRupees: 19260,
+    doublePriceRupees: 25680,
+    queenPriceRupees: 32100,
+    kingPriceRupees: 38520,
+    skuPrefix: 'LATEX-6IN',
   }),
   makeCuratedMattress({
-    slug: 'lax-o-bond-6',
-    name: 'Lax-o-Bond',
-    category: 'Latex Mattress',
-    thicknessCm: 15,
-    thicknessLabel: '6 Inch',
+    slug: 'natural-latex-8',
+    name: 'Natural Latex — 8"',
+    category: 'Natural Latex Mattress',
+    thicknessCm: 20,
+    thicknessLabel: '8"',
     warrantyYears: 10,
-    description: 'Natural latex comfort crown fused onto high-density orthopaedic rebonded support base.',
-    benefits: ['Latex + Ortho Bonded Base', 'Dual-Zone Firm Support', '10-Year Sag Protection'],
-    imageUrl: 'https://res.cloudinary.com/m1dy2af4/image/upload/v1785319735/file_rygq53.png',
-    queenPriceRupees: 24300,
-    kingPriceRupees: 29160,
-    skuPrefix: 'LAXO-BOND',
+    description: 'Dr Well Care 8-inch deep botanical natural latex slab offering buoyant cushioning and zero chemical emissions.',
+    benefits: ['8" Pure Natural Latex', 'Plush Joint Pressure Relief', 'Zero Chemical Emissions'],
+    imageUrl: '/images/mattresses/dwc-natural-latex-8.png',
+    singlePriceRupees: 25380,
+    doublePriceRupees: 33840,
+    queenPriceRupees: 42300,
+    kingPriceRupees: 50760,
+    skuPrefix: 'LATEX-8IN',
+  }),
+
+  // 6. Ortho Mattress (6", 8")
+  makeCuratedMattress({
+    slug: 'ortho-6',
+    name: 'Softy Bond Ortho — 6"',
+    category: 'Ortho Mattress',
+    thicknessCm: 15,
+    thicknessLabel: '6"',
+    warrantyYears: 10,
+    description: 'Dr Well Care Softy Bond 6-inch orthopedic mattress pairing a 4" high-density rebonded core with 2" super-soft top.',
+    benefits: ['4" Rebonded + 2" Super Soft', 'Spinal Support Core', 'Breathable Netted Fabric'],
+    imageUrl: '/images/mattresses/dwc-softy-bond-6.png',
+    singlePriceRupees: 10440,
+    doublePriceRupees: 13920,
+    queenPriceRupees: 17400,
+    kingPriceRupees: 20880,
+    skuPrefix: 'ORTHO-6IN',
+  }),
+  makeCuratedMattress({
+    slug: 'ortho-8',
+    name: 'Memory Bond Ortho — 8"',
+    category: 'Ortho Mattress',
+    thicknessCm: 20,
+    thicknessLabel: '8"',
+    warrantyYears: 10,
+    description: 'Dr Well Care Memory Bond Plus 8-inch lumbar ortho mattress with 2" memory foam + 2" super-soft + 4" rebonded core.',
+    benefits: ['2" Memory + 4" Rebonded', 'Heavy-Weight Spine Care', 'Zero Partner Disturbance'],
+    imageUrl: '/images/mattresses/dwc-memory-bond-8.png',
+    singlePriceRupees: 18810,
+    doublePriceRupees: 25080,
+    queenPriceRupees: 31350,
+    kingPriceRupees: 37620,
+    skuPrefix: 'ORTHO-8IN',
   }),
 ];
-
-export const MATTRESS_CATEGORIES: Array<
-  'Foam Mattress' | 'Spring Mattress' | 'Pocket Spring Mattress' | 'Latex Mattress'
-> = ['Foam Mattress', 'Spring Mattress', 'Pocket Spring Mattress', 'Latex Mattress'];
 
 export function mapCotSizeToMattressSize(sizeLabel: BedSize): string {
   switch (sizeLabel) {

@@ -36,7 +36,7 @@ function buildDualImageCot(spec: {
     mahoganyImageUrl: spec.primaryUrl,
     mahoganyGalleryImages: [spec.secondaryUrl],
     mahoganyFullWoodExtraCents: 1000000,
-    suggestedMattressSlugs: ['mona-softy', 'luxoria', 'memory-dump-6', 'memory-dump-8'],
+    suggestedMattressSlugs: ['pocket-spring-6', 'natural-latex-6', 'ortho-8', 'foam-6'],
     isFeatured: true,
     createdAt: spec.createdAt,
     specs: {
@@ -217,6 +217,130 @@ export const UPHOLSTERY_PRODUCTS: WoodBedProduct[] = [
       },
     ],
   },
+];
+
+function makeReclinerProduct(spec: {
+  id: string;
+  slug: string;
+  sku: string;
+  name: string;
+  sizeLabel: 'Single' | 'Diwan' | 'Queen';
+  dimensionsIn: string;
+  weightLbs: number;
+  teakPriceCents: number;
+  mahoganyPriceCents: number;
+  description: string;
+  imageUrl: string;
+  galleryImages: string[];
+  createdAt: string;
+}): WoodBedProduct {
+  return {
+    id: spec.id,
+    slug: spec.slug,
+    name: spec.name,
+    collection: 'Recliner',
+    woodSpecies: 'Saddle-Stitched Leatherette & Solid Hardwood Base',
+    timberOrigin: 'Pollachi & Chennai Studio, Tamil Nadu',
+    joineryMethod: 'Kiln-dried solid timber rail + steel recline gear',
+    finishType: 'Saddle-brown breathable leatherette',
+    leadTimeDays: 10,
+    description: spec.description,
+    imageUrl: spec.imageUrl,
+    galleryImages: spec.galleryImages,
+    teakImageUrl: spec.imageUrl,
+    teakGalleryImages: spec.galleryImages,
+    teakFullWoodExtraCents: 600000,
+    mahoganyImageUrl: spec.imageUrl,
+    mahoganyGalleryImages: spec.galleryImages,
+    mahoganyFullWoodExtraCents: 450000,
+    isFeatured: true,
+    createdAt: spec.createdAt,
+    specs: {
+      headSideHeightIn: '41" Back',
+      legSideHeightIn: '19" Seat',
+      sideBarSize: 'Motorized 160° Zero-Gravity',
+      legThickness: 'Solid Timber Base',
+      baseSpec: 'High-Resilience Foam + Pocket Coil Cushion',
+      crossBarsCount: 4,
+    },
+    variants: [
+      {
+        id: `${spec.id}-tek`,
+        productId: spec.id,
+        sku: `${spec.sku}-TEK`,
+        sizeLabel: spec.sizeLabel,
+        woodChoice: 'Teak Wood',
+        dimensionsIn: spec.dimensionsIn,
+        weightLbs: spec.weightLbs,
+        priceCents: spec.teakPriceCents,
+        stockQuantity: 6,
+        reorderThreshold: 2,
+      },
+      {
+        id: `${spec.id}-mhg`,
+        productId: spec.id,
+        sku: `${spec.sku}-MHG`,
+        sizeLabel: spec.sizeLabel,
+        woodChoice: 'Mahogany Wood',
+        dimensionsIn: spec.dimensionsIn,
+        weightLbs: spec.weightLbs - 5,
+        priceCents: spec.mahoganyPriceCents,
+        stockQuantity: 6,
+        reorderThreshold: 2,
+      },
+    ],
+  };
+}
+
+export const RECLINER_PRODUCTS: WoodBedProduct[] = [
+  makeReclinerProduct({
+    id: 'prod-recliner-single',
+    slug: 'signature-single-power-recliner',
+    sku: 'TN-REC-SG',
+    name: 'Signature Single Power Recliner',
+    sizeLabel: 'Single',
+    dimensionsIn: '38" W × 37" D × 41" H (1-Seater)',
+    weightLbs: 98,
+    teakPriceCents: 2450000,
+    mahoganyPriceCents: 2150000,
+    description:
+      'Solo motorized power lounge chair featuring segmented lumbar support, track armrests, and smooth 90°–160° footrest recline.',
+    imageUrl: ORIGINAL_COT_PHOTOS[26].url,
+    galleryImages: [ORIGINAL_COT_PHOTOS[27].url, ORIGINAL_COT_PHOTOS[28].url],
+    createdAt: '2026-12-09T06:00:00.000Z',
+  }),
+  makeReclinerProduct({
+    id: 'prod-recliner-double',
+    slug: 'signature-double-dual-recliner',
+    sku: 'TN-REC-DB',
+    name: 'Signature Double Dual Recliner',
+    sizeLabel: 'Diwan',
+    dimensionsIn: '64" W × 37" D × 41" H (2-Seater)',
+    weightLbs: 155,
+    teakPriceCents: 4200000,
+    mahoganyPriceCents: 3750000,
+    description:
+      'Two-seater twin power recliner engineered with independent side-arm touch controls and deep saddle-stitched pocket cushioning.',
+    imageUrl: ORIGINAL_COT_PHOTOS[27].url,
+    galleryImages: [ORIGINAL_COT_PHOTOS[26].url, ORIGINAL_COT_PHOTOS[28].url],
+    createdAt: '2026-12-09T07:00:00.000Z',
+  }),
+  makeReclinerProduct({
+    id: 'prod-recliner-triple',
+    slug: 'signature-triple-seater-recliner',
+    sku: 'TN-REC-TR',
+    name: 'Signature Triple 3-Seater Recliner',
+    sizeLabel: 'Queen',
+    dimensionsIn: '84" W × 37" D × 41" H (3-Seater)',
+    weightLbs: 210,
+    teakPriceCents: 5800000,
+    mahoganyPriceCents: 5200000,
+    description:
+      'Full 3-seater living room and home-theater power recliner combining dual outer motorized lounge seats with a plush center sofa seat.',
+    imageUrl: ORIGINAL_COT_PHOTOS[28].url,
+    galleryImages: [ORIGINAL_COT_PHOTOS[27].url, ORIGINAL_COT_PHOTOS[26].url],
+    createdAt: '2026-12-09T08:00:00.000Z',
+  }),
 ];
 
 export const EXTRA_ORIGINAL_COT_PRODUCTS: WoodBedProduct[] = [
@@ -414,6 +538,7 @@ export const SEED_PRODUCTS: WoodBedProduct[] = [
   },
   ...EXTRA_ORIGINAL_COT_PRODUCTS,
   ...UPHOLSTERY_PRODUCTS,
+  ...RECLINER_PRODUCTS,
 ];
 
 export const SEED_ORDERS: Order[] = [

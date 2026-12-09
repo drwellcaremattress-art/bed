@@ -688,8 +688,9 @@ export function ProductFullPage({
         {/* 10-Year Structural Warranty Interactive 3D Motion Graphic */}
         <Warranty10Year3D productName={product.name} woodSpecies={selectedWood} />
 
-        {/* Recommended Paired Mattresses (hidden for Upholstery Sofa) */}
+        {/* Recommended Paired Mattresses (hidden for Sofa / Recliner) */}
         {normalizeBedCollection(product.collection) !== 'Upholstery Sofa' &&
+          normalizeBedCollection(product.collection) !== 'Recliner' &&
           suggestedMattresses.length > 0 && (
           <section className="mt-14 pt-10 border-t border-[#E6DFD3]">
             <div className="flex flex-wrap items-end justify-between gap-3 mb-6">

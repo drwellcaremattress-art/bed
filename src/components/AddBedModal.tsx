@@ -414,6 +414,7 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
                 <option value="Solid">Solid Wood</option>
                 <option value="Upholstery Cot">Upholstery Cot</option>
                 <option value="Upholstery Sofa">Upholstery Sofa</option>
+                <option value="Recliner">Recliner</option>
               </select>
             </div>
           </div>

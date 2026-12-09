@@ -1,12 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   BedDouble,
   Check,
+  Clock,
   Crown,
+  Hammer,
   Layers,
   Leaf,
+  Ruler,
+  ShieldCheck,
   ShoppingCart,
+  Sparkles,
   Tag,
   Waves,
   X,
@@ -15,9 +21,11 @@ import {
   LOCAL_MATTRESS_CATALOG,
   MATTRESS_CATEGORIES,
   matchMattressVariant,
+  type MattressCategory,
 } from '../lib/mattresses.ts';
 import { formatCurrency } from '../lib/storeApi.ts';
 import {
+  collectProductPhotos,
   computeProductVariantPriceCents,
   computeWoodPlatformPriceCents,
   defaultWoodForProduct,
@@ -48,8 +56,23 @@ interface CotMattressComboSectionProps {
 }
 
 const COT_TYPE_CARDS: Array<{ id: BedCollection; label: string; image: string }> = [
-  { id: 'Hybrid', label: 'Hybrid Wood Cot', image: '/images/hybrid-wood.jpg' },
-  { id: 'Solid', label: 'Solid Wood Cot', image: '/images/solid-wood.jpg' },
+  { id: 'Hybrid', label: 'Hybrid Wood', image: '/images/hybrid-wood.jpg' },
+  { id: 'Solid', label: 'Solid Wood', image: '/images/solid-wood.jpg' },
+  {
+    id: 'Upholstery Cot',
+    label: 'Upholstery Cot',
+    image: '/images/un/WhatsApp%20Image%202026-12-08%20at%204.49.45%20PM.jpeg',
+  },
+  {
+    id: 'Upholstery Sofa',
+    label: 'Upholstery Sofa',
+    image: '/images/sofa/WhatsApp%20Image%202026-12-08%20at%204.45.15%20PM.jpeg',
+  },
+  {
+    id: 'Recliner',
+    label: 'Recliner',
+    image: '/images/recliner/WhatsApp%20Image%202026-12-08%20at%205.28.10%20PM.jpeg',
+  },
 ];
 
 const SIZE_CHOICES: Array<{ id: BedSize; label: string; dim: string }> = [
@@ -59,15 +82,19 @@ const SIZE_CHOICES: Array<{ id: BedSize; label: string; dim: string }> = [
   { id: 'King', label: 'King', dim: '78" × 72"' },
 ];
 
-function getMattressCategoryIcon(cat: (typeof MATTRESS_CATEGORIES)[number]) {
+function getMattressCategoryIcon(cat: MattressCategory) {
   switch (cat) {
     case 'Foam Mattress':
       return Waves;
     case 'Spring Mattress':
-    case 'Pocket Spring Mattress':
+    case 'Pocket Spring':
       return Layers;
-    case 'Latex Mattress':
+    case 'Coir Mattress':
+      return Sparkles;
+    case 'Natural Latex Mattress':
       return Leaf;
+    case 'Ortho Mattress':
+      return ShieldCheck;
   }
 }
 
@@ -91,24 +118,30 @@ export function CotMattressComboSection({
   onAddComboToCart,
 }: CotMattressComboSectionProps) {
   const catalogMattresses = useMemo(() => {
-    const source = mattresses.length > 0 ? mattresses : LOCAL_MATTRESS_CATALOG;
-    const filtered = source.filter((m) =>
-      MATTRESS_CATEGORIES.includes(m.category as (typeof MATTRESS_CATEGORIES)[number])
-    );
-    return filtered.length > 0 ? filtered : LOCAL_MATTRESS_CATALOG;
+    const allowed = new Set<string>(MATTRESS_CATEGORIES);
+    const hasAllCategories =
+      mattresses.length > 0 &&
+      MATTRESS_CATEGORIES.every((cat) => mattresses.some((m) => m.category === cat));
+    if (!hasAllCategories) return LOCAL_MATTRESS_CATALOG;
+    return mattresses.filter((m) => allowed.has(m.category));
   }, [mattresses]);
 
   const [selectedCotId, setSelectedCotId] = useState<string>('');
-  const [selectedMattressSlug, setSelectedMattressSlug] = useState<string>('mona-softy');
+  const [selectedMattressSlug, setSelectedMattressSlug] = useState<string>('foam-5');
   const [selectedSize, setSelectedSize] = useState<BedSize>('King');
   const [cotModalCollection, setCotModalCollection] = useState<BedCollection | null>(null);
-  const [mattressModalCategory, setMattressModalCategory] = useState<
-    (typeof MATTRESS_CATEGORIES)[number] | null
-  >(null);
+  const [inspectedCot, setInspectedCot] = useState<WoodBedProduct | null>(null);
+  const [inspectedPhotoIdx, setInspectedPhotoIdx] = useState(0);
+  const [mattressModalCategory, setMattressModalCategory] = useState<MattressCategory | null>(null);
 
   useEffect(() => {
     if (!selectedCotId && products.length > 0) {
-      setSelectedCotId(products[0].id);
+      const firstWoodCot =
+        products.find((p) => {
+          const col = normalizeBedCollection(p.collection);
+          return col === 'Hybrid' || col === 'Solid';
+        }) || products[0];
+      setSelectedCotId(firstWoodCot.id);
     }
   }, [products, selectedCotId]);
 
@@ -175,152 +208,178 @@ export function CotMattressComboSection({
           </h2>
         </div>
 
-        {/* TOP BENTO ROW: Step 1 (4 cols) + Step 2 (8 cols) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
-          {/* Card 1: Select Your Cot Model */}
-          <div className="lg:col-span-4 rounded-3xl bg-white border border-[#E6DDD0] p-4 sm:p-5 shadow-[0_12px_32px_-16px_rgba(31,24,16,0.12)] flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <StepBadgeHeader step={1} title="Select Your Cot Model" />
-                <span className="hidden sm:inline-block w-6 h-px bg-[#EA580C]/50" aria-hidden="true" />
-              </div>
+        {/* STEP 1 ROW: Select Your Model (5 categories in generous studio grid) */}
+        <div className="rounded-3xl bg-white border border-[#E6DDD0] p-4 sm:p-6 shadow-[0_12px_32px_-16px_rgba(31,24,16,0.12)]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <StepBadgeHeader step={1} title="Select Your Model" />
+            <p className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#18181B] bg-[#FAF6EE] border border-[#E6DFD3] px-3 py-1 rounded-full">
+              <BedDouble className="w-3.5 h-3.5 text-[#EA580C] shrink-0" aria-hidden="true" />
+              <span className="truncate">{activeCot.name}</span>
+            </p>
+          </div>
 
-              <p className="mt-2.5 flex items-center justify-center sm:justify-start gap-1.5 text-xs font-medium text-[#18181B]">
-                <BedDouble className="w-3.5 h-3.5 text-[#EA580C] shrink-0" aria-hidden="true" />
-                <span className="truncate">{activeCot.name}</span>
-              </p>
-            </div>
-
-            <div className="mt-3.5 grid grid-cols-2 gap-3">
-              {COT_TYPE_CARDS.map((card) => {
-                const isActive = activeCotCollection === card.id;
-                const count = products.filter(
-                  (p) => normalizeBedCollection(p.collection) === card.id
-                ).length;
-                return (
-                  <button
-                    key={card.id}
-                    type="button"
-                    onClick={() => setCotModalCollection(card.id)}
-                    className={`group relative rounded-2xl border p-2.5 text-center transition-all cursor-pointer flex flex-col justify-between ${
-                      isActive
-                        ? 'border-[#EA580C] ring-2 ring-[#EA580C]/20 bg-[#FFFBF6] shadow-[0_8px_20px_-8px_rgba(234,88,12,0.28)]'
-                        : 'border-[#E6DFD3] bg-[#FAFAF8] hover:border-[#C9924A] hover:bg-white'
-                    }`}
-                  >
-                    {isActive && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute -top-2 -right-2 z-10 w-5 h-5 rounded-full bg-[#EA580C] border-2 border-white text-white flex items-center justify-center shadow-sm"
-                      >
-                        <Check className="w-3 h-3 stroke-[3]" />
+          <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 items-stretch">
+            {COT_TYPE_CARDS.map((card) => {
+              const isActive = activeCotCollection === card.id;
+              const count = products.filter(
+                (p) => normalizeBedCollection(p.collection) === card.id
+              ).length;
+              return (
+                <button
+                  key={card.id}
+                  type="button"
+                  onClick={() => {
+                    setInspectedCot(null);
+                    setInspectedPhotoIdx(0);
+                    setCotModalCollection(card.id);
+                  }}
+                  className={`group relative rounded-2xl border p-2.5 text-center transition-all cursor-pointer flex flex-col justify-between ${
+                    isActive
+                      ? 'border-[#EA580C] ring-2 ring-[#EA580C]/20 bg-[#FFFBF6] shadow-[0_10px_24px_-10px_rgba(234,88,12,0.3)]'
+                      : 'border-[#E6DFD3] bg-[#FAFAF8] hover:border-[#C9924A] hover:bg-white'
+                  }`}
+                >
+                  {isActive && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-2 -right-2 z-10 w-5 h-5 rounded-full bg-[#EA580C] border-2 border-white text-white flex items-center justify-center shadow-sm"
+                    >
+                      <Check className="w-3 h-3 stroke-[3]" />
+                    </span>
+                  )}
+                  <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-[#F7F2E8]">
+                    <ResilientImage
+                      src={isActive ? activeCot.imageUrl : card.image}
+                      alt={card.label}
+                      className="w-full h-full object-contain group-hover:scale-[1.03] transition-transform duration-300"
+                    />
+                  </div>
+                  <div className="mt-2.5">
+                    <p className="text-xs sm:text-sm font-bold text-[#18181B] leading-tight">{card.label}</p>
+                    <p
+                      className={`mt-0.5 inline-flex items-center justify-center gap-1 text-[11px] font-medium ${
+                        isActive ? 'text-[#EA580C]' : 'text-[#57534E]'
+                      }`}
+                    >
+                      <span>
+                        {count} {count === 1 ? 'model' : 'models'}
                       </span>
-                    )}
-                    <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-white">
-                      <ResilientImage
-                        src={isActive ? activeCot.imageUrl : card.image}
-                        alt={card.label}
-                        className="w-full h-full object-contain group-hover:scale-[1.03] transition-transform duration-300"
-                      />
-                    </div>
-                    <div className="mt-2">
-                      <p className="text-xs font-bold text-[#18181B] leading-tight">{card.label}</p>
-                      <p
-                        className={`mt-0.5 inline-flex items-center justify-center gap-1 text-[11px] font-medium ${
-                          isActive ? 'text-[#EA580C]' : 'text-[#57534E]'
-                        }`}
-                      >
-                        <span>
-                          {count} {count === 1 ? 'model' : 'models'}
-                        </span>
-                        <ArrowRight className="w-2.5 h-2.5" aria-hidden="true" />
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
+                      <ArrowRight className="w-2.5 h-2.5" aria-hidden="true" />
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* STEP 2 ROW: Select Your Mattress (6 categories with clean studio photos & thickness badges) */}
+        <div className="relative overflow-hidden rounded-3xl bg-white border border-[#E6DDD0] p-4 sm:p-6 shadow-[0_12px_32px_-16px_rgba(31,24,16,0.12)]">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-12 right-12 w-80 h-28 rounded-full bg-[#FDBA74]/18 blur-2xl"
+          />
+
+          <div className="relative flex flex-wrap items-center justify-between gap-2">
+            <StepBadgeHeader step={2} title="Select Your Mattress" />
+            <div className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-[#18181B] bg-[#FAF6EE] border border-[#E6DFD3] px-3 py-1 rounded-full">
+              <Layers className="w-3.5 h-3.5 text-[#EA580C] shrink-0" aria-hidden="true" />
+              <span>{activeMattress.name}</span>
+              <span className="font-mono text-xs font-bold text-[#143326] tabular-nums">
+                · {formatCurrency(mattressPriceCents)}
+              </span>
             </div>
           </div>
 
-          {/* Card 2: Select Your Mattress */}
-          <div className="lg:col-span-8 relative overflow-hidden rounded-3xl bg-white border border-[#E6DDD0] p-4 sm:p-5 shadow-[0_12px_32px_-16px_rgba(31,24,16,0.12)] flex flex-col justify-between">
-            {/* Soft Warm Peach Decorative Glow matching reference */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -top-10 left-1/3 w-72 h-28 rounded-full bg-[#FDBA74]/20 blur-2xl"
-            />
+          <div className="relative mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 items-stretch">
+            {MATTRESS_CATEGORIES.map((category) => {
+              const models = catalogMattresses.filter((m) => m.category === category);
+              const leadModel = models.find((m) => m.imageUrl.includes('/dwc-')) || models[0];
+              const isSelectedCategory = activeMattress.category === category;
+              const displayModel = isSelectedCategory ? activeMattress : leadModel;
+              const shortTitle = category.replace(/\s*Mattress$/i, '');
+              const CatIcon = getMattressCategoryIcon(category);
+              const displayImgUrl = displayModel?.imageUrl || '/logo.png';
+              const isDwcGraphic = displayImgUrl.includes('/dwc-');
 
-            <div className="relative flex flex-wrap items-center justify-between gap-2">
-              <StepBadgeHeader step={2} title="Select Your Mattress" />
-              <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#18181B]">
-                <Layers className="w-3.5 h-3.5 text-[#EA580C] shrink-0" aria-hidden="true" />
-                <span>
-                  {activeMattress.name} · {activeMattress.category}
-                </span>
-              </div>
-            </div>
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  onClick={() => setMattressModalCategory(category)}
+                  className={`group relative rounded-2xl border p-2.5 text-left transition-all cursor-pointer flex flex-col justify-between ${
+                    isSelectedCategory
+                      ? 'border-[#EA580C] ring-2 ring-[#EA580C]/20 bg-[#FFFBF6] shadow-[0_10px_24px_-10px_rgba(234,88,12,0.3)]'
+                      : 'border-[#E6DFD3] bg-[#FAFAF8] hover:border-[#C9924A] hover:bg-white'
+                  }`}
+                >
+                  {isSelectedCategory && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-2 -right-2 z-10 w-5 h-5 rounded-full bg-[#EA580C] border-2 border-white text-white flex items-center justify-center shadow-sm"
+                    >
+                      <Check className="w-3 h-3 stroke-[3]" />
+                    </span>
+                  )}
 
-            <div className="relative mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3 flex-1 items-stretch">
-              {MATTRESS_CATEGORIES.map((category) => {
-                const models = catalogMattresses.filter((m) => m.category === category);
-                const leadModel = models[0];
-                const isSelectedCategory = activeMattress.category === category;
-                const displayModel = isSelectedCategory ? activeMattress : leadModel;
-                const shortTitle = category.replace(' Mattress', '');
-                const CatIcon = getMattressCategoryIcon(category);
-
-                return (
-                  <button
-                    key={category}
-                    type="button"
-                    onClick={() => setMattressModalCategory(category)}
-                    className={`group relative rounded-2xl border p-2.5 text-center transition-all cursor-pointer flex flex-col justify-between ${
-                      isSelectedCategory
-                        ? 'border-[#EA580C] ring-2 ring-[#EA580C]/20 bg-[#FFFBF6] shadow-[0_8px_20px_-8px_rgba(234,88,12,0.28)]'
-                        : 'border-[#E6DFD3] bg-[#FAFAF8] hover:border-[#C9924A] hover:bg-white'
-                    }`}
-                  >
-                    {isSelectedCategory && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute -top-2 -right-2 z-10 w-5 h-5 rounded-full bg-[#EA580C] border-2 border-white text-white flex items-center justify-center shadow-sm"
-                      >
-                        <Check className="w-3 h-3 stroke-[3]" />
-                      </span>
-                    )}
-                    <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-white">
+                  <div>
+                    <div
+                      className={`relative w-full aspect-[3/2] rounded-xl overflow-hidden border border-[#EAE2D3] ${
+                        isDwcGraphic ? 'bg-white' : 'bg-[#F5EFE4]'
+                      }`}
+                    >
                       <ResilientImage
-                        src={displayModel?.imageUrl || '/logo.png'}
+                        src={displayImgUrl}
                         alt={category}
-                        className="w-full h-full object-contain group-hover:scale-[1.03] transition-transform duration-300"
+                        className={`w-full h-full ${
+                          isDwcGraphic ? 'object-contain' : 'object-cover'
+                        } group-hover:scale-[1.03] transition-transform duration-300`}
                       />
                     </div>
-                    <div className="mt-2">
-                      <p className="inline-flex items-center justify-center gap-1 text-xs font-bold text-[#18181B]">
-                        <CatIcon
-                          className={`w-3.5 h-3.5 shrink-0 ${
-                            isSelectedCategory ? 'text-[#EA580C]' : 'text-[#57534E]'
-                          }`}
-                          aria-hidden="true"
-                        />
-                        <span>{shortTitle}</span>
-                      </p>
-                      <p
-                        className={`mt-0.5 text-[11px] truncate ${
-                          isSelectedCategory
-                            ? 'font-semibold text-[#C2410C]'
-                            : 'text-[#57534E]'
+
+                    <div className="mt-2.5 flex items-center gap-1.5">
+                      <CatIcon
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          isSelectedCategory ? 'text-[#EA580C]' : 'text-[#143326]'
                         }`}
-                      >
-                        {isSelectedCategory
-                          ? activeMattress.name
-                          : `${models.length} ${models.length === 1 ? 'option' : 'options'}`}
+                        aria-hidden="true"
+                      />
+                      <p className="text-xs sm:text-[13px] font-bold text-[#18181B] leading-tight truncate">
+                        {shortTitle}
                       </p>
                     </div>
-                  </button>
-                );
-              })}
-            </div>
+                  </div>
+
+                  {/* Interactive Thickness Preview Pills */}
+                  <div className="mt-2 pt-2 border-t border-[#EAE3D7] flex items-center justify-between gap-1">
+                    <div className="flex flex-wrap gap-1">
+                      {models.map((m) => {
+                        const isActiveThickness =
+                          isSelectedCategory && activeMattress.slug === m.slug;
+                        return (
+                          <span
+                            key={m.slug}
+                            className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold leading-none ${
+                              isActiveThickness
+                                ? 'bg-[#EA580C] text-white'
+                                : 'bg-[#EFE9DF] text-[#4B4237]'
+                            }`}
+                          >
+                            {m.thicknessLabel}
+                          </span>
+                        );
+                      })}
+                    </div>
+                    <ArrowRight
+                      className={`w-3 h-3 shrink-0 transition-transform group-hover:translate-x-0.5 ${
+                        isSelectedCategory ? 'text-[#EA580C]' : 'text-[#78716C]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -408,18 +467,24 @@ export function CotMattressComboSection({
                     />
                   </div>
                   <span className="text-sm font-extrabold text-[#EA580C]">+</span>
-                  <div className="w-16 h-12 rounded-xl border border-[#E6DFD3] bg-white overflow-hidden">
+                  <div
+                    className={`w-16 h-12 rounded-xl border border-[#E6DFD3] overflow-hidden ${
+                      activeMattress.imageUrl.includes('/dwc-') ? 'bg-white' : 'bg-[#F5EFE4]'
+                    }`}
+                  >
                     <ResilientImage
                       src={activeMattress.imageUrl}
                       alt={activeMattress.name}
-                      className="w-full h-full object-contain"
+                      className={`w-full h-full ${
+                        activeMattress.imageUrl.includes('/dwc-') ? 'object-contain' : 'object-cover'
+                      }`}
                     />
                   </div>
                 </div>
 
                 <div className="min-w-0 text-xs space-y-0.5 sm:pr-4 sm:border-r sm:border-[#E6DFD3]">
                   <p className="text-[#18181B] truncate">
-                    <span className="text-[#57534E]">Cot:</span>{' '}
+                    <span className="text-[#57534E]">Model:</span>{' '}
                     <strong className="font-semibold">{activeCot.name}</strong>
                   </p>
                   <p className="text-[#18181B] truncate">
@@ -480,114 +545,266 @@ export function CotMattressComboSection({
         </div>
       </div>
 
-      {/* COT MODEL PICKER POPUP */}
+      {/* COT MODEL PICKER POPUP (Grid -> Full Product Details -> Select) */}
       {cotModalCollection && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
           role="dialog"
           aria-modal="true"
           aria-label={`Select ${cotModalCollection} Wood Cot`}
-          onClick={() => setCotModalCollection(null)}
+          onClick={() => {
+            setInspectedCot(null);
+            setCotModalCollection(null);
+          }}
         >
           <div
-            className="w-full max-w-3xl max-h-[85vh] rounded-3xl bg-[#FAF6EE] border border-[#D4A14A]/60 shadow-2xl flex flex-col overflow-hidden"
+            className="w-full max-w-3xl max-h-[88vh] rounded-3xl bg-[#FAF6EE] border border-[#D4A14A]/60 shadow-2xl flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 py-4 bg-[#143326] text-white flex items-center justify-between gap-3">
-              <div>
-                <p className="text-[10px] font-mono uppercase tracking-widest text-[#F5C56B]">
-                  {cotModalCollection} Wood Collection
-                </p>
-                <h3 className="font-serif text-xl sm:text-2xl font-semibold">
-                  Choose Your {cotModalCollection} Cot Model
-                </h3>
+              <div className="flex items-center gap-3 min-w-0">
+                {inspectedCot && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInspectedCot(null);
+                      setInspectedPhotoIdx(0);
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold cursor-pointer shrink-0"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>All Models</span>
+                  </button>
+                )}
+                <div className="min-w-0">
+                  <p className="text-[10px] font-mono uppercase tracking-widest text-[#F5C56B]">
+                    {cotModalCollection} Wood Collection
+                  </p>
+                  <h3 className="font-serif text-xl sm:text-2xl font-semibold truncate">
+                    {inspectedCot ? inspectedCot.name : `Choose Your ${cotModalCollection} Cot Model`}
+                  </h3>
+                </div>
               </div>
               <button
                 type="button"
                 aria-label="Close cot popup"
-                onClick={() => setCotModalCollection(null)}
-                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+                onClick={() => {
+                  setInspectedCot(null);
+                  setCotModalCollection(null);
+                }}
+                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-              {cotModalProducts.length === 0 ? (
-                <p className="col-span-full text-center text-sm text-[#57534E] py-8">
-                  No {cotModalCollection} cots available right now.
-                </p>
-              ) : (
-                cotModalProducts.map((cot) => {
-                  const selected = cot.id === activeCot.id;
-                  const minPrice = Math.min(...cot.variants.map((v) => v.priceCents));
-                  return (
-                    <button
-                      key={cot.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedCotId(cot.id);
-                        setCotModalCollection(null);
-                      }}
-                      className={`group rounded-2xl border p-3 text-left transition-all cursor-pointer flex flex-col bg-white ${
-                        selected
-                          ? 'border-[#EA580C] ring-2 ring-[#EA580C]/30'
-                          : 'border-[#E2CFA8] hover:border-[#143326] hover:shadow-md'
-                      }`}
-                    >
-                      <div className="aspect-[4/3] w-full rounded-xl overflow-hidden bg-white mb-2.5">
-                        <ResilientImage
-                          src={cot.imageUrl}
-                          alt={cot.name}
-                          className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
-                        />
+            {inspectedCot ? (
+              (() => {
+                const photos = collectProductPhotos(inspectedCot);
+                const mainPhoto = photos[inspectedPhotoIdx] || inspectedCot.imageUrl;
+                const specs = inspectedCot.specs;
+                return (
+                  <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+                      {/* Photos + Thumbnails */}
+                      <div className="md:col-span-6 space-y-2.5">
+                        <div className="aspect-[4/3] w-full rounded-2xl overflow-hidden bg-white border border-[#E2CFA8]">
+                          <ResilientImage
+                            src={mainPhoto}
+                            alt={inspectedCot.name}
+                            className="w-full h-full object-contain"
+                          />
+                        </div>
+                        {photos.length > 1 && (
+                          <div className="flex flex-wrap gap-2">
+                            {photos.map((url, idx) => (
+                              <button
+                                key={url}
+                                type="button"
+                                onClick={() => setInspectedPhotoIdx(idx)}
+                                className={`w-16 h-12 rounded-xl overflow-hidden border-2 bg-white cursor-pointer ${
+                                  inspectedPhotoIdx === idx
+                                    ? 'border-[#EA580C] ring-2 ring-[#EA580C]/25'
+                                    : 'border-[#E6DFD3]'
+                                }`}
+                              >
+                                <ResilientImage
+                                  src={url}
+                                  alt={`${inspectedCot.name} view ${idx + 1}`}
+                                  className="w-full h-full object-contain"
+                                />
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
-                      <p className="font-serif text-base font-bold text-[#143326] leading-tight">
-                        {cot.name}
-                      </p>
-                      <p className="text-[11px] text-[#57534E] mt-0.5 truncate">{cot.woodSpecies}</p>
-                      <div className="mt-2 pt-2 border-t border-[#E6DFD3] flex items-center justify-between">
-                        <span className="text-xs font-bold text-[#143326] tabular-nums">
-                          From {formatCurrency(minPrice)}
-                        </span>
-                        <span className="text-[11px] font-semibold text-[#EA580C]">
-                          {selected ? 'Selected' : 'Select →'}
-                        </span>
+
+                      {/* Full Specifications */}
+                      <div className="md:col-span-6 space-y-3.5 text-xs">
+                        <div>
+                          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#143326] text-[#F5C56B] text-[10px] font-bold uppercase tracking-wider mb-1.5">
+                            {normalizeBedCollection(inspectedCot.collection)} Wood
+                          </span>
+                          <h4 className="font-serif text-2xl font-bold text-[#143326] leading-tight">
+                            {inspectedCot.name}
+                          </h4>
+                          <p className="text-xs font-semibold text-[#A6752A] mt-0.5">
+                            {inspectedCot.woodSpecies} · {inspectedCot.timberOrigin}
+                          </p>
+                        </div>
+
+                        <p className="text-sm text-[#4B4237] leading-relaxed">
+                          {inspectedCot.description}
+                        </p>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="rounded-xl bg-white border border-[#E6DFD3] p-2.5 flex items-start gap-2">
+                            <Hammer className="w-3.5 h-3.5 text-[#A6752A] shrink-0 mt-0.5" aria-hidden="true" />
+                            <div>
+                              <p className="text-[10px] text-[#57534E]">Joinery</p>
+                              <p className="font-semibold text-[#18181B]">{inspectedCot.joineryMethod}</p>
+                            </div>
+                          </div>
+                          <div className="rounded-xl bg-white border border-[#E6DFD3] p-2.5 flex items-start gap-2">
+                            <Clock className="w-3.5 h-3.5 text-[#A6752A] shrink-0 mt-0.5" aria-hidden="true" />
+                            <div>
+                              <p className="text-[10px] text-[#57534E]">Lead Time</p>
+                              <p className="font-semibold text-[#18181B]">{inspectedCot.leadTimeDays} days</p>
+                            </div>
+                          </div>
+                        </div>
+
+                        {specs && (
+                          <div className="rounded-xl bg-white border border-[#E6DFD3] p-3 space-y-1.5">
+                            <p className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#143326]">
+                              <Ruler className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
+                              <span>Structural Specs</span>
+                            </p>
+                            <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-[#57534E]">
+                              <span>Headboard: <strong className="text-[#18181B]">{specs.headSideHeightIn}</strong></span>
+                              <span>Foot/Leg: <strong className="text-[#18181B]">{specs.legSideHeightIn}</strong></span>
+                              <span>Side Rail: <strong className="text-[#18181B]">{specs.sideBarSize}</strong></span>
+                              <span>Post Size: <strong className="text-[#18181B]">{specs.legThickness}</strong></span>
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="rounded-xl bg-white border border-[#E6DFD3] p-3 space-y-1.5">
+                          <p className="text-[11px] font-bold text-[#143326]">Available Variants &amp; Pricing</p>
+                          <div className="space-y-1 max-h-28 overflow-y-auto pr-1">
+                            {inspectedCot.variants.map((v) => (
+                              <div key={v.id} className="flex items-center justify-between text-[11px] py-0.5 border-b border-[#F3ECE1] last:border-0">
+                                <span className="text-[#57534E]">
+                                  <strong className="text-[#18181B]">{v.sizeLabel}</strong>
+                                  {v.woodChoice ? ` · ${v.woodChoice}` : ''} ({v.dimensionsIn})
+                                </span>
+                                <span className="font-mono font-bold text-[#143326] tabular-nums">
+                                  {formatCurrency(v.priceCents)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="pt-1 flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedCotId(inspectedCot.id);
+                              setInspectedCot(null);
+                              setCotModalCollection(null);
+                            }}
+                            className="flex-1 h-11 px-5 rounded-xl bg-[#143326] hover:bg-[#1E4735] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors"
+                          >
+                            <Check className="w-4 h-4 text-[#F5C56B]" aria-hidden="true" />
+                            <span>Select This Cot for Combo</span>
+                          </button>
+                        </div>
                       </div>
-                    </button>
-                  );
-                })
-              )}
-            </div>
+                    </div>
+                  </div>
+                );
+              })()
+            ) : (
+              <div className="p-5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                {cotModalProducts.length === 0 ? (
+                  <p className="col-span-full text-center text-sm text-[#57534E] py-8">
+                    No {cotModalCollection} cots available right now.
+                  </p>
+                ) : (
+                  cotModalProducts.map((cot) => {
+                    const selected = cot.id === activeCot.id;
+                    const minPrice = Math.min(...cot.variants.map((v) => v.priceCents));
+                    return (
+                      <button
+                        key={cot.id}
+                        type="button"
+                        onClick={() => {
+                          setInspectedCot(cot);
+                          setInspectedPhotoIdx(0);
+                        }}
+                        className={`group rounded-2xl border p-3 text-left transition-all cursor-pointer flex flex-col bg-white ${
+                          selected
+                            ? 'border-[#EA580C] ring-2 ring-[#EA580C]/30'
+                            : 'border-[#E2CFA8] hover:border-[#143326] hover:shadow-md'
+                        }`}
+                      >
+                        <div className="aspect-[4/3] w-full rounded-xl overflow-hidden bg-white mb-2.5">
+                          <ResilientImage
+                            src={cot.imageUrl}
+                            alt={cot.name}
+                            className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
+                          />
+                        </div>
+                        <p className="font-serif text-base font-bold text-[#143326] leading-tight">
+                          {cot.name}
+                        </p>
+                        <p className="text-[11px] text-[#57534E] mt-0.5 truncate">{cot.woodSpecies}</p>
+                        <div className="mt-2 pt-2 border-t border-[#E6DFD3] flex items-center justify-between">
+                          <span className="text-xs font-bold text-[#143326] tabular-nums">
+                            From {formatCurrency(minPrice)}
+                          </span>
+                          <span className="text-[11px] font-semibold text-[#EA580C]">
+                            {selected ? 'Selected · Details →' : 'View Details →'}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* MATTRESS MODEL PICKER POPUP */}
+      {/* MATTRESS THICKNESS PICKER POPUP (4" / 5" / 6" / 8") */}
       {mattressModalCategory && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
           role="dialog"
           aria-modal="true"
-          aria-label={`Select ${mattressModalCategory}`}
+          aria-label={`Select ${mattressModalCategory} thickness`}
           onClick={() => setMattressModalCategory(null)}
         >
           <div
-            className="w-full max-w-2xl max-h-[85vh] rounded-3xl bg-[#FAF6EE] border border-[#D4A14A]/60 shadow-2xl flex flex-col overflow-hidden"
+            className={`w-full ${
+              mattressModalModels.length >= 3 ? 'max-w-3xl' : 'max-w-2xl'
+            } max-h-[88vh] rounded-3xl bg-[#FAF6EE] border border-[#D4A14A]/60 shadow-2xl flex flex-col overflow-hidden`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 py-4 bg-[#143326] text-white flex items-center justify-between gap-3">
               <div>
                 <p className="text-[10px] font-mono uppercase tracking-widest text-[#F5C56B]">
-                  {mattressModalCategory}
+                  {mattressModalCategory} · {mattressModalModels.map((m) => m.thicknessLabel).join(' / ')}
                 </p>
                 <h3 className="font-serif text-xl sm:text-2xl font-semibold">
-                  Choose Your Mattress Model ({activeSizeMeta.label})
+                  Choose Mattress Thickness ({activeSizeMeta.label})
                 </h3>
               </div>
               <button
                 type="button"
-                aria-label="Close mattress popup"
+                aria-label="Close mattress thickness popup"
                 onClick={() => setMattressModalCategory(null)}
                 className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
               >
@@ -595,7 +812,15 @@ export function CotMattressComboSection({
               </button>
             </div>
 
-            <div className="p-5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div
+              className={`p-5 overflow-y-auto grid gap-4 ${
+                mattressModalModels.length >= 3
+                  ? 'grid-cols-1 sm:grid-cols-3'
+                  : mattressModalModels.length === 2
+                    ? 'grid-cols-1 sm:grid-cols-2'
+                    : 'grid-cols-1 max-w-sm mx-auto w-full'
+              }`}
+            >
               {mattressModalModels.map((m) => {
                 const selected = m.slug === activeMattress.slug;
                 const v = matchMattressVariant(m, selectedSize) || m.variants[0];
@@ -608,33 +833,71 @@ export function CotMattressComboSection({
                       setSelectedMattressSlug(m.slug);
                       setMattressModalCategory(null);
                     }}
-                    className={`group rounded-2xl border p-3.5 text-left transition-all cursor-pointer flex flex-col bg-white ${
+                    className={`group rounded-2xl border p-3.5 text-left transition-all cursor-pointer flex flex-col justify-between bg-white ${
                       selected
-                        ? 'border-[#EA580C] ring-2 ring-[#EA580C]/30'
+                        ? 'border-[#EA580C] ring-2 ring-[#EA580C]/30 shadow-[0_12px_26px_-12px_rgba(234,88,12,0.35)]'
                         : 'border-[#E2CFA8] hover:border-[#143326] hover:shadow-md'
                     }`}
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="w-20 h-16 rounded-xl overflow-hidden bg-white border border-[#E6DFD3] shrink-0">
+                    <div>
+                      <div
+                        className={`relative aspect-[3/2] w-full rounded-xl overflow-hidden border border-[#E6DFD3] mb-3 ${
+                          m.imageUrl.includes('/dwc-') ? 'bg-white' : 'bg-[#F5EFE4]'
+                        }`}
+                      >
                         <ResilientImage
                           src={m.imageUrl}
                           alt={m.name}
-                          className="w-full h-full object-contain"
+                          className={`w-full h-full ${
+                            m.imageUrl.includes('/dwc-') ? 'object-contain' : 'object-cover'
+                          } group-hover:scale-[1.03] transition-transform duration-300`}
                         />
+                        <span className="absolute top-2 left-2 px-2.5 py-0.5 rounded-full bg-[#143326]/90 text-[#F5C56B] font-mono text-[11px] font-bold shadow-xs">
+                          {m.thicknessLabel}
+                        </span>
                       </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="font-serif text-lg font-bold text-[#143326] leading-tight">
+
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="font-serif text-base font-bold text-[#143326] leading-tight">
                           {m.name}
                         </p>
-                        <p className="text-[11px] text-[#57534E] mt-0.5">
-                          {m.thicknessLabel} · {m.warrantyYears}-Yr Warranty
+                        <span className="text-[11px] font-medium text-[#57534E] shrink-0">
+                          {m.warrantyYears}-Yr Warranty
+                        </span>
+                      </div>
+
+                      <p className="text-[11px] text-[#57534E] mt-1.5 line-clamp-2">{m.description}</p>
+                    </div>
+
+                    <div className="mt-3 pt-3 border-t border-[#EAE2D3] flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[10px] uppercase tracking-wider text-[#78716C] font-semibold">
+                          {activeSizeMeta.label} Price
                         </p>
-                        <p className="text-xs font-extrabold text-[#143326] mt-1 tabular-nums">
-                          {formatCurrency(priceCents)} ({activeSizeMeta.label})
+                        <p className="text-sm font-extrabold text-[#143326] tabular-nums">
+                          {formatCurrency(priceCents)}
                         </p>
                       </div>
+                      <span
+                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1 transition-colors ${
+                          selected
+                            ? 'bg-[#EA580C] text-white'
+                            : 'bg-[#143326] text-white group-hover:bg-[#1E4735]'
+                        }`}
+                      >
+                        {selected ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Added</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>Add {m.thicknessLabel}</span>
+                            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                          </>
+                        )}
+                      </span>
                     </div>
-                    <p className="text-[11px] text-[#57534E] mt-2.5 line-clamp-2">{m.description}</p>
                   </button>
                 );
               })}
