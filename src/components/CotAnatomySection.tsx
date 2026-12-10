@@ -1,4 +1,4 @@
-import { ArrowRight, Check } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { OrangeRibbonBackdrop } from './OrangeRibbonBackdrop.tsx';
 import mainCotImg from '../assets/images/section view/Tufted Teak Bed with Quilted Mattress.png';
@@ -38,12 +38,6 @@ const DETAIL_CARDS = [
     valueSmall: true,
     alt: '18 mm layered plywood base corner close-up',
   },
-];
-
-const CENTER_BAR_RULES = [
-  { size: '4 ft Bed', rule: 'No Center Bar' },
-  { size: '5 ft Bed', rule: '1 Center Bar' },
-  { size: '6 ft Bed', rule: '2 Center Bars' },
 ];
 
 export function CotAnatomySection({ onExploreCollection }: CotAnatomySectionProps) {
@@ -251,38 +245,6 @@ export function CotAnatomySection({ onExploreCollection }: CotAnatomySectionProp
             </motion.div>
           ))}
         </div>
-
-        {/* Full-Width Green Spec Banner */}
-        <motion.div
-          {...fade(0.1)}
-          className="rounded-2xl sm:rounded-full bg-[#1F3A2E] text-white px-4 sm:px-5 py-3 flex items-center justify-center gap-2.5 text-center shadow-sm"
-        >
-          <span className="w-5 h-5 rounded-full border border-[#F5C56B]/60 flex items-center justify-center shrink-0">
-            <Check className="w-3 h-3 text-[#F5C56B]" aria-hidden="true" />
-          </span>
-          <p className="text-xs sm:text-sm font-semibold tracking-wide">
-            Full Bed Base: 18 mm Plywood with Bottom Cross Support (4 Cross Bars)
-          </p>
-        </motion.div>
-
-        {/* Bottom 3-Column Bed Size & Center Bar Rule */}
-        <motion.div
-          {...fade(0.15)}
-          className="rounded-2xl sm:rounded-full border border-[#D8CBB8] bg-[#FAF6EE] px-4 py-2.5 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#D8CBB8]"
-        >
-          {CENTER_BAR_RULES.map((item) => (
-            <div
-              key={item.size}
-              className="flex items-center justify-center gap-2 py-2 sm:py-0 px-3 text-xs sm:text-sm"
-            >
-              <span className="px-3 py-1 rounded-full bg-[#1F3A2E] text-white font-semibold">
-                {item.size}
-              </span>
-              <span className="text-[#7A6348]">—</span>
-              <span className="font-semibold text-[#B91C1C]">{item.rule}</span>
-            </div>
-          ))}
-        </motion.div>
       </div>
     </section>
   );

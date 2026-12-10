@@ -435,6 +435,10 @@ export default function App() {
               currentUserPhone={currentUser?.phone}
               onToggleWishlist={handleToggleWishlist}
               onNavigateProducts={() => handleNavigate('storefront')}
+              onNavigateCollection={(col) => {
+                setStorefrontCollection(col);
+                handleNavigate('storefront');
+              }}
               onNavigateAbout={() => handleNavigate('about')}
               onNavigateContact={() => handleNavigate('contact')}
               onSelectProduct={handleOpenProduct}

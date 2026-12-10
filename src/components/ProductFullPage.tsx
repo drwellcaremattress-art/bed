@@ -126,15 +126,6 @@ export function ProductFullPage({
 
   if (!selectedVariant) return null;
 
-  const specs = product.specs || {
-    headSideHeightIn: '40"',
-    legSideHeightIn: '20"',
-    sideBarSize: '5" × 2"',
-    legThickness: '4" × 4"',
-    baseSpec: '18 mm Solid Timber Slats / Deck Base',
-    crossBarsCount: 4,
-  };
-
   const widthRule = getFeetWidthGroup(selectedVariant.sizeLabel);
   const alreadyInBag = cartQuantitiesByVariant[selectedVariant.id] || 0;
   const remainingAvailable = Math.max(0, selectedVariant.stockQuantity - alreadyInBag);
@@ -315,39 +306,6 @@ export function ProductFullPage({
               >
                 <Maximize2 className="w-4 h-4" aria-hidden="true" />
               </button>
-
-              {/* Structural Dimension Callouts on Primary Wood Image */}
-              {activeImage === woodImageUrl && (
-                <>
-                  <div className="hidden sm:block absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#143326] to-[#0D231A] text-white text-center shadow-lg border border-[#D4A14A]/70">
-                    <p className="text-[9px] text-white/85 leading-tight">Head Size</p>
-                    <p className="font-mono text-sm font-bold text-[#F5C56B] mt-0.5">
-                      {specs.headSideHeightIn}
-                    </p>
-                  </div>
-
-                  <div className="hidden sm:block absolute left-[24%] bottom-3 pointer-events-none px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#143326] to-[#0D231A] text-white text-center shadow-lg border border-[#D4A14A]/70">
-                    <p className="text-[9px] text-white/85 leading-tight">Side Box</p>
-                    <p className="font-mono text-xs font-bold text-[#F5C56B]">
-                      {specs.sideBarSize}
-                    </p>
-                  </div>
-
-                  <div className="hidden sm:block absolute left-[52%] bottom-3 pointer-events-none px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#143326] to-[#0D231A] text-white text-center shadow-lg border border-[#D4A14A]/70">
-                    <p className="text-[9px] text-white/85 leading-tight">Leg Thickness</p>
-                    <p className="font-mono text-xs font-bold text-[#F5C56B]">
-                      {specs.legThickness}
-                    </p>
-                  </div>
-
-                  <div className="hidden sm:block absolute right-3 bottom-1/4 pointer-events-none px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#143326] to-[#0D231A] text-white text-center shadow-lg border border-[#D4A14A]/70">
-                    <p className="text-[9px] text-white/85 leading-tight">Leg Size</p>
-                    <p className="font-mono text-sm font-bold text-[#F5C56B] mt-0.5">
-                      {specs.legSideHeightIn}
-                    </p>
-                  </div>
-                </>
-              )}
             </div>
 
             {/* Clean Aligned Horizontal Gallery Thumbnails */}
