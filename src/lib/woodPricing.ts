@@ -1,4 +1,11 @@
-import type { BedSize, BedVariant, PlatformChoice, WoodBedProduct, WoodChoice } from '../types/inventory.ts';
+import {
+  normalizeBedCollection,
+  type BedSize,
+  type BedVariant,
+  type PlatformChoice,
+  type WoodBedProduct,
+  type WoodChoice,
+} from '../types/inventory.ts';
 
 export interface WoodSpecInfo {
   label: WoodChoice;
@@ -85,10 +92,38 @@ export function getFullWoodExtraCents(
     : WOOD_OPTIONS['Mahogany Wood'].fullWoodExtraCents;
 }
 
+const SIZE_SORT_ORDER: Record<BedSize, number> = {
+  Single: 0,
+  Diwan: 1,
+  Queen: 2,
+  King: 3,
+  'Super King': 4,
+};
+
+/** Display friendly size name (shows 'Double' for 'Diwan'). */
+export function formatSizeDisplayLabel(size: BedSize): string {
+  return size === 'Diwan' ? 'Double' : size;
+}
+
+export function sortVariantsBySize(variants: BedVariant[]): BedVariant[] {
+  return [...variants].sort(
+    (a, b) => (SIZE_SORT_ORDER[a.sizeLabel] ?? 99) - (SIZE_SORT_ORDER[b.sizeLabel] ?? 99)
+  );
+}
+
 export function getVariantsForWood(product: WoodBedProduct, woodChoice: WoodChoice): BedVariant[] {
+  if (normalizeBedCollection(product.collection) !== 'Solid') {
+    const bySize = new Map<BedSize, BedVariant>();
+    for (const v of product.variants) {
+      if (!bySize.has(v.sizeLabel)) {
+        bySize.set(v.sizeLabel, v);
+      }
+    }
+    return sortVariantsBySize(Array.from(bySize.values()));
+  }
   const matched = product.variants.filter((v) => v.woodChoice === woodChoice);
-  if (matched.length > 0) return matched;
-  return product.variants.filter((v) => !v.woodChoice);
+  if (matched.length > 0) return sortVariantsBySize(matched);
+  return sortVariantsBySize(product.variants.filter((v) => !v.woodChoice));
 }
 
 export function computeProductVariantPriceCents(
@@ -168,6 +203,30 @@ export function collectProductPhotos(
     result.push(clean);
   }
   return result;
+}
+
+/** Map cot size label to display width group, cot dimensions, and center support bar count. */
+export function getFeetWidthGroup(size: BedSize): {
+  feetLabel: string;
+  dimLabel: string;
+  centerBarsText: string;
+} {
+  switch (size) {
+    case 'Single':
+      return { feetLabel: '3 ft Bed', dimLabel: '75" × 36"', centerBarsText: 'No Center Bar' };
+    case 'Diwan':
+      return { feetLabel: '4 ft Bed', dimLabel: '75" × 48"', centerBarsText: 'No Center Bar' };
+    case 'Queen':
+      return { feetLabel: '5 ft Bed', dimLabel: '75" × 60"', centerBarsText: '1 Center Bar' };
+    case 'King':
+    case 'Super King':
+    default:
+      return {
+        feetLabel: size === 'Super King' ? '6.5 ft Bed' : '6 ft Bed',
+        dimLabel: size === 'Super King' ? '84" × 78"' : '75" × 72"',
+        centerBarsText: '2 Center Bars',
+      };
+  }
 }
 
 /** Promote nextPrimary to imageUrl while keeping the old primary cleanly in galleryImages. */

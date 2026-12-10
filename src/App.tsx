@@ -5,9 +5,10 @@
 
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronRight, Leaf, LogOut, MapPin, Phone } from 'lucide-react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { Header, type ActivePage, type LowStockAlertItem } from './components/Header.tsx';
 import { HomePage } from './components/HomePage.tsx';
+import { OrangeRibbonBackdrop } from './components/OrangeRibbonBackdrop.tsx';
 import { ProductsPage } from './components/ProductsPage.tsx';
 import { CartDrawer } from './components/CartDrawer.tsx';
 import { getCurrentCustomer, logoutCustomer, saveCustomerOrder, type CustomerUser } from './lib/customerAuth.ts';
@@ -27,17 +28,18 @@ const DealerPortalView = lazy(() => import('./components/DealerPortalView.tsx').
 const EmployeePortalView = lazy(() => import('./components/EmployeePortalView.tsx').then((m) => ({ default: m.EmployeePortalView })));
 const AdminLoginPage = lazy(() => import('./components/AdminLoginPage.tsx').then((m) => ({ default: m.AdminLoginPage })));
 const LegalPage = lazy(() => import('./components/LegalPage.tsx').then((m) => ({ default: m.LegalPage })));
-import type {
-  BedSize,
-  BedVariant,
-  CartItem,
-  MattressProduct,
-  MattressVariant,
-  Order,
-  PlatformChoice,
-  StockMovement,
-  WoodBedProduct,
-  WoodChoice,
+import {
+  normalizeBedCollection,
+  type BedSize,
+  type BedVariant,
+  type CartItem,
+  type MattressProduct,
+  type MattressVariant,
+  type Order,
+  type PlatformChoice,
+  type StockMovement,
+  type WoodBedProduct,
+  type WoodChoice,
 } from './types/inventory.ts';
 import {
   computeProductVariantPriceCents,
@@ -76,7 +78,9 @@ function loadInitialCart(): CartItem[] {
 }
 
 export default function App() {
+  const shouldReduceMotion = useReducedMotion();
   const [activePage, setActivePage] = useState<ActivePage>('home');
+  const [storefrontCollection, setStorefrontCollection] = useState<'All' | import('./types/inventory.ts').BedCollection>('All');
   const [products, setProducts] = useState<WoodBedProduct[]>(() => storeApi.getCachedProducts());
   const [mattresses, setMattresses] = useState<MattressProduct[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -258,17 +262,29 @@ export default function App() {
     product: WoodBedProduct,
     variant: BedVariant,
     quantity: number,
-    options?: { woodChoice: WoodChoice; platformChoice: PlatformChoice }
+    options?: { woodChoice?: WoodChoice; platformChoice?: PlatformChoice }
   ) => {
-    const woodChoice = options?.woodChoice ?? defaultWoodForProduct(product.woodSpecies);
-    const platformChoice = options?.platformChoice ?? 'Plywood Platform';
-    const unitPriceCents = computeProductVariantPriceCents(
-      product,
-      variant,
-      woodChoice,
-      platformChoice
-    );
-    const woodImageUrl = resolveWoodImageUrl(product, woodChoice);
+    const isSolidWood = normalizeBedCollection(product.collection) === 'Solid';
+    const woodChoice = isSolidWood
+      ? options?.woodChoice ?? defaultWoodForProduct(product.woodSpecies)
+      : undefined;
+    const platformChoice = isSolidWood
+      ? options?.platformChoice ?? 'Plywood Platform'
+      : undefined;
+    const unitPriceCents =
+      isSolidWood && woodChoice && platformChoice
+        ? computeProductVariantPriceCents(
+            product,
+            variant,
+            woodChoice,
+            platformChoice
+          )
+        : variant.priceCents;
+    const woodImageUrl =
+      isSolidWood && woodChoice
+        ? resolveWoodImageUrl(product, woodChoice)
+        : product.imageUrl;
+    const displayWoodSpecies = woodChoice ?? product.woodSpecies;
     setCart((prev) => {
       const existing = prev.find((i) => i.variantId === variant.id);
       if (existing) {
@@ -280,7 +296,7 @@ export default function App() {
               quantity: clamped,
               woodChoice,
               platformChoice,
-              woodSpecies: woodChoice,
+              woodSpecies: displayWoodSpecies,
               imageUrl: woodImageUrl,
               unitPriceCents,
             }
@@ -291,7 +307,7 @@ export default function App() {
         productId: product.id,
         variantId: variant.id,
         productName: product.name,
-        woodSpecies: woodChoice,
+        woodSpecies: displayWoodSpecies,
         woodChoice,
         platformChoice,
         sizeLabel: variant.sizeLabel,
@@ -386,8 +402,16 @@ export default function App() {
         cartCount={totalBagCount}
         wishlistCount={savedProducts.length}
         currentUserName={currentUser?.name}
+        products={products}
         lowStockAlerts={lowStockAlerts}
-        onNavigate={handleNavigate}
+        onNavigate={(page) => {
+          if (page === 'storefront') setStorefrontCollection('All');
+          handleNavigate(page);
+        }}
+        onNavigateCollection={(col) => {
+          setStorefrontCollection(col);
+          handleNavigate('storefront');
+        }}
         onSelectProduct={handleOpenProduct}
         onOpenCart={() => setCartOpen(true)}
       />
@@ -414,8 +438,21 @@ export default function App() {
               onNavigateAbout={() => handleNavigate('about')}
               onNavigateContact={() => handleNavigate('contact')}
               onSelectProduct={handleOpenProduct}
-              onAddComboToCart={({ product, variant, mattress, mattressVariant, size }) => {
-                handleAddToCart(product, variant, 1);
+              onAddComboToCart={({
+                product,
+                variant,
+                mattress,
+                mattressVariant,
+                size,
+                woodChoice,
+                platformChoice,
+              }) => {
+                handleAddToCart(
+                  product,
+                  variant,
+                  1,
+                  woodChoice && platformChoice ? { woodChoice, platformChoice } : undefined
+                );
                 handleAddMattressToCart(mattress, mattressVariant, size);
               }}
             />
@@ -442,6 +479,7 @@ export default function App() {
               loading={loading}
               error={error}
               wishlistIds={wishlistIds}
+              initialCollection={storefrontCollection}
               onToggleWishlist={handleToggleWishlist}
               onSelectProduct={handleOpenProduct}
               onRetry={loadAllData}
@@ -576,53 +614,78 @@ export default function App() {
       </main>
 
       {/* FOOTER */}
-      <footer className="relative overflow-hidden bg-gradient-to-br from-[#D95B00] via-[#F58220] to-[#C84E00] text-white border-t border-white/25">
-        {/* Subtle radial spotlight */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.18),transparent_60%)]"
-        />
+      <footer className="relative overflow-hidden bg-white text-[#18181B] border-t border-[#F3E5D4]">
+        <OrangeRibbonBackdrop variant="flipped" />
 
         {/* Subtle bottom-left solid wood cot watermark */}
         <img
           src="/src/assets/images/tn_mahogany_diwan_1795072558300.jpg"
           alt=""
           aria-hidden="true"
-          className="pointer-events-none hidden lg:block absolute -left-8 bottom-0 w-72 h-44 object-cover opacity-20 mix-blend-luminosity [mask-image:linear-gradient(to_right,black,transparent)]"
+          className="pointer-events-none hidden lg:block absolute -left-8 bottom-0 w-72 h-44 object-cover opacity-10 mix-blend-multiply [mask-image:linear-gradient(to_right,black,transparent)]"
         />
 
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 pb-8">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-10 lg:gap-0 items-start">
-            {/* Left Column: Gold Tree Emblem & Brand */}
-            <div className="md:col-span-5 lg:pr-10">
-              <div className="inline-flex flex-col items-start">
-                <div className="flex items-center gap-3 mb-3">
-                  <img
-                    src="/logo.png"
-                    alt="Teak-In-Furniture logo"
-                    className="w-16 h-16 object-contain rounded-xl bg-white p-1.5 shadow-sm"
-                  />
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 sm:pt-14 pb-8">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-6 lg:gap-0 items-start">
+            {/* Left Column: 3D Animated Logo & Brand */}
+            <div className="md:col-span-5 lg:pr-10 flex flex-col items-center text-center md:items-start md:text-left">
+              <div className="inline-flex flex-col items-center md:items-start">
+                <div className="mb-4 [perspective:950px]">
+                  <motion.div
+                    animate={
+                      shouldReduceMotion
+                        ? undefined
+                        : {
+                            rotateY: [-7, 7, -7],
+                            rotateX: [4, -4, 4],
+                            y: [0, -5, 0],
+                          }
+                    }
+                    transition={
+                      shouldReduceMotion
+                        ? undefined
+                        : {
+                            duration: 5.5,
+                            repeat: Infinity,
+                            ease: 'easeInOut',
+                          }
+                    }
+                    whileHover={
+                      shouldReduceMotion
+                        ? undefined
+                        : { scale: 1.07, rotateY: 14, rotateX: -6 }
+                    }
+                    className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-gradient-to-br from-white via-[#FFFDFB] to-[#FFF4E8] border-2 border-[#EA580C]/45 p-2.5 shadow-[0_22px_45px_-14px_rgba(234,88,12,0.42),0_4px_12px_rgba(0,0,0,0.06)] [transform-style:preserve-3d]"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -inset-1 rounded-[20px] bg-gradient-to-tr from-[#EA580C]/20 via-transparent to-[#FDBA74]/30 blur-md -z-10"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-3 top-1.5 h-px bg-gradient-to-r from-transparent via-white to-transparent"
+                    />
+                    <img
+                      src="/logo.png"
+                      alt="Teak-In-Furniture logo"
+                      className="w-full h-full object-contain drop-shadow-[0_6px_12px_rgba(234,88,12,0.18)]"
+                    />
+                  </motion.div>
                 </div>
-                <p className="font-serif text-3xl sm:text-4xl font-semibold text-white tracking-tight">
+                <p className="font-serif text-3xl sm:text-4xl font-semibold text-[#EA580C] tracking-tight">
                   Teak-In-Furnitures
                 </p>
-                <div className="w-28 h-px bg-gradient-to-r from-white/80 to-transparent my-3" aria-hidden="true" />
-                <p className="text-sm font-medium text-white">
-                  Pollachi &amp; Karaikudi Timber Guild
-                </p>
-                <p className="text-xs italic text-white/75 mt-1">
-                  Solid wood cots only. Tamil Nadu since 1962.
-                </p>
+                <div className="w-28 h-px bg-gradient-to-r from-[#EA580C] to-transparent my-3 mx-auto md:mx-0" aria-hidden="true" />
               </div>
             </div>
 
             {/* Middle Column: Navigate */}
-            <div className="md:col-span-3 lg:border-l lg:border-white/12 lg:px-10">
-              <p className="text-xs font-serif tracking-[0.22em] text-white/90 uppercase">
+            <div className="md:col-span-3 lg:border-l lg:border-[#F3E5D4] lg:px-10 text-center md:text-left">
+              <p className="text-xs font-serif font-semibold tracking-[0.22em] text-[#EA580C] uppercase">
                 Navigate
               </p>
-              <div className="w-8 h-px bg-[#D4A14A] mt-2 mb-5" aria-hidden="true" />
-              <div className="flex flex-col gap-2.5 text-sm text-white/80">
+              <div className="w-8 h-px bg-[#EA580C] mt-2 mb-5 mx-auto md:mx-0" aria-hidden="true" />
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:flex md:flex-col gap-2.5 text-sm text-[#3F3F46] justify-items-center md:justify-items-start">
                 {([
                   ['home', 'Home'],
                   ['storefront', 'Collection'],
@@ -635,10 +698,10 @@ export default function App() {
                     key={page}
                     type="button"
                     onClick={() => handleNavigate(page)}
-                    className="group inline-flex items-center gap-2 text-left hover:text-[#F5C56B] transition-colors cursor-pointer"
+                    className="group inline-flex items-center gap-2 text-left hover:text-[#EA580C] transition-colors cursor-pointer"
                   >
                     <ChevronRight
-                      className="w-3.5 h-3.5 text-[#D4A14A] group-hover:translate-x-0.5 transition-transform"
+                      className="w-3.5 h-3.5 text-[#EA580C] group-hover:translate-x-0.5 transition-transform"
                       aria-hidden="true"
                     />
                     <span>{label}</span>
@@ -648,24 +711,24 @@ export default function App() {
             </div>
 
             {/* Right Column: Address */}
-            <div className="md:col-span-4 lg:border-l lg:border-white/12 lg:pl-10">
-              <p className="text-xs font-serif tracking-[0.22em] text-white/90 uppercase">
+            <div className="md:col-span-4 lg:border-l lg:border-[#F3E5D4] lg:pl-10">
+              <p className="text-xs font-serif font-semibold tracking-[0.22em] text-[#EA580C] uppercase text-center md:text-left">
                 Address
               </p>
-              <div className="w-8 h-px bg-[#D4A14A] mt-2 mb-5" aria-hidden="true" />
+              <div className="w-8 h-px bg-[#EA580C] mt-2 mb-5 mx-auto md:mx-0" aria-hidden="true" />
               <div className="space-y-3">
-                <div className="rounded-xl border border-[#D4A14A]/35 bg-white/5 backdrop-blur-xs px-4 py-3.5 flex items-start gap-3 hover:border-[#D4A14A]/65 transition-colors">
-                  <MapPin className="w-4 h-4 text-[#D4A14A] shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="rounded-xl border border-[#FED7AA] bg-[#FFF9F2]/90 backdrop-blur-xs px-4 py-3.5 flex items-start gap-3 hover:border-[#EA580C] transition-colors shadow-2xs text-left">
+                  <MapPin className="w-4 h-4 text-[#EA580C] shrink-0 mt-0.5" aria-hidden="true" />
                   <div className="text-xs sm:text-sm space-y-1.5">
-                    <p className="font-semibold text-white tracking-wide">VKS ENTERPRISES</p>
-                    <p className="text-white/85 leading-relaxed">
+                    <p className="font-semibold text-[#18181B] tracking-wide">VKS ENTERPRISES</p>
+                    <p className="text-[#57534E] leading-relaxed">
                       No:551, sivapragasam nagar, surapet, Chennai-600066
                     </p>
                     <a
                       href="tel:+919443000011"
-                      className="inline-flex items-center gap-1.5 text-xs text-white/75 hover:text-[#F5C56B] transition-colors pt-0.5"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#EA580C] hover:text-[#C2410C] transition-colors pt-0.5"
                     >
-                      <Phone className="w-3 h-3 text-[#D4A14A]" aria-hidden="true" />
+                      <Phone className="w-3 h-3 text-[#EA580C]" aria-hidden="true" />
                       <span>+91 94430 00011</span>
                     </a>
                   </div>
@@ -674,31 +737,31 @@ export default function App() {
             </div>
           </div>
 
-          {/* Ornamented Gold Divider */}
+          {/* Ornamented Orange Divider */}
           <div className="mt-10 mb-5 flex items-center gap-4">
-            <div className="h-px flex-1 bg-gradient-to-r from-transparent via-[#D4A14A]/60 to-[#D4A14A]/80" />
-            <div className="flex items-center gap-2 text-[#D4A14A]">
-              <span className="w-1 h-1 rounded-full bg-[#D4A14A]" />
+            <div className="h-px flex-1 bg-gradient-to-r from-transparent via-[#EA580C]/40 to-[#EA580C]/70" />
+            <div className="flex items-center gap-2 text-[#EA580C]">
+              <span className="w-1 h-1 rounded-full bg-[#EA580C]" />
               <Leaf className="w-4 h-4" aria-hidden="true" />
-              <span className="w-1 h-1 rounded-full bg-[#D4A14A]" />
+              <span className="w-1 h-1 rounded-full bg-[#EA580C]" />
             </div>
-            <div className="h-px flex-1 bg-gradient-to-l from-transparent via-[#D4A14A]/60 to-[#D4A14A]/80" />
+            <div className="h-px flex-1 bg-gradient-to-l from-transparent via-[#EA580C]/40 to-[#EA580C]/70" />
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-white/60">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#57534E] text-center sm:text-left">
             <p>© 2026 Teak-In-Furnitures. All rights reserved.</p>
-            <div className="flex flex-wrap items-center gap-4">
-              <button type="button" onClick={() => handleNavigate('privacy')} className="hover:text-[#F5C56B] transition-colors cursor-pointer">
+            <div className="flex flex-wrap items-center justify-center gap-4">
+              <button type="button" onClick={() => handleNavigate('privacy')} className="hover:text-[#EA580C] transition-colors cursor-pointer">
                 Privacy Policy
               </button>
-              <button type="button" onClick={() => handleNavigate('terms')} className="hover:text-[#F5C56B] transition-colors cursor-pointer">
+              <button type="button" onClick={() => handleNavigate('terms')} className="hover:text-[#EA580C] transition-colors cursor-pointer">
                 Terms of Service
               </button>
-              <button type="button" onClick={() => handleNavigate('warranty')} className="hover:text-[#F5C56B] transition-colors cursor-pointer">
+              <button type="button" onClick={() => handleNavigate('warranty')} className="hover:text-[#EA580C] transition-colors cursor-pointer">
                 Policy
               </button>
             </div>
-            <p className="italic text-white/65">
+            <p className="italic text-[#57534E]">
               Handcrafted in Tamil Nadu — no veneers, no MDF, no shortcuts.
             </p>
           </div>
@@ -706,36 +769,35 @@ export default function App() {
           {/* Merged Kinetic Brand Wordmark */}
           <div
             aria-label="Teak-In-Furniture brand wordmark"
-            className="mt-8 pt-4 select-none overflow-hidden text-center"
+            className="mt-8 py-4 select-none overflow-x-clip text-center"
           >
             <div
-              className="flex items-baseline justify-center flex-nowrap whitespace-nowrap font-sans font-semibold tracking-[-0.04em] leading-none text-white/90"
-              style={{ fontSize: 'clamp(2.1rem, 8.2vw, 7.75rem)' }}
+              className="flex items-baseline justify-center flex-nowrap whitespace-nowrap font-sans font-semibold tracking-[-0.04em] leading-none text-[#EA580C]"
+              style={{ fontSize: 'clamp(1.65rem, 8.2vw, 7.75rem)' }}
             >
               {Array.from('Teak-In-Furniture').map((char, idx) => {
                 const baseY = idx % 3 === 0 ? -4 : idx % 3 === 1 ? 3 : -1;
                 const baseRotate = idx % 2 === 0 ? -1.5 : 1.5;
                 const isAccent = char === '-';
+                const baseColor = isAccent ? '#F97316' : '#EA580C';
                 return (
                   <motion.span
                     key={`${char}-${idx}`}
-                    initial={{ opacity: 0, y: 24, rotate: baseRotate * 2 }}
-                    whileInView={{ opacity: 1, y: baseY, rotate: baseRotate }}
-                    viewport={{ once: true, amount: 0.3 }}
+                    initial={{ opacity: 1, y: baseY, rotate: baseRotate, color: baseColor }}
+                    animate={{ opacity: 1, y: baseY, rotate: baseRotate, color: baseColor }}
                     whileHover={{
                       y: -14,
                       rotate: idx % 2 === 0 ? -6 : 6,
                       scale: 1.08,
-                      color: '#FFFFFF',
+                      color: '#C2410C',
                     }}
                     transition={{
                       type: 'spring',
                       stiffness: 320,
                       damping: 18,
-                      delay: idx * 0.02,
                     }}
-                    className={`inline-block cursor-default transition-colors ${isAccent ? 'text-white/75 mx-[0.02em]' : ''
-                      }`}
+                    className={`inline-block cursor-default ${isAccent ? 'mx-[0.02em]' : ''}`}
+                    style={{ color: baseColor }}
                   >
                     {char}
                   </motion.span>
@@ -744,8 +806,8 @@ export default function App() {
             </div>
           </div>
 
-          <p className="mt-6 text-center text-xs text-white/80">
-            Design by <span className="font-semibold text-white">bnytechnologies</span>
+          <p className="mt-6 text-center text-xs text-[#57534E]">
+            Design by <span className="font-semibold text-[#EA580C]">bnytechnologies</span>
           </p>
         </div>
       </footer>

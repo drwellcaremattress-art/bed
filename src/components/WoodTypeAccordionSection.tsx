@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ArrowRight, Layers, ShieldCheck, TreePine } from 'lucide-react';
+import { OrangeRibbonBackdrop } from './OrangeRibbonBackdrop.tsx';
 import { ResilientImage } from './ResilientImage.tsx';
 
 interface WoodTypeAccordionSectionProps {
@@ -46,9 +47,10 @@ export function WoodTypeAccordionSection({ onExploreCollection }: WoodTypeAccord
     <section
       id="wood-craft-accordion"
       aria-label="Hybrid Wood vs Solid Wood"
-      className="bg-[#FAF6EE] border-b border-[#E6DFD3]"
+      className="relative overflow-hidden bg-white border-b border-[#F3E5D4]"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20">
+      <OrangeRibbonBackdrop variant="flipped" />
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8 sm:mb-10">
           <div>
             <p className="inline-flex items-center gap-2 text-xs font-mono tracking-[0.2em] text-[#A6752A] uppercase mb-2">

@@ -19,6 +19,7 @@ import {
 import { ResilientImage } from './ResilientImage.tsx';
 import { CotAnatomySection } from './CotAnatomySection.tsx';
 import { CotMattressComboSection } from './CotMattressComboSection.tsx';
+import { OrangeRibbonBackdrop } from './OrangeRibbonBackdrop.tsx';
 import { ReclinerSection } from './ReclinerSection.tsx';
 import { UpholsteryCategoriesSection } from './UpholsteryCategoriesSection.tsx';
 import { WoodTypeAccordionSection } from './WoodTypeAccordionSection.tsx';
@@ -169,6 +170,8 @@ interface HomePageProps {
     mattress: MattressProduct;
     mattressVariant: MattressVariant;
     size: BedSize;
+    woodChoice?: import('../types/inventory.ts').WoodChoice;
+    platformChoice?: import('../types/inventory.ts').PlatformChoice;
   }) => void;
 }
 
@@ -351,12 +354,12 @@ export function HomePage({
                 <span className="flex-1 h-px bg-[#E5C185]/65" aria-hidden="true" />
               </p>
 
-              <h1 className="font-['Playfair_Display',Georgia,serif] text-[2.7rem] sm:text-[3.5rem] xl:text-[4.1rem] font-bold text-[#FAF5ED] leading-[1.04] tracking-tight drop-shadow-[0_3px_14px_rgba(0,0,0,0.45)]">
+              <h1 className="font-['Playfair_Display',Georgia,serif] text-[2.15rem] sm:text-[3.5rem] xl:text-[4.1rem] font-bold text-[#FAF5ED] leading-[1.06] tracking-tight drop-shadow-[0_3px_14px_rgba(0,0,0,0.45)]">
                 {activeSlide.titleTop}
                 <span
                   className={`block italic font-semibold mt-1 ${
                     isEmeraldSlide
-                      ? 'text-[#F2BD5C] text-[1.85rem] sm:text-[2.35rem] xl:text-[2.65rem]'
+                      ? 'text-[#F2BD5C] text-[1.45rem] sm:text-[2.35rem] xl:text-[2.65rem]'
                       : 'text-[#EE922E]'
                   }`}
                 >
@@ -384,7 +387,7 @@ export function HomePage({
               <button
                 type="button"
                 onClick={onNavigateProducts}
-                className={`mt-7 inline-flex items-center gap-3 px-8 py-3.5 rounded-full text-sm sm:text-base font-semibold transition-all hover:-translate-y-0.5 cursor-pointer whitespace-nowrap ${
+                className={`mt-5 sm:mt-7 inline-flex items-center gap-2.5 sm:gap-3 px-6 sm:px-8 py-3 sm:py-3.5 rounded-full text-sm sm:text-base font-semibold transition-all hover:-translate-y-0.5 cursor-pointer whitespace-nowrap ${
                   isEmeraldSlide
                     ? 'bg-gradient-to-b from-[#F7D47A] via-[#DFA844] to-[#BD8226] hover:from-[#FCE08E] hover:to-[#C98E2E] text-[#1A130D] border border-[#FFF2BE]/90 shadow-[0_0_26px_rgba(223,168,68,0.55),inset_0_1px_1px_rgba(255,255,255,0.7)]'
                     : 'bg-gradient-to-b from-[#EE7820] via-[#CE520C] to-[#9F3604] hover:from-[#F48732] hover:to-[#B84007] text-white border border-[#FDBA74]/85 shadow-[0_0_26px_rgba(249,115,22,0.6),inset_0_1px_1px_rgba(255,244,209,0.72)]'
@@ -405,7 +408,7 @@ export function HomePage({
             onClick={() =>
               document.getElementById('combo-builder')?.scrollIntoView({ behavior: 'smooth' })
             }
-            className="relative self-start mt-1 sm:mt-2 w-[214px] sm:w-[238px] h-[284px] sm:h-[312px] drop-shadow-[0_22px_40px_rgba(0,0,0,0.62)] hover:scale-[1.03] transition-transform cursor-pointer shrink-0 flex flex-col justify-between text-center"
+            className="relative self-center lg:self-start mt-1 sm:mt-2 w-[178px] sm:w-[214px] lg:w-[238px] h-[232px] sm:h-[278px] lg:h-[312px] drop-shadow-[0_22px_40px_rgba(0,0,0,0.62)] hover:scale-[1.03] transition-transform cursor-pointer shrink-0 flex flex-col justify-between text-center"
           >
             <svg
               viewBox="0 0 210 280"
@@ -458,35 +461,35 @@ export function HomePage({
               />
             </svg>
 
-            <div className="relative z-10 flex-1 flex flex-col items-center justify-center pt-8 pb-2 px-4">
-              <p className="text-xs sm:text-sm font-semibold tracking-[0.22em] text-[#FDF5E6] uppercase">
+            <div className="relative z-10 flex-1 flex flex-col items-center justify-center pt-5 sm:pt-8 pb-1 sm:pb-2 px-3 sm:px-4">
+              <p className="text-[10px] sm:text-sm font-semibold tracking-[0.22em] text-[#FDF5E6] uppercase">
                 Up To
               </p>
-              <p className="font-['Playfair_Display',Georgia,serif] lining-nums text-[3.5rem] sm:text-[4.15rem] font-bold text-[#FDF5E6] leading-[0.98] tracking-tight my-1">
+              <p className="font-['Playfair_Display',Georgia,serif] lining-nums text-[2.65rem] sm:text-[3.5rem] lg:text-[4.15rem] font-bold text-[#FDF5E6] leading-[0.98] tracking-tight my-0.5 sm:my-1">
                 30%
               </p>
-              <p className="text-base sm:text-xl font-semibold tracking-[0.2em] text-[#FDF5E6] uppercase">
+              <p className="text-sm sm:text-xl font-semibold tracking-[0.2em] text-[#FDF5E6] uppercase">
                 Off
               </p>
             </div>
 
-            <div className="relative z-10 h-[112px] flex flex-col items-center justify-center px-4 pb-2">
+            <div className="relative z-10 h-[88px] sm:h-[104px] lg:h-[112px] flex flex-col items-center justify-center px-3 sm:px-4 pb-2">
               <p
-                className={`text-xs font-extrabold tracking-[0.14em] uppercase ${
+                className={`text-[10px] sm:text-xs font-extrabold tracking-[0.14em] uppercase ${
                   isEmeraldSlide ? 'text-[#0B2E20]' : 'text-[#5A2006]'
                 }`}
               >
                 + Extra
               </p>
               <p
-                className={`font-sans text-2xl sm:text-[1.6rem] font-extrabold leading-tight tabular-nums mt-0.5 ${
+                className={`font-sans text-lg sm:text-2xl lg:text-[1.6rem] font-extrabold leading-tight tabular-nums mt-0.5 ${
                   isEmeraldSlide ? 'text-[#0B2E20]' : 'text-[#6E1F05]'
                 }`}
               >
                 ₹5,000 OFF
               </p>
               <p
-                className={`text-xs font-semibold mt-0.5 ${
+                className={`text-[10px] sm:text-xs font-semibold mt-0.5 ${
                   isEmeraldSlide ? 'text-[#183C2D]' : 'text-[#4E2A12]'
                 }`}
               >
@@ -521,9 +524,9 @@ export function HomePage({
 
           <div className="w-full bg-black/45 backdrop-blur-md border-t border-white/15">
             <div
-              className={`max-w-4xl mx-auto px-4 py-3 grid ${
-                activeSlide.features.length === 4 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'
-              } divide-x divide-white/25 text-center text-white`}
+              className={`max-w-4xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3 grid ${
+                activeSlide.features.length === 4 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-1 sm:grid-cols-3'
+              } gap-y-2 sm:gap-y-0 divide-x-0 sm:divide-x divide-white/25 text-center text-white`}
             >
               {activeSlide.features.map((feat) => (
                 <div key={feat.label} className="flex items-center justify-center gap-2 px-2 py-0.5">
@@ -570,8 +573,9 @@ export function HomePage({
 
       {/* ── FEATURED BEDS MARQUEE (ALL PRODUCTS) ─────────────── */}
       {!loading && showcaseProducts.length > 0 && (
-        <section className="py-16 sm:py-24 overflow-hidden bg-[#FAFAF8]">
-          <div className="max-w-7xl mx-auto px-6 sm:px-10 lg:px-16 mb-10 flex items-end justify-between gap-6">
+        <section className="relative py-16 sm:py-24 overflow-hidden bg-white border-b border-[#F3E5D4]">
+          <OrangeRibbonBackdrop variant="flipped" />
+          <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-10 lg:px-16 mb-8 sm:mb-10 flex items-end justify-between gap-6">
             <div>
               <p className="text-xs font-mono tracking-[0.2em] text-[#C9924A] uppercase mb-2">
                 Complete Collection · {showcaseProducts.length} Designs
@@ -593,7 +597,7 @@ export function HomePage({
           </div>
 
           {shouldReduceMotion || showcaseProducts.length <= 2 ? (
-            <div className="max-w-7xl mx-auto px-6 sm:px-10 lg:px-16 grid sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
+            <div className="relative z-10 max-w-7xl mx-auto px-6 sm:px-10 lg:px-16 grid sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
               {showcaseProducts.map((product, i) => (
                 <ProductCard
                   key={product.id}
@@ -606,13 +610,13 @@ export function HomePage({
               ))}
             </div>
           ) : (
-            <div className="relative overflow-hidden">
+            <div className="relative z-10 overflow-hidden">
               <div
                 className="animate-marquee items-stretch gap-6 px-3"
                 style={{ animationDuration: `${Math.max(38, showcaseProducts.length * 4.5)}s` }}
               >
                 {[...showcaseProducts, ...showcaseProducts].map((product, i) => (
-                  <div key={`${product.id}-${i}`} className="w-[300px] sm:w-[335px] shrink-0">
+                  <div key={`${product.id}-${i}`} className="w-[265px] sm:w-[335px] shrink-0">
                     <ProductCard
                       product={product}
                       index={i % showcaseProducts.length}
@@ -626,7 +630,7 @@ export function HomePage({
             </div>
           )}
 
-          <div className="mt-10 text-center sm:hidden">
+          <div className="relative z-10 mt-10 text-center sm:hidden">
             <button
               type="button"
               onClick={onNavigateProducts}
@@ -689,25 +693,32 @@ export function HomePage({
       </section> */}
 
       {/* ── PILLARS ──────────────────────────────────────────── */}
-      <section className="max-w-7xl mx-auto px-6 sm:px-10 lg:px-16 py-20 sm:py-28">
-        <motion.div {...fade()} className="text-center mb-14">
-          <p className="text-xs font-mono tracking-[0.2em] text-[#C9924A] uppercase mb-2">
-            Our Guarantees
-          </p>
-          <h2 className="font-serif text-4xl sm:text-5xl font-semibold text-[#18181B]">
-            Why Teak-In-Furnitures
-          </h2>
-        </motion.div>
-        <div className="grid sm:grid-cols-3 gap-8 lg:gap-12">
-          {PILLARS.map((p, i) => (
-            <motion.div key={p.title} {...fade(i * 0.1)} className="text-center">
-              <div className="w-14 h-14 rounded-2xl bg-[#1F3A2E]/8 flex items-center justify-center mx-auto mb-5">
-                <p.icon className="w-6 h-6 text-[#1F3A2E]" aria-hidden="true" />
-              </div>
-              <h3 className="font-serif text-xl font-semibold text-[#18181B] mb-2">{p.title}</h3>
-              <p className="text-sm text-[#57534E] leading-relaxed">{p.body}</p>
-            </motion.div>
-          ))}
+      <section className="relative overflow-hidden bg-white border-t border-[#F3E5D4]">
+        <OrangeRibbonBackdrop variant="flipped" />
+        <div className="relative z-10 max-w-7xl mx-auto px-6 sm:px-10 lg:px-16 py-20 sm:py-28">
+          <motion.div {...fade()} className="text-center mb-14">
+            <p className="text-xs font-mono tracking-[0.2em] text-[#EA580C] uppercase mb-2">
+              Our Guarantees
+            </p>
+            <h2 className="font-serif text-4xl sm:text-5xl font-semibold text-[#18181B]">
+              Why Teak-In-Furnitures
+            </h2>
+          </motion.div>
+          <div className="grid sm:grid-cols-3 gap-6 lg:gap-8">
+            {PILLARS.map((p, i) => (
+              <motion.div
+                key={p.title}
+                {...fade(i * 0.1)}
+                className="text-center rounded-3xl bg-white/95 border border-[#F3E5D4] p-7 shadow-[0_14px_34px_-18px_rgba(234,88,12,0.18)]"
+              >
+                <div className="w-14 h-14 rounded-2xl bg-[#FFF4E8] border border-[#FED7AA] flex items-center justify-center mx-auto mb-5">
+                  <p.icon className="w-6 h-6 text-[#EA580C]" aria-hidden="true" />
+                </div>
+                <h3 className="font-serif text-xl font-semibold text-[#18181B] mb-2">{p.title}</h3>
+                <p className="text-sm text-[#57534E] leading-relaxed">{p.body}</p>
+              </motion.div>
+            ))}
+          </div>
         </div>
       </section>
 
@@ -732,7 +743,7 @@ export function HomePage({
             {[...getHighlightReviews(), ...getHighlightReviews()].map((rev, i) => (
               <article
                 key={`${rev.id}-${i}`}
-                className="w-[320px] sm:w-[370px] shrink-0 bg-white/8 border border-white/12 rounded-2xl p-6 flex flex-col justify-between backdrop-blur-xs"
+                className="w-[272px] sm:w-[370px] shrink-0 bg-white/8 border border-white/12 rounded-2xl p-5 sm:p-6 flex flex-col justify-between backdrop-blur-xs"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-3">
@@ -760,8 +771,9 @@ export function HomePage({
       </section>
 
       {/* ── FINAL CTA SHOWCASE BANNER ────────────────────────── */}
-      <section className="relative overflow-hidden bg-gradient-to-r from-[#FAF6EE] via-[#FDFBF7] to-[#FAF3E6] border-t border-[#E6DFD3]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20">
+      <section className="relative overflow-hidden bg-white border-t border-[#F3E5D4]">
+        <OrangeRibbonBackdrop variant="default" />
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
             {/* Left: Sunlit Solid Teak Cot Showcase */}
             <motion.div {...fade()} className="lg:col-span-6">
@@ -793,7 +805,7 @@ export function HomePage({
               </p>
 
               {/* 4-Column Guarantee Strip */}
-              <div className="pt-2 pb-2 grid grid-cols-2 sm:grid-cols-4 gap-3 divide-y sm:divide-y-0 sm:divide-x divide-[#E2D6C5]">
+              <div className="pt-2 pb-2 grid grid-cols-2 sm:grid-cols-4 gap-3 gap-y-4 sm:gap-y-0 sm:divide-x divide-[#E2D6C5]">
                 {[
                   { icon: Leaf, line1: '100%', line2: 'Solid Teak Wood' },
                   { icon: ShieldCheck, line1: 'Long-Lasting', line2: 'Durability' },

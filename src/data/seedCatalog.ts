@@ -17,6 +17,71 @@ function buildDualImageCot(spec: {
   mahoganyKingCents: number;
   createdAt: string;
 }): WoodBedProduct {
+  const roundTo500 = (cents: number) => Math.round(cents / 50000) * 50000;
+  const teakSingleCents = roundTo500(spec.teakQueenCents * 0.72);
+  const teakDoubleCents = roundTo500(spec.teakQueenCents * 0.85);
+  const mahoganySingleCents = roundTo500(spec.mahoganyQueenCents * 0.72);
+  const mahoganyDoubleCents = roundTo500(spec.mahoganyQueenCents * 0.85);
+
+  const makeCotSizeVariants = (
+    woodChoice: 'Teak Wood' | 'Mahogany Wood',
+    woodCode: 'TEK' | 'MHG',
+    prices: { Single: number; Diwan: number; Queen: number; King: number }
+  ) => [
+    {
+      id: `${spec.id}-${woodCode.toLowerCase()}-sg`,
+      productId: spec.id,
+      sku: `TN-${spec.skuCode}-${woodCode}-SG`,
+      sizeLabel: 'Single' as const,
+      woodChoice,
+      dimensionsIn: '36" W × 75" L × 40" H',
+      suggestedMattressDim: '72" × 36"',
+      weightLbs: 120,
+      priceCents: prices.Single,
+      stockQuantity: 6,
+      reorderThreshold: 3,
+    },
+    {
+      id: `${spec.id}-${woodCode.toLowerCase()}-db`,
+      productId: spec.id,
+      sku: `TN-${spec.skuCode}-${woodCode}-DB`,
+      sizeLabel: 'Diwan' as const,
+      woodChoice,
+      dimensionsIn: '48" W × 75" L × 40" H',
+      suggestedMattressDim: '72" × 48"',
+      weightLbs: 150,
+      priceCents: prices.Diwan,
+      stockQuantity: 6,
+      reorderThreshold: 3,
+    },
+    {
+      id: `${spec.id}-${woodCode.toLowerCase()}-qn`,
+      productId: spec.id,
+      sku: `TN-${spec.skuCode}-${woodCode}-QN`,
+      sizeLabel: 'Queen' as const,
+      woodChoice,
+      dimensionsIn: '60" W × 75" L × 40" H',
+      suggestedMattressDim: '78" × 60"',
+      weightLbs: 185,
+      priceCents: prices.Queen,
+      stockQuantity: 6,
+      reorderThreshold: 3,
+    },
+    {
+      id: `${spec.id}-${woodCode.toLowerCase()}-kg`,
+      productId: spec.id,
+      sku: `TN-${spec.skuCode}-${woodCode}-KG`,
+      sizeLabel: 'King' as const,
+      woodChoice,
+      dimensionsIn: '72" W × 75" L × 40" H',
+      suggestedMattressDim: '78" × 72"',
+      weightLbs: 215,
+      priceCents: prices.King,
+      stockQuantity: 5,
+      reorderThreshold: 3,
+    },
+  ];
+
   return {
     id: spec.id,
     slug: spec.slug,
@@ -48,58 +113,18 @@ function buildDualImageCot(spec: {
       crossBarsCount: 4,
     },
     variants: [
-      {
-        id: `${spec.id}-tek-qn`,
-        productId: spec.id,
-        sku: `TN-${spec.skuCode}-TEK-QN`,
-        sizeLabel: 'Queen',
-        woodChoice: 'Teak Wood',
-        dimensionsIn: '60" W × 75" L × 40" H',
-        suggestedMattressDim: '78" × 60"',
-        weightLbs: 185,
-        priceCents: spec.teakQueenCents,
-        stockQuantity: 6,
-        reorderThreshold: 3,
-      },
-      {
-        id: `${spec.id}-tek-kg`,
-        productId: spec.id,
-        sku: `TN-${spec.skuCode}-TEK-KG`,
-        sizeLabel: 'King',
-        woodChoice: 'Teak Wood',
-        dimensionsIn: '72" W × 75" L × 40" H',
-        suggestedMattressDim: '78" × 72"',
-        weightLbs: 215,
-        priceCents: spec.teakKingCents,
-        stockQuantity: 5,
-        reorderThreshold: 3,
-      },
-      {
-        id: `${spec.id}-mhg-qn`,
-        productId: spec.id,
-        sku: `TN-${spec.skuCode}-MHG-QN`,
-        sizeLabel: 'Queen',
-        woodChoice: 'Mahogany Wood',
-        dimensionsIn: '60" W × 75" L × 40" H',
-        suggestedMattressDim: '78" × 60"',
-        weightLbs: 185,
-        priceCents: spec.mahoganyQueenCents,
-        stockQuantity: 6,
-        reorderThreshold: 3,
-      },
-      {
-        id: `${spec.id}-mhg-kg`,
-        productId: spec.id,
-        sku: `TN-${spec.skuCode}-MHG-KG`,
-        sizeLabel: 'King',
-        woodChoice: 'Mahogany Wood',
-        dimensionsIn: '72" W × 75" L × 40" H',
-        suggestedMattressDim: '78" × 72"',
-        weightLbs: 215,
-        priceCents: spec.mahoganyKingCents,
-        stockQuantity: 5,
-        reorderThreshold: 3,
-      },
+      ...makeCotSizeVariants('Teak Wood', 'TEK', {
+        Single: teakSingleCents,
+        Diwan: teakDoubleCents,
+        Queen: spec.teakQueenCents,
+        King: spec.teakKingCents,
+      }),
+      ...makeCotSizeVariants('Mahogany Wood', 'MHG', {
+        Single: mahoganySingleCents,
+        Diwan: mahoganyDoubleCents,
+        Queen: spec.mahoganyQueenCents,
+        King: spec.mahoganyKingCents,
+      }),
     ],
   };
 }
@@ -491,6 +516,17 @@ export const SEED_PRODUCTS: WoodBedProduct[] = [
     },
     variants: [
       {
+        id: 'var-chettinad-single',
+        productId: 'prod-chettinad-teak',
+        sku: 'TN-KRD-TEK-SG',
+        sizeLabel: 'Single',
+        dimensionsIn: '36" W × 75" L × 44" H',
+        weightLbs: 128,
+        priceCents: 5250000,
+        stockQuantity: 6,
+        reorderThreshold: 3,
+      },
+      {
         id: 'var-chettinad-diwan',
         productId: 'prod-chettinad-teak',
         sku: 'TN-KRD-TEK-DW',
@@ -506,7 +542,7 @@ export const SEED_PRODUCTS: WoodBedProduct[] = [
         productId: 'prod-chettinad-teak',
         sku: 'TN-KRD-TEK-QN',
         sizeLabel: 'Queen',
-        dimensionsIn: '60" W × 78" L × 44" H',
+        dimensionsIn: '60" W × 75" L × 44" H',
         weightLbs: 196,
         priceCents: 7850000,
         stockQuantity: 8,
@@ -517,7 +553,7 @@ export const SEED_PRODUCTS: WoodBedProduct[] = [
         productId: 'prod-chettinad-teak',
         sku: 'TN-KRD-TEK-KG',
         sizeLabel: 'King',
-        dimensionsIn: '72" W × 78" L × 44" H',
+        dimensionsIn: '72" W × 75" L × 44" H',
         weightLbs: 228,
         priceCents: 9200000,
         stockQuantity: 2,

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -39,6 +39,8 @@ import { getProductRatingStats } from '../lib/reviews.ts';
 import {
   computeProductVariantPriceCents,
   defaultWoodForProduct,
+  formatSizeDisplayLabel,
+  getFeetWidthGroup,
   getFullWoodExtraCents,
   getVariantsForWood,
   resolveWoodMedia,
@@ -71,27 +73,6 @@ interface ProductFullPageProps {
     variant: MattressVariant,
     cotSize: BedSize
   ) => void;
-}
-
-function getFeetWidthGroup(size: BedSize): {
-  feetLabel: string;
-  centerBarsText: string;
-} {
-  switch (size) {
-    case 'Single':
-      return { feetLabel: '3 ft Bed', centerBarsText: 'No Center Bar' };
-    case 'Diwan':
-      return { feetLabel: '4 ft Bed', centerBarsText: 'No Center Bar' };
-    case 'Queen':
-      return { feetLabel: '5 ft Bed', centerBarsText: '1 Center Bar' };
-    case 'King':
-    case 'Super King':
-    default:
-      return {
-        feetLabel: size === 'Super King' ? '6.5 ft Bed' : '6 ft Bed',
-        centerBarsText: '2 Center Bars',
-      };
-  }
 }
 
 export function ProductFullPage({
@@ -134,6 +115,15 @@ export function ProductFullPage({
   const selectedVariant =
     woodVariants.find((v) => v.id === selectedVariantId) || woodVariants[0] || product.variants[0];
 
+  const relatedProducts = useMemo(() => {
+    const pool = allProducts.filter((p) => p.id !== product.id);
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    return pool.slice(0, 3);
+  }, [allProducts, product.id]);
+
   if (!selectedVariant) return null;
 
   const specs = product.specs || {
@@ -159,14 +149,22 @@ export function ProductFullPage({
     selectedVariant.sizeLabel,
     selectedVariant.suggestedMattressDim
   );
+  const colNormalized = normalizeBedCollection(product.collection);
+  const isSolidWood = colNormalized === 'Solid';
+  const isCotModel =
+    colNormalized === 'Solid' ||
+    colNormalized === 'Hybrid' ||
+    colNormalized === 'Upholstery Cot';
   const woodImageUrl = woodMedia.mainImage;
   const fullWoodExtraCents = getFullWoodExtraCents(product, selectedWood);
-  const activePriceCents = computeProductVariantPriceCents(
-    product,
-    selectedVariant,
-    selectedWood,
-    selectedPlatform
-  );
+  const activePriceCents = isSolidWood
+    ? computeProductVariantPriceCents(
+        product,
+        selectedVariant,
+        selectedWood,
+        selectedPlatform
+      )
+    : selectedVariant.priceCents;
   const ratingStats = getProductRatingStats(product.id);
 
   // Subtle compare-at workshop MRP (+12% rounded to nearest 1000 rupees)
@@ -201,15 +199,18 @@ export function ProductFullPage({
 
   const handleConfirmAdd = () => {
     if (remainingAvailable <= 0) return;
-    onAddToCart(product, selectedVariant, Math.min(quantity, remainingAvailable), {
-      woodChoice: selectedWood,
-      platformChoice: selectedPlatform,
-    });
+    onAddToCart(
+      product,
+      selectedVariant,
+      Math.min(quantity, remainingAvailable),
+      isSolidWood
+        ? {
+            woodChoice: selectedWood,
+            platformChoice: selectedPlatform,
+          }
+        : undefined
+    );
   };
-
-  const relatedProducts = allProducts
-    .filter((p) => p.id !== product.id)
-    .slice(0, 3);
 
   return (
     <div className="bg-[#FAF6EE] min-h-screen">
@@ -229,8 +230,8 @@ export function ProductFullPage({
             type="button"
             onClick={() => onToggleWishlist(product.id)}
             className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer ${isWished
-                ? 'border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]'
-                : 'border-[#E2CFA8] bg-white text-[#18181B] hover:bg-[#F3ECE1]'
+              ? 'border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]'
+              : 'border-[#E2CFA8] bg-white text-[#18181B] hover:bg-[#F3ECE1]'
               }`}
           >
             <Heart className={`w-3.5 h-3.5 ${isWished ? 'fill-current' : ''}`} aria-hidden="true" />
@@ -254,9 +255,8 @@ export function ProductFullPage({
                 setZoomLens({ xPct, yPct, px, py });
               }}
               onMouseLeave={() => setZoomLens(null)}
-              className={`relative w-full rounded-3xl overflow-hidden border border-[#E2CFA8] bg-white shadow-[0_18px_45px_-15px_rgba(31,24,16,0.14)] ${
-                isVideoActive ? '' : 'cursor-crosshair'
-              }`}
+              className={`relative w-full rounded-3xl overflow-hidden border border-[#E2CFA8] bg-white shadow-[0_18px_45px_-15px_rgba(31,24,16,0.14)] ${isVideoActive ? '' : 'cursor-crosshair'
+                }`}
             >
               <div className="aspect-[4/3] sm:aspect-[16/11] w-full overflow-hidden bg-white p-2 sm:p-4">
                 {isVideoActive ? (
@@ -361,11 +361,10 @@ export function ProductFullPage({
                       type="button"
                       onClick={() => setActiveImage(thumb.src)}
                       aria-label={`View ${thumb.label}`}
-                      className={`w-20 h-16 rounded-xl overflow-hidden border-2 transition-all cursor-pointer bg-white p-0.5 shadow-2xs shrink-0 ${
-                        active
+                      className={`w-20 h-16 rounded-xl overflow-hidden border-2 transition-all cursor-pointer bg-white p-0.5 shadow-2xs shrink-0 ${active
                           ? 'border-[#143326] ring-2 ring-[#D4A14A]/50'
                           : 'border-[#E6DFD3] hover:border-[#C9924A]'
-                      }`}
+                        }`}
                     >
                       {thumb.isVideo ? (
                         <div className="w-full h-full rounded-lg bg-[#143326] text-[#F5C56B] flex flex-col items-center justify-center gap-0.5">
@@ -421,8 +420,8 @@ export function ProductFullPage({
                       <Star
                         key={i}
                         className={`w-4 h-4 ${i < Math.round(ratingStats.average)
-                            ? 'fill-[#D4A14A] text-[#D4A14A]'
-                            : 'text-[#D6D3CE]'
+                          ? 'fill-[#D4A14A] text-[#D4A14A]'
+                          : 'text-[#D6D3CE]'
                           }`}
                         aria-hidden="true"
                       />
@@ -434,8 +433,8 @@ export function ProductFullPage({
 
                 <span
                   className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider shadow-2xs ${isOutOfStock
-                      ? 'bg-[#B91C1C] text-white'
-                      : 'bg-gradient-to-r from-[#143326] to-[#1D4A37] text-white border border-[#D4A14A]/50'
+                    ? 'bg-[#B91C1C] text-white'
+                    : 'bg-gradient-to-r from-[#143326] to-[#1D4A37] text-white border border-[#D4A14A]/50'
                     }`}
                 >
                   <Check className="w-3 h-3 text-[#F5C56B]" aria-hidden="true" />
@@ -459,8 +458,10 @@ export function ProductFullPage({
               </div>
             </div>
 
-            {/* Step 1: Select Wood Species */}
-            <div className="rounded-2xl border border-[#E2CFA8] bg-white p-3.5 space-y-2.5 shadow-2xs">
+            {isSolidWood && (
+              <>
+                {/* Step 1: Select Wood Species */}
+                <div className="rounded-2xl border border-[#E2CFA8] bg-white p-3.5 space-y-2.5 shadow-2xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#143326] uppercase tracking-wider">
                   <Layers className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
@@ -488,17 +489,16 @@ export function ProductFullPage({
                         if (sameSize) setSelectedVariantId(sameSize.id);
                       }}
                       className={`relative text-left px-3.5 py-2.5 rounded-xl border-2 transition-all cursor-pointer flex items-center gap-2.5 ${active
-                          ? 'border-[#143326] bg-gradient-to-r from-[#0F2A1F] to-[#1A4332] text-white shadow-md'
-                          : 'border-[#E2CFA8] bg-[#FAF6EE] text-[#18181B] hover:border-[#C9924A]'
+                        ? 'border-[#143326] bg-gradient-to-r from-[#0F2A1F] to-[#1A4332] text-white shadow-md'
+                        : 'border-[#E2CFA8] bg-[#FAF6EE] text-[#18181B] hover:border-[#C9924A]'
                         }`}
                     >
                       <span
                         aria-hidden="true"
-                        className={`w-3.5 h-3.5 rounded-full shrink-0 border ${
-                          wc === 'Teak Wood'
+                        className={`w-3.5 h-3.5 rounded-full shrink-0 border ${wc === 'Teak Wood'
                             ? 'bg-[#C48B3B] border-[#F5C56B]/60'
                             : 'bg-[#6E3422] border-[#E2CFA8]/60'
-                        }`}
+                          }`}
                       />
                       <span className="text-xs font-bold flex-1 truncate">{opt.label}</span>
                       {active && (
@@ -532,8 +532,8 @@ export function ProductFullPage({
                       type="button"
                       onClick={() => setSelectedPlatform(pc)}
                       className={`relative text-left p-2 rounded-xl border-2 transition-all cursor-pointer flex items-center gap-2.5 ${active
-                          ? 'border-[#143326] bg-gradient-to-r from-[#0F2A1F] to-[#1A4332] text-white shadow-md'
-                          : 'border-[#E2CFA8] bg-[#FAF6EE] text-[#18181B] hover:border-[#C9924A]'
+                        ? 'border-[#143326] bg-gradient-to-r from-[#0F2A1F] to-[#1A4332] text-white shadow-md'
+                        : 'border-[#E2CFA8] bg-[#FAF6EE] text-[#18181B] hover:border-[#C9924A]'
                         }`}
                     >
                       <img
@@ -545,10 +545,10 @@ export function ProductFullPage({
                         <p className="text-xs font-bold leading-tight truncate">{pc}</p>
                         <p
                           className={`text-[10px] font-semibold mt-0.5 ${active
-                              ? 'text-[#F5C56B]'
-                              : pc === 'Full Solid Wood'
-                                ? 'text-[#B45309]'
-                                : 'text-[#15803D]'
+                            ? 'text-[#F5C56B]'
+                            : pc === 'Full Solid Wood'
+                              ? 'text-[#B45309]'
+                              : 'text-[#15803D]'
                             }`}
                         >
                           {extraText}
@@ -564,29 +564,33 @@ export function ProductFullPage({
                 })}
               </div>
             </div>
+              </>
+            )}
 
             {/* Step 3: Select Cot Size */}
             <div className="rounded-2xl border border-[#E2CFA8] bg-white p-3.5 space-y-2.5 shadow-2xs">
               <div className="flex items-center justify-between text-xs">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#143326] uppercase tracking-wider">
                   <BedDouble className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
-                  3. Select Cot Size
+                  {isSolidWood ? '3. Select Cot Size' : 'Select Size'}
                 </span>
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FAF6EE] border border-[#E2CFA8] text-[10px] font-semibold text-[#5A421C]">
                   <BedDouble className="w-3 h-3" aria-hidden="true" />
-                  {widthRule.feetLabel}
+                  {isCotModel ? `${widthRule.dimLabel} · ${widthRule.feetLabel}` : widthRule.feetLabel}
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 {woodVariants.map((variant) => {
                   const selected = variant.id === selectedVariant.id;
-                  const vFeet = getFeetWidthGroup(variant.sizeLabel).feetLabel;
-                  const variantDynamicPrice = computeProductVariantPriceCents(
-                    product,
-                    variant,
-                    selectedWood,
-                    selectedPlatform
-                  );
+                  const vSizeRule = getFeetWidthGroup(variant.sizeLabel);
+                  const variantDynamicPrice = isSolidWood
+                    ? computeProductVariantPriceCents(
+                        product,
+                        variant,
+                        selectedWood,
+                        selectedPlatform
+                      )
+                    : variant.priceCents;
                   return (
                     <button
                       key={variant.id}
@@ -596,8 +600,8 @@ export function ProductFullPage({
                         setQuantity(1);
                       }}
                       className={`relative text-left p-3 rounded-xl border-2 transition-all cursor-pointer flex items-center gap-2.5 ${selected
-                          ? 'border-[#143326] bg-gradient-to-r from-[#0F2A1F] to-[#1A4332] text-white shadow-md'
-                          : 'border-[#E2CFA8] bg-[#FAF6EE] text-[#18181B] hover:border-[#C9924A]'
+                        ? 'border-[#143326] bg-gradient-to-r from-[#0F2A1F] to-[#1A4332] text-white shadow-md'
+                        : 'border-[#E2CFA8] bg-[#FAF6EE] text-[#18181B] hover:border-[#C9924A]'
                         }`}
                     >
                       <BedDouble
@@ -606,9 +610,9 @@ export function ProductFullPage({
                       />
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-bold leading-tight">
-                          {variant.sizeLabel}{' '}
+                          {formatSizeDisplayLabel(variant.sizeLabel)}{' '}
                           <span className={`font-normal ${selected ? 'text-white/75' : 'text-[#57534E]'}`}>
-                            {vFeet}
+                            {isCotModel ? vSizeRule.dimLabel : vSizeRule.feetLabel}
                           </span>
                         </p>
                         <p
@@ -658,7 +662,7 @@ export function ProductFullPage({
                 type="button"
                 disabled={isOutOfStock || isMaxedInBag}
                 onClick={handleConfirmAdd}
-                className="flex-1 min-w-[180px] h-12 rounded-full bg-gradient-to-r from-[#0F2A1F] via-[#143326] to-[#1D4836] text-white text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 border border-[#D4A14A]/70 shadow-md hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
+                className="flex-1 min-w-[140px] px-4 h-12 rounded-full bg-gradient-to-r from-[#0F2A1F] via-[#143326] to-[#1D4836] text-white text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 border border-[#D4A14A]/70 shadow-md hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
               >
                 <ShoppingCart className="w-4 h-4 text-[#F5C56B]" aria-hidden="true" />
                 <span>
@@ -674,8 +678,8 @@ export function ProductFullPage({
                 type="button"
                 onClick={() => onToggleWishlist(product.id)}
                 className={`h-12 px-5 rounded-full border text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer ${isWished
-                    ? 'border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]'
-                    : 'border-[#E2CFA8] bg-white text-[#143326] hover:bg-[#FAF6EE]'
+                  ? 'border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]'
+                  : 'border-[#E2CFA8] bg-white text-[#143326] hover:bg-[#FAF6EE]'
                   }`}
               >
                 <Heart className={`w-4 h-4 ${isWished ? 'fill-current' : ''}`} aria-hidden="true" />
@@ -686,174 +690,173 @@ export function ProductFullPage({
         </div>
 
         {/* 10-Year Structural Warranty Interactive 3D Motion Graphic */}
-        <Warranty10Year3D productName={product.name} woodSpecies={selectedWood} />
+        <Warranty10Year3D productName={product.name} woodSpecies={isSolidWood ? selectedWood : product.woodSpecies} />
 
         {/* Recommended Paired Mattresses (hidden for Sofa / Recliner) */}
         {normalizeBedCollection(product.collection) !== 'Upholstery Sofa' &&
           normalizeBedCollection(product.collection) !== 'Recliner' &&
           suggestedMattresses.length > 0 && (
-          <section className="mt-14 pt-10 border-t border-[#E6DFD3]">
-            <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
-              <div>
-                <p className="inline-flex items-center gap-1.5 text-[11px] font-mono tracking-[0.2em] uppercase text-[#7A6348] mb-1">
-                  <Sparkles className="w-3.5 h-3.5 text-[#D4A14A]" aria-hidden="true" />
-                  Best Fit: {recMattressDim.size} ({recMattressDim.label}) Mattress for {selectedVariant.sizeLabel} Cot
-                </p>
-                <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#18181B]">
-                  Recommended Paired Mattresses
-                </h2>
+            <section className="mt-14 pt-10 border-t border-[#E6DFD3]">
+              <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
+                <div>
+                  <p className="inline-flex items-center gap-1.5 text-[11px] font-mono tracking-[0.2em] uppercase text-[#7A6348] mb-1">
+                    <Sparkles className="w-3.5 h-3.5 text-[#D4A14A]" aria-hidden="true" />
+                    Best Fit: {recMattressDim.size} ({recMattressDim.label}) Mattress for {formatSizeDisplayLabel(selectedVariant.sizeLabel)} Cot
+                  </p>
+                  <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#18181B]">
+                    Recommended Paired Mattresses
+                  </h2>
+                </div>
+                <span className="text-xs font-semibold text-[#143326] bg-[#FAF6EE] border border-[#E2CFA8] px-3 py-1 rounded-full">
+                  Queen &amp; King Fit Ready
+                </span>
               </div>
-              <span className="text-xs font-semibold text-[#143326] bg-[#FAF6EE] border border-[#E2CFA8] px-3 py-1 rounded-full">
-                Queen &amp; King Fit Ready
-              </span>
-            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {suggestedMattresses.map((mattress) => {
-                const matched = matchMattressVariant(mattress, selectedVariant.sizeLabel);
-                const variant = matched || mattress.variants[0];
-                if (!variant) return null;
-                const priceCents = Math.round(variant.priceRupees * 100);
-                const mrpCents = variant.mrpRupees ? Math.round(variant.mrpRupees * 100) : 0;
-                const inBagQty = cartQuantitiesByVariant[`dwc-${mattress.slug}-${variant.sku}`] || 0;
-                const thicknessInches = mattress.thicknessLabel
-                  ? `${mattress.thicknessLabel.replace(/\s*inch(es)?/i, '"')}`
-                  : `${Math.max(4, Math.round(variant.thicknessCm / 2.54))}"`;
-                const rating = mattress.ratingAvg ?? 4.8;
-                const reviewCount = mattress.ratingCount ?? 1200;
-                const warrantyYears = mattress.warrantyYears ?? 5;
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {suggestedMattresses.map((mattress) => {
+                  const matched = matchMattressVariant(mattress, selectedVariant.sizeLabel);
+                  const variant = matched || mattress.variants[0];
+                  if (!variant) return null;
+                  const priceCents = Math.round(variant.priceRupees * 100);
+                  const mrpCents = variant.mrpRupees ? Math.round(variant.mrpRupees * 100) : 0;
+                  const inBagQty = cartQuantitiesByVariant[`dwc-${mattress.slug}-${variant.sku}`] || 0;
+                  const thicknessInches = mattress.thicknessLabel
+                    ? `${mattress.thicknessLabel.replace(/\s*inch(es)?/i, '"')}`
+                    : `${Math.max(4, Math.round(variant.thicknessCm / 2.54))}"`;
+                  const rating = mattress.ratingAvg ?? 4.8;
+                  const reviewCount = mattress.ratingCount ?? 1200;
+                  const warrantyYears = mattress.warrantyYears ?? 5;
 
-                return (
-                  <article
-                    key={mattress.slug}
-                    className="rounded-[26px] border border-[#E5E7EB] bg-white p-4 shadow-[0_10px_30px_-14px_rgba(15,23,42,0.14)] hover:shadow-[0_18px_38px_-14px_rgba(15,23,42,0.2)] transition-shadow flex flex-col justify-between gap-4"
-                  >
-                    <div className="space-y-3.5">
-                      {/* Rounded Photo Container */}
-                      <div className="relative aspect-[4/3] rounded-2xl bg-[#F8FAFC] overflow-hidden border border-[#F1F5F9]">
-                        {mattress.imageUrl && (
-                          <img
-                            src={mattress.imageUrl}
-                            alt={mattress.name}
-                            loading="lazy"
-                            className="w-full h-full object-cover"
-                          />
-                        )}
-                        {onAddMattressToCart && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onAddMattressToCart(mattress, variant, selectedVariant.sizeLabel)
-                            }
-                            title={`Quick add ${mattress.name} (${variant.size}) to bag`}
-                            aria-label={`Add ${mattress.name} (${variant.size}) to bag`}
-                            className={`absolute top-2.5 right-2.5 w-9 h-9 rounded-full shadow-md flex items-center justify-center transition-colors cursor-pointer ${
-                              inBagQty > 0
-                                ? 'bg-[#143326] text-white'
-                                : 'bg-white/95 text-[#334155] hover:bg-[#0077D7] hover:text-white'
-                            }`}
-                          >
-                            {inBagQty > 0 ? (
-                              <span className="text-[11px] font-bold font-mono">{inBagQty}</span>
-                            ) : (
-                              <Plus className="w-4 h-4" aria-hidden="true" />
-                            )}
-                          </button>
-                        )}
-                      </div>
-
-                      {/* Title + Size Tag + MRP / Price Row */}
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <h3 className="text-xl font-bold text-[#0077D7] leading-tight truncate">
-                            {mattress.name}
-                          </h3>
-                          <p className="text-[11px] font-semibold text-[#0369A1] mt-1">
-                            Recommended Size: {recMattressDim.size} ({recMattressDim.label})
-                          </p>
-                          <div className="w-8 h-[2px] bg-[#0077D7] mt-1.5 rounded-full" />
+                  return (
+                    <article
+                      key={mattress.slug}
+                      className="rounded-[26px] border border-[#E5E7EB] bg-white p-4 shadow-[0_10px_30px_-14px_rgba(15,23,42,0.14)] hover:shadow-[0_18px_38px_-14px_rgba(15,23,42,0.2)] transition-shadow flex flex-col justify-between gap-4"
+                    >
+                      <div className="space-y-3.5">
+                        {/* Rounded Photo Container */}
+                        <div className="relative aspect-[4/3] rounded-2xl bg-[#F8FAFC] overflow-hidden border border-[#F1F5F9]">
+                          {mattress.imageUrl && (
+                            <img
+                              src={mattress.imageUrl}
+                              alt={mattress.name}
+                              loading="lazy"
+                              className="w-full h-full object-cover"
+                            />
+                          )}
+                          {onAddMattressToCart && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onAddMattressToCart(mattress, variant, selectedVariant.sizeLabel)
+                              }
+                              title={`Quick add ${mattress.name} (${variant.size}) to bag`}
+                              aria-label={`Add ${mattress.name} (${variant.size}) to bag`}
+                              className={`absolute top-2.5 right-2.5 w-9 h-9 rounded-full shadow-md flex items-center justify-center transition-colors cursor-pointer ${inBagQty > 0
+                                  ? 'bg-[#143326] text-white'
+                                  : 'bg-white/95 text-[#334155] hover:bg-[#0077D7] hover:text-white'
+                                }`}
+                            >
+                              {inBagQty > 0 ? (
+                                <span className="text-[11px] font-bold font-mono">{inBagQty}</span>
+                              ) : (
+                                <Plus className="w-4 h-4" aria-hidden="true" />
+                              )}
+                            </button>
+                          )}
                         </div>
-                        <div className="text-right shrink-0">
-                          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#0284C7] text-[10px] font-bold uppercase tracking-wider mb-1">
-                            {recMattressDim.size} · {recMattressDim.label}
-                          </span>
-                          <div className="flex items-baseline justify-end gap-1.5">
-                            {mrpCents > priceCents && (
-                              <span className="text-xs text-[#9CA3AF] line-through tabular-nums">
-                                {formatCurrency(mrpCents)}
-                              </span>
-                            )}
-                            <span className="text-[22px] font-extrabold text-[#0F172A] leading-none tabular-nums">
-                              {formatCurrency(priceCents)}
+
+                        {/* Title + Size Tag + MRP / Price Row */}
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <h3 className="text-xl font-bold text-[#0077D7] leading-tight truncate">
+                              {mattress.name}
+                            </h3>
+                            <p className="text-[11px] font-semibold text-[#0369A1] mt-1">
+                              Recommended Size: {recMattressDim.size} ({recMattressDim.label})
+                            </p>
+                            <div className="w-8 h-[2px] bg-[#0077D7] mt-1.5 rounded-full" />
+                          </div>
+                          <div className="text-right shrink-0">
+                            <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#0284C7] text-[10px] font-bold uppercase tracking-wider mb-1">
+                              {recMattressDim.size} · {recMattressDim.label}
                             </span>
+                            <div className="flex items-baseline justify-end gap-1.5">
+                              {mrpCents > priceCents && (
+                                <span className="text-xs text-[#9CA3AF] line-through tabular-nums">
+                                  {formatCurrency(mrpCents)}
+                                </span>
+                              )}
+                              <span className="text-[22px] font-extrabold text-[#0F172A] leading-none tabular-nums">
+                                {formatCurrency(priceCents)}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* 3-Column Spec Box (Rating / Thickness / Warranty) */}
+                        <div className="rounded-2xl border border-[#F1F5F9] bg-[#F8FAFC]/70 py-2.5 px-2 grid grid-cols-3 divide-x divide-[#E2E8F0]">
+                          <div className="flex items-center justify-center gap-1.5 px-1">
+                            <Star
+                              className="w-3.5 h-3.5 text-[#F59E0B] fill-[#F59E0B] shrink-0"
+                              aria-hidden="true"
+                            />
+                            <div className="leading-tight text-left">
+                              <p className="text-xs font-bold text-[#0F172A] tabular-nums">
+                                {rating.toFixed(1)}
+                              </p>
+                              <p className="text-[10px] text-[#64748B] tabular-nums">
+                                ({reviewCount.toLocaleString('en-IN')})
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-center gap-1.5 px-1">
+                            <MoveDiagonal2
+                              className="w-3.5 h-3.5 text-[#0077D7] shrink-0"
+                              aria-hidden="true"
+                            />
+                            <div className="leading-tight text-left">
+                              <p className="text-xs font-bold text-[#0F172A]">{thicknessInches}</p>
+                              <p className="text-[10px] text-[#64748B]">Thickness</p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-center gap-1.5 px-1">
+                            <ShieldCheck
+                              className="w-3.5 h-3.5 text-[#0F766E] shrink-0"
+                              aria-hidden="true"
+                            />
+                            <div className="leading-tight text-left">
+                              <p className="text-xs font-bold text-[#0F766E]">{warrantyYears}-Yr</p>
+                              <p className="text-[10px] text-[#0F766E]">Warranty</p>
+                            </div>
                           </div>
                         </div>
                       </div>
 
-                      {/* 3-Column Spec Box (Rating / Thickness / Warranty) */}
-                      <div className="rounded-2xl border border-[#F1F5F9] bg-[#F8FAFC]/70 py-2.5 px-2 grid grid-cols-3 divide-x divide-[#E2E8F0]">
-                        <div className="flex items-center justify-center gap-1.5 px-1">
-                          <Star
-                            className="w-3.5 h-3.5 text-[#F59E0B] fill-[#F59E0B] shrink-0"
-                            aria-hidden="true"
-                          />
-                          <div className="leading-tight text-left">
-                            <p className="text-xs font-bold text-[#0F172A] tabular-nums">
-                              {rating.toFixed(1)}
-                            </p>
-                            <p className="text-[10px] text-[#64748B] tabular-nums">
-                              ({reviewCount.toLocaleString('en-IN')})
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-center gap-1.5 px-1">
-                          <MoveDiagonal2
-                            className="w-3.5 h-3.5 text-[#0077D7] shrink-0"
-                            aria-hidden="true"
-                          />
-                          <div className="leading-tight text-left">
-                            <p className="text-xs font-bold text-[#0F172A]">{thicknessInches}</p>
-                            <p className="text-[10px] text-[#64748B]">Thickness</p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-center gap-1.5 px-1">
-                          <ShieldCheck
-                            className="w-3.5 h-3.5 text-[#0F766E] shrink-0"
-                            aria-hidden="true"
-                          />
-                          <div className="leading-tight text-left">
-                            <p className="text-xs font-bold text-[#0F766E]">{warrantyYears}-Yr</p>
-                            <p className="text-[10px] text-[#0F766E]">Warranty</p>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Direct On-Site Add / Pair Button (stays on site) */}
-                    {onAddMattressToCart && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onAddMattressToCart(mattress, variant, selectedVariant.sizeLabel)
-                        }
-                        className="w-full h-11 px-4 rounded-full bg-[#143326] hover:bg-[#1E4735] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm cursor-pointer transition-colors"
-                      >
-                        <Plus className="w-4 h-4 text-[#F5C56B] shrink-0" aria-hidden="true" />
-                        <span className="truncate">
-                          {inBagQty > 0
-                            ? `Added ${recMattressDim.size} (${inBagQty} in Bag)`
-                            : `Add ${recMattressDim.size} (${recMattressDim.label}) Mattress`}
-                        </span>
-                      </button>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          </section>
-        )}
+                      {/* Direct On-Site Add / Pair Button (stays on site) */}
+                      {onAddMattressToCart && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onAddMattressToCart(mattress, variant, selectedVariant.sizeLabel)
+                          }
+                          className="w-full h-11 px-4 rounded-full bg-[#143326] hover:bg-[#1E4735] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm cursor-pointer transition-colors"
+                        >
+                          <Plus className="w-4 h-4 text-[#F5C56B] shrink-0" aria-hidden="true" />
+                          <span className="truncate">
+                            {inBagQty > 0
+                              ? `Added ${recMattressDim.size} (${inBagQty} in Bag)`
+                              : `Add ${recMattressDim.size} (${recMattressDim.label}) Mattress`}
+                          </span>
+                        </button>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
         {/* Product Customer Review System */}
         <ProductReviewsSection productId={product.id} productName={product.name} />
@@ -866,7 +869,7 @@ export function ProductFullPage({
                 More From Our Guild
               </p>
               <h2 className="font-serif text-3xl font-semibold text-[#18181B]">
-                Explore Similar Solid Wood Cots
+                Explore More From Our Collection
               </h2>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">

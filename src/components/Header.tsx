@@ -1,8 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Bell, Heart, Menu, ShoppingBag, User, X } from 'lucide-react';
-import type { BedVariant, WoodBedProduct } from '../types/inventory.ts';
+import {
+  ChevronDown,
+  Heart,
+  Menu,
+  ShoppingCart,
+  User,
+  X,
+} from 'lucide-react';
+import type { BedCollection, BedVariant, WoodBedProduct } from '../types/inventory.ts';
 
-export type ActivePage = 'home' | 'storefront' | 'craft' | 'about' | 'contact' | 'track' | 'inventory' | 'wishlist' | 'admin' | 'profile' | 'cart' | 'dealer' | 'privacy' | 'terms' | 'warranty';
+export type ActivePage =
+  | 'home'
+  | 'storefront'
+  | 'craft'
+  | 'about'
+  | 'contact'
+  | 'track'
+  | 'inventory'
+  | 'wishlist'
+  | 'admin'
+  | 'profile'
+  | 'cart'
+  | 'dealer'
+  | 'privacy'
+  | 'terms'
+  | 'warranty';
 
 export interface LowStockAlertItem {
   product: WoodBedProduct;
@@ -14,44 +36,57 @@ interface HeaderProps {
   cartCount: number;
   wishlistCount: number;
   currentUserName?: string | null;
+  products?: WoodBedProduct[];
   lowStockAlerts: LowStockAlertItem[];
   onNavigate: (page: ActivePage) => void;
+  onNavigateCollection?: (collection: 'All' | BedCollection) => void;
   onSelectProduct: (product: WoodBedProduct) => void;
   onOpenCart: () => void;
 }
+
+const COLLECTION_MENU_ITEMS: Array<{ value: 'All' | BedCollection; label: string }> = [
+  { value: 'All', label: 'All Collections' },
+  { value: 'Hybrid', label: 'Hybrid Wood Cots' },
+  { value: 'Solid', label: 'Solid Wood Cots' },
+  { value: 'Upholstery Cot', label: 'Upholstery Cots' },
+  { value: 'Upholstery Sofa', label: 'Upholstery Sofas' },
+  { value: 'Recliner', label: 'Signature Recliners' },
+];
 
 export function Header({
   activePage,
   cartCount,
   wishlistCount,
   currentUserName,
-  lowStockAlerts,
   onNavigate,
-  onSelectProduct,
+  onNavigateCollection,
   onOpenCart,
 }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [alertsOpen, setAlertsOpen] = useState(false);
-  const alertsRef = useRef<HTMLDivElement | null>(null);
+  const [collectionOpen, setCollectionOpen] = useState(false);
 
-  const navItems: Array<{ id: ActivePage; label: string; anchorId?: string }> = [
-    { id: 'home', label: 'Home' },
-    { id: 'storefront', label: 'Collection' },
-    { id: 'home', label: 'Hybrid & Solid', anchorId: 'wood-craft-accordion' },
-    { id: 'about', label: 'About' },
-    { id: 'contact', label: 'Contact' },
-  ];
+  const collectionRef = useRef<HTMLDivElement | null>(null);
+
+  const navItems: Array<{ id: ActivePage; label: string; anchorId?: string; isDropdown?: boolean }> =
+    [
+      { id: 'home', label: 'Home' },
+      { id: 'storefront', label: 'Collection', isDropdown: true },
+      { id: 'home', label: 'Hybrid & Solid', anchorId: 'wood-craft-accordion' },
+      { id: 'about', label: 'About' },
+      { id: 'contact', label: 'Contact' },
+    ];
 
   useEffect(() => {
-    if (!alertsOpen) return;
+    if (!collectionOpen) return;
     const handlePointerDown = (e: MouseEvent) => {
-      if (alertsRef.current && !alertsRef.current.contains(e.target as Node)) {
-        setAlertsOpen(false);
+      const target = e.target as Node;
+      if (collectionRef.current && !collectionRef.current.contains(target)) {
+        setCollectionOpen(false);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setAlertsOpen(false);
+        setCollectionOpen(false);
       }
     };
     document.addEventListener('mousedown', handlePointerDown);
@@ -60,11 +95,11 @@ export function Header({
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [alertsOpen]);
+  }, [collectionOpen]);
 
   const handleNavClick = (page: ActivePage, anchorId?: string) => {
     setMobileOpen(false);
-    setAlertsOpen(false);
+    setCollectionOpen(false);
     onNavigate(page);
     if (anchorId) {
       window.setTimeout(() => {
@@ -73,234 +108,205 @@ export function Header({
     }
   };
 
-  const affectedModelCount = new Set(lowStockAlerts.map((item) => item.product.id)).size;
-  const outOfStockCount = lowStockAlerts.filter((item) => item.variant.stockQuantity === 0).length;
+  const handleCollectionSelect = (col: 'All' | BedCollection) => {
+    setMobileOpen(false);
+    setCollectionOpen(false);
+    if (onNavigateCollection) {
+      onNavigateCollection(col);
+    } else {
+      onNavigate('storefront');
+    }
+  };
 
   return (
-    <header className="sticky top-0 z-40 bg-[#FAFAF8]/95 backdrop-blur-sm border-b border-[#E6E4DE]">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-6">
-        {/* Zone 1: Brand logo + wordmark */}
-        <button
-          type="button"
-          onClick={() => handleNavClick('home')}
-          className="inline-flex items-center gap-1.5 sm:gap-2.5 font-serif text-base sm:text-2xl font-semibold tracking-tight text-[#18181B] whitespace-nowrap min-w-0 shrink cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1F3A2E]"
-        >
-          <img
-            src="/logo.png"
-            alt="Teak-In-Furniture"
-            className="w-8 h-8 sm:w-10 sm:h-10 object-contain rounded-lg bg-white p-0.5 border border-[#E6E4DE] shrink-0"
-          />
-          <span className="truncate">Teak-In-Furnitures</span>
-        </button>
+    <header className="sticky top-0 z-40 w-full bg-[#121212] text-white border-b-2 border-[#EA580C] shadow-[0_8px_24px_-8px_rgba(0,0,0,0.65)]">
+      {/* Subtle curved left orange rim accent matching sleek obsidian ribbon */}
+      <svg
+        viewBox="0 0 64 68"
+        aria-hidden="true"
+        className="hidden sm:block pointer-events-none absolute left-0 bottom-0 h-full w-10 text-[#EA580C]"
+        fill="none"
+        preserveAspectRatio="none"
+      >
+        <path d="M 1,0 C 2,40 16,66 64,66" stroke="currentColor" strokeWidth="3.5" />
+      </svg>
 
-        {/* Zone 2: 4 single-line navigation links */}
-        <nav aria-label="Primary" className="hidden md:flex items-center gap-8 text-sm font-medium">
+      <div className="relative max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
+        {/* ZONE 1: Brand Lotus Emblem + Bold Uppercase Wordmark + Tagline */}
+        <div className="flex items-center gap-4 lg:gap-6 min-w-0 shrink">
+          <button
+            type="button"
+            onClick={() => handleNavClick('home')}
+            className="inline-flex items-center gap-2 sm:gap-3 text-left min-w-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F97316]"
+          >
+            <img
+              src="/logo-mark.png"
+              alt="Teak-In-Furniture"
+              className="w-8 h-8 sm:w-11 sm:h-11 object-contain shrink-0 drop-shadow-[0_2px_8px_rgba(249,115,22,0.35)]"
+            />
+            <div className="min-w-0">
+              <p className="font-sans text-sm sm:text-base lg:text-[18px] font-extrabold tracking-[0.04em] text-white leading-none uppercase truncate">
+                TEAK-IN-FURNITURE
+              </p>
+              <p className="text-[7px] sm:text-[9px] font-medium tracking-[0.14em] text-[#D4D4D8] uppercase mt-1 leading-none truncate">
+                FURNISH YOUR HOME | FURNISH YOUR LIFE
+              </p>
+            </div>
+          </button>
+
+          <span
+            aria-hidden="true"
+            className="hidden lg:block h-7 w-px bg-white/20 shrink-0"
+          />
+        </div>
+
+        {/* ZONE 2: Single-Line Navigation Links with Orange Active Pill */}
+        <nav aria-label="Primary" className="hidden lg:flex items-center gap-2 xl:gap-4 text-sm">
           {navItems.map((item) => {
             const isActive = !item.anchorId && activePage === item.id;
+            if (item.isDropdown) {
+              return (
+                <div key={item.label} ref={collectionRef} className="relative">
+                  <button
+                    type="button"
+                    aria-expanded={collectionOpen}
+                    aria-haspopup="true"
+                    onClick={() => {
+                      setCollectionOpen((prev) => !prev);
+                    }}
+                    className={`inline-flex items-center gap-1 px-4 py-1.5 rounded-full whitespace-nowrap shrink-0 transition-all duration-150 cursor-pointer ${isActive
+                        ? 'bg-[#EA580C] text-white font-semibold shadow-[0_4px_14px_rgba(234,88,12,0.45)]'
+                        : 'text-white/90 hover:text-[#FB923C] font-semibold'
+                      }`}
+                  >
+                    <span>{item.label}</span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform ${collectionOpen ? 'rotate-180' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  {collectionOpen && (
+                    <div
+                      role="menu"
+                      aria-label="Browse collections"
+                      className="absolute left-0 mt-2.5 w-56 rounded-2xl bg-[#18181B] border border-white/15 shadow-2xl py-2 z-50"
+                    >
+                      {COLLECTION_MENU_ITEMS.map((entry) => (
+                        <button
+                          key={entry.value}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => handleCollectionSelect(entry.value)}
+                          className="w-full px-4 py-2 text-left text-xs font-medium text-white/90 hover:bg-[#EA580C] hover:text-white transition-colors cursor-pointer"
+                        >
+                          {entry.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
             return (
               <button
                 key={item.label}
                 type="button"
                 onClick={() => handleNavClick(item.id, item.anchorId)}
-                className={`relative py-1 whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1F3A2E] ${isActive
-                  ? 'text-[#18181B] font-semibold'
-                  : 'text-[#57534E] hover:text-[#18181B]'
+                className={`px-4 py-1.5 rounded-full whitespace-nowrap shrink-0 transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F97316] ${isActive
+                    ? 'bg-[#EA580C] text-white font-semibold shadow-[0_4px_14px_rgba(234,88,12,0.45)]'
+                    : 'text-white/90 hover:text-[#FB923C] font-semibold'
                   }`}
               >
                 {item.label}
-                {isActive && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-x-0 -bottom-0.5 h-px bg-[#1F3A2E]"
-                  />
-                )}
               </button>
             );
           })}
         </nav>
 
-        {/* Zone 3: Low-Stock Notification Bell, Wishlist & Bag */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {/* Low-Stock Notification Bell & Popover */}
-          <div ref={alertsRef} className="relative">
-            <button
-              type="button"
-              onClick={() => {
-                setMobileOpen(false);
-                setAlertsOpen((prev) => !prev);
-              }}
-              aria-expanded={alertsOpen}
-              aria-haspopup="true"
-              aria-label={`Low stock notifications: ${lowStockAlerts.length} items under 5 units`}
-              className={`relative inline-flex items-center justify-center h-8 sm:h-9 px-2 sm:px-2.5 rounded-lg border transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3A2E] ${alertsOpen
-                ? 'border-[#1F3A2E] bg-[#1F3A2E]/8 text-[#18181B]'
-                : lowStockAlerts.length > 0
-                  ? 'border-[#FCD34D] bg-[#FFFBEB] text-[#92400E] hover:bg-[#FEF3C7]'
-                  : 'border-[#E6E4DE] bg-white text-[#57534E] hover:bg-[#F3F2EE] hover:text-[#18181B]'
-                }`}
-            >
-              <Bell className="w-4 h-4 shrink-0" aria-hidden="true" />
-              {lowStockAlerts.length > 0 && (
-                <span className="ml-1.5 font-mono text-[11px] font-semibold tabular-nums">
-                  {lowStockAlerts.length}
-                </span>
-              )}
-            </button>
+        {/* ZONE 3: Vertical Divider + Circular Icon Actions */}
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <span
+            aria-hidden="true"
+            className="hidden lg:block h-7 w-px bg-white/20 mr-1 shrink-0"
+          />
 
-            {alertsOpen && (
-              <div
-                role="region"
-                aria-label="Low stock availability alerts"
-                className="absolute right-0 mt-2 w-[320px] sm:w-[360px] rounded-xl bg-white border border-[#E6E4DE] shadow-xl overflow-hidden z-50"
-              >
-                <div className="px-4 py-3 border-b border-[#E6E4DE] bg-[#FAFAF8] flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-semibold text-[#18181B]">
-                      Low Stock Summary (&lt; 5 units)
-                    </p>
-                    <p className="text-[11px] text-[#57534E] tabular-nums mt-0.5">
-                      {lowStockAlerts.length === 0
-                        ? 'All sizes well stocked'
-                        : `${lowStockAlerts.length} ${lowStockAlerts.length === 1 ? 'size' : 'sizes'} across ${affectedModelCount} ${affectedModelCount === 1 ? 'model' : 'models'}${outOfStockCount > 0 ? ` · ${outOfStockCount} out` : ''}`}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setAlertsOpen(false)}
-                    aria-label="Close low stock alerts"
-                    className="p-1 rounded-md text-[#57534E] hover:bg-[#F3F2EE] hover:text-[#18181B] cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-
-                {lowStockAlerts.length === 0 ? (
-                  <div className="px-4 py-8 text-center">
-                    <p className="text-xs font-semibold text-[#1F3A2E]">
-                      All solid wood frames are well stocked
-                    </p>
-                    <p className="text-[11px] text-[#57534E] mt-1">
-                      Every size variant currently has 5 or more units ready in the workshop yard.
-                    </p>
-                  </div>
-                ) : (
-                  <ul className="max-h-72 overflow-y-auto divide-y divide-[#E6E4DE]">
-                    {lowStockAlerts.map(({ product, variant }) => {
-                      const isOut = variant.stockQuantity === 0;
-                      return (
-                        <li key={variant.id}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAlertsOpen(false);
-                              onSelectProduct(product);
-                            }}
-                            className="w-full px-4 py-3 text-left hover:bg-[#FAFAF8] transition-colors flex items-start justify-between gap-3 cursor-pointer"
-                          >
-                            <div className="min-w-0">
-                              <p className="text-xs font-semibold text-[#18181B] truncate">
-                                {product.name}
-                              </p>
-                              <p className="text-[11px] text-[#57534E] mt-0.5">
-                                {variant.sizeLabel}{' '}
-                                <span aria-hidden="true">·</span>{' '}
-                                <span className="font-mono">{variant.sku}</span>
-                              </p>
-                            </div>
-                            <span
-                              className={`inline-flex items-center gap-1 font-mono text-[11px] font-semibold tabular-nums whitespace-nowrap shrink-0 ${isOut ? 'text-[#B91C1C]' : 'text-[#B45309]'
-                                }`}
-                            >
-                              <AlertTriangle className="w-3 h-3" aria-hidden="true" />
-                              <span>{isOut ? 'Out (0)' : `${variant.stockQuantity} left`}</span>
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-
-                <div className="px-4 py-2.5 border-t border-[#E6E4DE] bg-[#FAFAF8] flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-[#57534E]">
-                    Click an item to inspect frame
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleNavClick('admin')}
-                    className="text-xs font-semibold text-[#1F3A2E] hover:underline underline-offset-4 whitespace-nowrap cursor-pointer"
-                  >
-                    Manage Stock →
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
+          {/* Circular Profile Button */}
           <button
             type="button"
             onClick={() => handleNavClick('profile')}
             aria-label={currentUserName ? `Profile (${currentUserName})` : 'Sign in to profile'}
-            className={`inline-flex items-center gap-1.5 h-8 sm:h-9 px-2 sm:px-3 rounded-lg border text-xs font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3A2E] ${activePage === 'profile'
-              ? 'border-[#1F3A2E] bg-[#1F3A2E]/8 text-[#18181B]'
-              : 'border-[#E6E4DE] bg-white text-[#18181B] hover:bg-[#F3F2EE]'
+            title={currentUserName ? `Signed in as ${currentUserName}` : 'Profile / Sign In'}
+            className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${activePage === 'profile'
+                ? 'border-[#F97316] bg-[#EA580C]/20 text-white'
+                : 'border-white/25 bg-white/[0.03] text-white hover:border-[#F97316]'
               }`}
           >
-            <User className="w-3.5 h-3.5 text-[#1F3A2E]" aria-hidden="true" />
-            <span className="hidden sm:inline">
-              {currentUserName ? currentUserName.split(' ')[0] : 'Profile'}
-            </span>
+            <User className="w-4 h-4" aria-hidden="true" />
+            {currentUserName && (
+              <span
+                aria-hidden="true"
+                className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#22C55E] border border-[#121212]"
+              />
+            )}
           </button>
 
+          {/* Circular Wishlist Button with Top-Right Orange Count Badge */}
           <button
             type="button"
             onClick={() => handleNavClick('wishlist')}
             aria-label={`Open wishlist (${wishlistCount} saved)`}
-            className={`inline-flex items-center gap-1 sm:gap-1.5 h-8 sm:h-9 px-2 sm:px-3 rounded-lg border text-xs font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3A2E] ${activePage === 'wishlist'
-              ? 'border-[#1F3A2E] bg-[#1F3A2E]/8 text-[#18181B]'
-              : 'border-[#E6E4DE] bg-white text-[#18181B] hover:bg-[#F3F2EE]'
+            className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${activePage === 'wishlist'
+                ? 'border-[#F97316] bg-[#EA580C]/20 text-white'
+                : 'border-white/25 bg-white/[0.03] text-white hover:border-[#F97316]'
               }`}
           >
             <Heart
-              className={`w-3.5 h-3.5 ${wishlistCount > 0 ? 'fill-[#B91C1C] text-[#B91C1C]' : 'text-[#57534E]'
-                }`}
+              className={`w-4 h-4 ${wishlistCount > 0 ? 'fill-[#F97316] text-[#F97316]' : 'text-white'}`}
               aria-hidden="true"
             />
-            <span className="hidden sm:inline">Wishlist</span>
-            <span className="tabular-nums text-[#57534E]">({wishlistCount})</span>
+            <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#EA580C] text-white text-[10px] font-bold tabular-nums flex items-center justify-center border border-[#121212]">
+              {wishlistCount}
+            </span>
           </button>
 
+          {/* Circular Bag/Cart Button with Top-Right Orange Count Badge */}
           <button
             type="button"
             onClick={() => {
-              setAlertsOpen(false);
+              setCollectionOpen(false);
               onOpenCart();
             }}
             aria-label={`Open bag (${cartCount} items)`}
-            className="inline-flex items-center gap-1.5 sm:gap-2 h-8 sm:h-9 px-2.5 sm:px-4 rounded-lg bg-[#1F3A2E] text-white text-xs font-semibold hover:bg-[#162920] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3A2E]"
+            className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-white/25 bg-white/[0.03] hover:border-[#F97316] text-white flex items-center justify-center transition-colors cursor-pointer"
           >
-            <ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" />
-            <span className="tabular-nums">Bag ({cartCount})</span>
+            <ShoppingCart className="w-4 h-4" aria-hidden="true" />
+            <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#EA580C] text-white text-[10px] font-bold tabular-nums flex items-center justify-center border border-[#121212]">
+              {cartCount}
+            </span>
           </button>
 
+          {/* Mobile Hamburger Menu Button */}
           <button
             type="button"
             onClick={() => {
-              setAlertsOpen(false);
+              setCollectionOpen(false);
               setMobileOpen((prev) => !prev);
             }}
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className="md:hidden p-2 rounded-lg border border-[#E6E4DE] text-[#18181B] hover:bg-[#F3F2EE] cursor-pointer"
+            className="lg:hidden w-8 h-8 rounded-full border border-white/25 bg-white/[0.03] text-white flex items-center justify-center hover:border-[#F97316] cursor-pointer"
           >
             {mobileOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
           </button>
         </div>
       </div>
 
+      {/* Mobile Slide-Down Obsidian Navigation */}
       {mobileOpen && (
         <nav
           aria-label="Mobile Navigation"
-          className="md:hidden border-t border-[#E6E4DE] bg-[#FAFAF8] px-4 py-3 flex flex-col gap-1"
+          className="lg:hidden border-t border-white/10 bg-[#121212] px-4 py-3 flex flex-col gap-1"
         >
           {navItems.map((item) => {
             const isActive = !item.anchorId && activePage === item.id;
@@ -309,47 +315,15 @@ export function Header({
                 key={item.label}
                 type="button"
                 onClick={() => handleNavClick(item.id, item.anchorId)}
-                className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium whitespace-nowrap ${isActive
-                  ? 'bg-[#F3F2EE] text-[#18181B] font-semibold'
-                  : 'text-[#57534E] hover:bg-[#F3F2EE] hover:text-[#18181B]'
+                className={`w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition-colors ${isActive
+                    ? 'bg-[#EA580C] text-white'
+                    : 'text-white/85 hover:bg-white/8 hover:text-white'
                   }`}
               >
                 {item.label}
               </button>
             );
           })}
-          <button
-            type="button"
-            onClick={() => handleNavClick('wishlist')}
-            className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium whitespace-nowrap flex items-center justify-between ${activePage === 'wishlist'
-              ? 'bg-[#F3F2EE] text-[#18181B] font-semibold'
-              : 'text-[#57534E] hover:bg-[#F3F2EE] hover:text-[#18181B]'
-              }`}
-          >
-            <span>Wishlist</span>
-            <span className="font-mono text-xs tabular-nums">({wishlistCount})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleNavClick('profile')}
-            className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium whitespace-nowrap flex items-center justify-between ${activePage === 'profile'
-              ? 'bg-[#F3F2EE] text-[#18181B] font-semibold'
-              : 'text-[#57534E] hover:bg-[#F3F2EE] hover:text-[#18181B]'
-              }`}
-          >
-            <span>{currentUserName ? `Profile (${currentUserName})` : 'Sign In / Profile'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleNavClick('cart')}
-            className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium whitespace-nowrap flex items-center justify-between ${activePage === 'cart'
-              ? 'bg-[#F3F2EE] text-[#18181B] font-semibold'
-              : 'text-[#57534E] hover:bg-[#F3F2EE] hover:text-[#18181B]'
-              }`}
-          >
-            <span>Cart</span>
-            <span className="font-mono text-xs tabular-nums">({cartCount})</span>
-          </button>
         </nav>
       )}
     </header>

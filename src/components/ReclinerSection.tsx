@@ -175,7 +175,7 @@ export function ReclinerSection({
                 Select Seating Configuration
               </p>
 
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
                 {RECLINER_VARIANTS.map((variant) => {
                   const isActive = variant.id === active.id;
                   return (
@@ -183,7 +183,7 @@ export function ReclinerSection({
                       key={variant.id}
                       type="button"
                       onClick={() => setSelectedId(variant.id)}
-                      className={`group rounded-2xl border p-3 text-left transition-all cursor-pointer ${
+                      className={`group rounded-2xl border p-2.5 sm:p-3 text-left transition-all cursor-pointer ${
                         isActive
                           ? 'border-[#F2BA78] bg-gradient-to-b from-[#332216] to-[#23160E] shadow-[0_12px_30px_-10px_rgba(232,174,104,0.35)]'
                           : 'border-white/12 bg-white/[0.03] hover:border-[#C98A4B]/50 hover:bg-white/[0.06]'
@@ -196,7 +196,7 @@ export function ReclinerSection({
                       >
                         {variant.code}
                       </span>
-                      <p className="font-serif text-lg sm:text-xl font-bold text-white mt-0.5 leading-tight">
+                      <p className="font-serif text-base sm:text-xl font-bold text-white mt-0.5 leading-tight">
                         {variant.title}
                       </p>
                       <p className="text-[10px] text-white/60 mt-1 line-clamp-1">

@@ -1,6 +1,6 @@
 import { motion, useReducedMotion } from 'motion/react';
 import { Search, SlidersHorizontal } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { normalizeBedCollection, type BedCollection, type WoodBedProduct } from '../types/inventory.ts';
 import { ProductCard } from './ProductCard.tsx';
 
@@ -9,15 +9,29 @@ interface ProductsPageProps {
   loading: boolean;
   error: string;
   wishlistIds: string[];
+  initialCollection?: 'All' | BedCollection;
   onToggleWishlist: (productId: string) => void;
   onSelectProduct: (product: WoodBedProduct) => void;
   onRetry: () => void;
 }
 
+const isWoodCotProduct = (product: WoodBedProduct) => {
+  const col = normalizeBedCollection(product.collection);
+  return col === 'Solid' || col === 'Hybrid';
+};
+
+const COLLECTION_SORT_RANK: Record<BedCollection, number> = {
+  Solid: 0,
+  Hybrid: 1,
+  'Upholstery Cot': 2,
+  'Upholstery Sofa': 3,
+  Recliner: 4,
+};
+
 const COLLECTIONS: Array<'All' | BedCollection> = [
   'All',
-  'Hybrid',
   'Solid',
+  'Hybrid',
   'Upholstery Cot',
   'Upholstery Sofa',
   'Recliner',
@@ -28,11 +42,16 @@ export function ProductsPage({
   loading,
   error,
   wishlistIds,
+  initialCollection = 'All',
   onToggleWishlist,
   onSelectProduct,
   onRetry,
 }: ProductsPageProps) {
-  const [activeCollection, setActiveCollection] = useState<'All' | BedCollection>('All');
+  const [activeCollection, setActiveCollection] = useState<'All' | BedCollection>(initialCollection);
+
+  useEffect(() => {
+    setActiveCollection(initialCollection);
+  }, [initialCollection]);
   const [speciesFilter, setSpeciesFilter] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc'>('featured');
@@ -56,8 +75,15 @@ export function ProductsPage({
     });
     if (sortBy === 'price-asc') list = [...list].sort((a, b) => Math.min(...a.variants.map((v) => v.priceCents)) - Math.min(...b.variants.map((v) => v.priceCents)));
     if (sortBy === 'price-desc') list = [...list].sort((a, b) => Math.min(...b.variants.map((v) => v.priceCents)) - Math.min(...a.variants.map((v) => v.priceCents)));
-    return list;
+    return [...list].sort(
+      (a, b) =>
+        (COLLECTION_SORT_RANK[normalizeBedCollection(a.collection)] ?? 99) -
+        (COLLECTION_SORT_RANK[normalizeBedCollection(b.collection)] ?? 99)
+    );
   }, [products, activeCollection, speciesFilter, searchQuery, sortBy]);
+
+  const woodCotItems = useMemo(() => filtered.filter(isWoodCotProduct), [filtered]);
+  const otherItems = useMemo(() => filtered.filter((p) => !isWoodCotProduct(p)), [filtered]);
 
   const fade = (delay = 0) =>
     shouldReduceMotion
@@ -67,7 +93,7 @@ export function ProductsPage({
   return (
     <div className="bg-[#FAFAF8] min-h-screen">
       {/* Page header */}
-      <div className="bg-[#1F3A2E] text-white py-16 sm:py-20 px-6 sm:px-10 lg:px-16">
+      <div className="bg-[#1F3A2E] text-white py-10 sm:py-20 px-4 sm:px-10 lg:px-16">
         <div className="max-w-7xl mx-auto">
           <motion.p {...fade()} className="text-xs font-mono tracking-[0.2em] text-[#C9924A] uppercase mb-3">
             Solid Wood Cot Frames
@@ -85,9 +111,9 @@ export function ProductsPage({
 
       {/* Filters bar */}
       <div className="sticky top-16 z-30 bg-[#FAFAF8]/95 backdrop-blur-sm border-b border-[#E6E4DE]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center gap-3">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center gap-2.5 sm:gap-3">
           {/* Search */}
-          <div className="relative flex-1 min-w-[180px] max-w-xs">
+          <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[180px] sm:max-w-xs">
             <Search className="w-3.5 h-3.5 text-[#57534E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
             <input
               type="search"
@@ -100,17 +126,16 @@ export function ProductsPage({
           </div>
 
           {/* Collection tabs */}
-          <div className="flex items-center gap-1 overflow-x-auto scrollbar-none">
+          <div className="flex items-center gap-1 w-full sm:w-auto overflow-x-auto scrollbar-none pb-0.5 sm:pb-0">
             {COLLECTIONS.map((c) => (
               <button
                 key={c}
                 type="button"
                 onClick={() => setActiveCollection(c)}
-                className={`h-9 px-4 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  activeCollection === c
+                className={`h-9 px-3.5 sm:px-4 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${activeCollection === c
                     ? 'bg-[#1F3A2E] text-white'
                     : 'border border-[#E6E4DE] text-[#57534E] hover:border-[#1F3A2E] hover:text-[#18181B]'
-                }`}
+                  }`}
               >
                 {c}
               </button>
@@ -118,7 +143,7 @@ export function ProductsPage({
           </div>
 
           {/* Sort + Species */}
-          <div className="flex items-center gap-2 ml-auto">
+          <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto sm:ml-auto">
             <select
               value={speciesFilter}
               onChange={(e) => setSpeciesFilter(e.target.value)}
@@ -181,18 +206,68 @@ export function ProductsPage({
         {!loading && !error && filtered.length > 0 && (
           <>
             <p className="text-xs text-[#57534E] mb-6">{filtered.length} frame{filtered.length !== 1 ? 's' : ''}</p>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
-              {filtered.map((product, i) => (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  index={i}
-                  isWished={wishlistIds.includes(product.id)}
-                  onSelect={onSelectProduct}
-                  onToggleWishlist={onToggleWishlist}
-                />
-              ))}
-            </div>
+            {woodCotItems.length > 0 && otherItems.length > 0 ? (
+              <div className="space-y-12">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-5">
+                    <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#18181B]">
+                      Solid &amp; Hybrid Wood Cots
+                    </h2>
+                    <span className="text-xs font-medium text-[#57534E]">
+                      {woodCotItems.length} cot{woodCotItems.length !== 1 ? 's' : ''}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
+                    {woodCotItems.map((product, i) => (
+                      <ProductCard
+                        key={product.id}
+                        product={product}
+                        index={i}
+                        isWished={wishlistIds.includes(product.id)}
+                        onSelect={onSelectProduct}
+                        onToggleWishlist={onToggleWishlist}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="pt-10 border-t border-[#E6E4DE]">
+                  <div className="flex items-center justify-between gap-2 mb-5">
+                    <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#18181B]">
+                      Upholstery &amp; Recliners
+                    </h2>
+                    <span className="text-xs font-medium text-[#57534E]">
+                      {otherItems.length} item{otherItems.length !== 1 ? 's' : ''}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
+                    {otherItems.map((product, i) => (
+                      <ProductCard
+                        key={product.id}
+                        product={product}
+                        index={i}
+                        isWished={wishlistIds.includes(product.id)}
+                        onSelect={onSelectProduct}
+                        onToggleWishlist={onToggleWishlist}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
+                {filtered.map((product, i) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    index={i}
+                    isWished={wishlistIds.includes(product.id)}
+                    onSelect={onSelectProduct}
+                    onToggleWishlist={onToggleWishlist}
+                  />
+                ))}
+              </div>
+            )}
           </>
         )}
       </div>

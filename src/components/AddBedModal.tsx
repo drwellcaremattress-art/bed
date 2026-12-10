@@ -49,24 +49,16 @@ interface WoodBranchDraft {
 }
 
 function makeDefaultBranch(wood: WoodChoice): WoodBranchDraft {
+  const sizes: BedSize[] = ['Single', 'Diwan', 'Queen', 'King'];
   return {
     fullWoodExtraRupees: String(WOOD_OPTIONS[wood].fullWoodExtraCents / 100),
-    variants: [
-      {
-        sizeLabel: 'Queen',
-        dimensionsIn: DIMENSIONS_BY_SIZE.Queen.dimensionsIn,
-        suggestedMattressDim: recommendedMattressDimension('Queen').label,
-        priceRupees: String(computeWoodPlatformPriceCents('Queen', wood, 'Plywood Platform') / 100),
-        stockQuantity: '6',
-      },
-      {
-        sizeLabel: 'King',
-        dimensionsIn: DIMENSIONS_BY_SIZE.King.dimensionsIn,
-        suggestedMattressDim: recommendedMattressDimension('King').label,
-        priceRupees: String(computeWoodPlatformPriceCents('King', wood, 'Plywood Platform') / 100),
-        stockQuantity: '4',
-      },
-    ],
+    variants: sizes.map((sizeLabel) => ({
+      sizeLabel,
+      dimensionsIn: DIMENSIONS_BY_SIZE[sizeLabel].dimensionsIn,
+      suggestedMattressDim: recommendedMattressDimension(sizeLabel).label,
+      priceRupees: String(computeWoodPlatformPriceCents(sizeLabel, wood, 'Plywood Platform') / 100),
+      stockQuantity: sizeLabel === 'King' ? '4' : '6',
+    })),
   };
 }
 

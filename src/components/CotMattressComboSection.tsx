@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   ShoppingCart,
   Sparkles,
+  Star,
   Tag,
   Waves,
   X,
@@ -23,12 +24,18 @@ import {
   matchMattressVariant,
   type MattressCategory,
 } from '../lib/mattresses.ts';
+import { getProductRatingStats } from '../lib/reviews.ts';
 import { formatCurrency } from '../lib/storeApi.ts';
 import {
   collectProductPhotos,
   computeProductVariantPriceCents,
   computeWoodPlatformPriceCents,
   defaultWoodForProduct,
+  formatSizeDisplayLabel,
+  getFeetWidthGroup,
+  getFullWoodExtraCents,
+  getVariantsForWood,
+  WOOD_OPTIONS,
 } from '../lib/woodPricing.ts';
 import {
   normalizeBedCollection,
@@ -37,9 +44,14 @@ import {
   type BedVariant,
   type MattressProduct,
   type MattressVariant,
+  type PlatformChoice,
   type WoodBedProduct,
+  type WoodChoice,
 } from '../types/inventory.ts';
+import { OrangeRibbonBackdrop } from './OrangeRibbonBackdrop.tsx';
 import { ResilientImage } from './ResilientImage.tsx';
+import sideBarImg from '../assets/images/section view/Teak Wood Rail with Measurement Arrow.png';
+import plywoodImg from '../assets/images/section view/Layered Plywood Corner Close-Up.png';
 
 interface CotMattressComboSectionProps {
   products: WoodBedProduct[];
@@ -52,6 +64,8 @@ interface CotMattressComboSectionProps {
     mattress: MattressProduct;
     mattressVariant: MattressVariant;
     size: BedSize;
+    woodChoice?: WoodChoice;
+    platformChoice?: PlatformChoice;
   }) => void;
 }
 
@@ -63,23 +77,13 @@ const COT_TYPE_CARDS: Array<{ id: BedCollection; label: string; image: string }>
     label: 'Upholstery Cot',
     image: '/images/un/WhatsApp%20Image%202026-12-08%20at%204.49.45%20PM.jpeg',
   },
-  {
-    id: 'Upholstery Sofa',
-    label: 'Upholstery Sofa',
-    image: '/images/sofa/WhatsApp%20Image%202026-12-08%20at%204.45.15%20PM.jpeg',
-  },
-  {
-    id: 'Recliner',
-    label: 'Recliner',
-    image: '/images/recliner/WhatsApp%20Image%202026-12-08%20at%205.28.10%20PM.jpeg',
-  },
 ];
 
 const SIZE_CHOICES: Array<{ id: BedSize; label: string; dim: string }> = [
-  { id: 'Single', label: 'Single', dim: '72" × 36"' },
-  { id: 'Diwan', label: 'Double', dim: '72" × 48"' },
-  { id: 'Queen', label: 'Queen', dim: '78" × 60"' },
-  { id: 'King', label: 'King', dim: '78" × 72"' },
+  { id: 'Single', label: 'Single', dim: '75" × 36"' },
+  { id: 'Diwan', label: 'Double', dim: '75" × 48"' },
+  { id: 'Queen', label: 'Queen', dim: '75" × 60"' },
+  { id: 'King', label: 'King', dim: '75" × 72"' },
 ];
 
 function getMattressCategoryIcon(cat: MattressCategory) {
@@ -127,11 +131,16 @@ export function CotMattressComboSection({
   }, [mattresses]);
 
   const [selectedCotId, setSelectedCotId] = useState<string>('');
+  const [selectedWood, setSelectedWood] = useState<WoodChoice | null>(null);
+  const [selectedPlatform, setSelectedPlatform] = useState<PlatformChoice>('Plywood Platform');
   const [selectedMattressSlug, setSelectedMattressSlug] = useState<string>('foam-5');
   const [selectedSize, setSelectedSize] = useState<BedSize>('King');
   const [cotModalCollection, setCotModalCollection] = useState<BedCollection | null>(null);
   const [inspectedCot, setInspectedCot] = useState<WoodBedProduct | null>(null);
   const [inspectedPhotoIdx, setInspectedPhotoIdx] = useState(0);
+  const [draftWood, setDraftWood] = useState<WoodChoice>('Teak Wood');
+  const [draftPlatform, setDraftPlatform] = useState<PlatformChoice>('Plywood Platform');
+  const [draftVariantId, setDraftVariantId] = useState<string>('');
   const [mattressModalCategory, setMattressModalCategory] = useState<MattressCategory | null>(null);
 
   useEffect(() => {
@@ -152,27 +161,42 @@ export function CotMattressComboSection({
   if (!activeCot || !activeMattress) return null;
 
   const activeCotCollection = normalizeBedCollection(activeCot.collection);
-  const preferredWood = defaultWoodForProduct(activeCot.woodSpecies);
-  const matchingCotVariant =
-    activeCot.variants.find(
-      (v) => v.sizeLabel === selectedSize && (!v.woodChoice || v.woodChoice === preferredWood)
-    ) ||
-    activeCot.variants.find((v) => v.sizeLabel === selectedSize) ||
-    activeCot.variants[0];
+  const isSolidActiveCot = activeCotCollection === 'Solid';
+  const preferredWood = selectedWood ?? defaultWoodForProduct(activeCot.woodSpecies);
 
+  const openCotInspector = (cot: WoodBedProduct) => {
+    const initWood =
+      cot.id === activeCot.id ? preferredWood : defaultWoodForProduct(cot.woodSpecies);
+    const woodVars = getVariantsForWood(cot, initWood);
+    const fallbackVars = woodVars.length > 0 ? woodVars : cot.variants;
+    const matchedVar =
+      fallbackVars.find((v) => v.sizeLabel === selectedSize) ||
+      fallbackVars.find((v) => v.stockQuantity > 0) ||
+      fallbackVars[0];
+    setInspectedCot(cot);
+    setInspectedPhotoIdx(0);
+    setDraftWood(initWood);
+    setDraftPlatform(cot.id === activeCot.id ? selectedPlatform : 'Plywood Platform');
+    setDraftVariantId(matchedVar?.id || '');
+  };
   const exactCotVariantMatch =
-    activeCot.variants.find(
-      (v) => v.sizeLabel === selectedSize && (!v.woodChoice || v.woodChoice === preferredWood)
-    ) || activeCot.variants.find((v) => v.sizeLabel === selectedSize);
+    (isSolidActiveCot
+      ? activeCot.variants.find(
+          (v) => v.sizeLabel === selectedSize && (!v.woodChoice || v.woodChoice === preferredWood)
+        )
+      : undefined) || activeCot.variants.find((v) => v.sizeLabel === selectedSize);
+  const matchingCotVariant = exactCotVariantMatch || activeCot.variants[0];
 
   const cotPriceCents = exactCotVariantMatch
-    ? computeProductVariantPriceCents(
-        activeCot,
-        exactCotVariantMatch,
-        exactCotVariantMatch.woodChoice ?? preferredWood,
-        'Plywood Platform'
-      )
-    : computeWoodPlatformPriceCents(selectedSize, preferredWood, 'Plywood Platform');
+    ? isSolidActiveCot
+      ? computeProductVariantPriceCents(
+          activeCot,
+          exactCotVariantMatch,
+          preferredWood,
+          selectedPlatform
+        )
+      : exactCotVariantMatch.priceCents
+    : computeWoodPlatformPriceCents(selectedSize, preferredWood, selectedPlatform);
 
   const mattressVariant =
     matchMattressVariant(activeMattress, selectedSize) || activeMattress.variants[0];
@@ -195,9 +219,10 @@ export function CotMattressComboSection({
     <section
       id="combo-builder"
       aria-label="Cot and Mattress Combo Builder"
-      className="bg-gradient-to-b from-[#FAF5EC] via-[#FDFBF7] to-[#FAF3E8] border-b border-[#E6DFD3]"
+      className="relative overflow-hidden bg-white border-b border-[#F3E5D4]"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-5">
+      <OrangeRibbonBackdrop variant="default" />
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-5">
         {/* Compact Section Heading */}
         <div className="text-center max-w-2xl mx-auto">
           <p className="text-[11px] font-mono tracking-[0.2em] text-[#EA580C] uppercase mb-1.5">
@@ -208,17 +233,17 @@ export function CotMattressComboSection({
           </h2>
         </div>
 
-        {/* STEP 1 ROW: Select Your Model (5 categories in generous studio grid) */}
+        {/* STEP 1 ROW: Select Your Cot Model (Hybrid Wood, Solid Wood, Upholstery Cot) */}
         <div className="rounded-3xl bg-white border border-[#E6DDD0] p-4 sm:p-6 shadow-[0_12px_32px_-16px_rgba(31,24,16,0.12)]">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <StepBadgeHeader step={1} title="Select Your Model" />
+            <StepBadgeHeader step={1} title="Select Your Cot Model" />
             <p className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#18181B] bg-[#FAF6EE] border border-[#E6DFD3] px-3 py-1 rounded-full">
               <BedDouble className="w-3.5 h-3.5 text-[#EA580C] shrink-0" aria-hidden="true" />
               <span className="truncate">{activeCot.name}</span>
             </p>
           </div>
 
-          <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 items-stretch">
+          <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 items-stretch">
             {COT_TYPE_CARDS.map((card) => {
               const isActive = activeCotCollection === card.id;
               const count = products.filter(
@@ -484,8 +509,13 @@ export function CotMattressComboSection({
 
                 <div className="min-w-0 text-xs space-y-0.5 sm:pr-4 sm:border-r sm:border-[#E6DFD3]">
                   <p className="text-[#18181B] truncate">
-                    <span className="text-[#57534E]">Model:</span>{' '}
-                    <strong className="font-semibold">{activeCot.name}</strong>
+                    <span className="text-[#57534E]">Cot:</span>{' '}
+                    <strong className="font-semibold">{activeCot.name}</strong>{' '}
+                    {isSolidActiveCot && (
+                      <span className="text-[11px] text-[#57534E]">
+                        ({preferredWood} · {selectedPlatform})
+                      </span>
+                    )}
                   </p>
                   <p className="text-[#18181B] truncate">
                     <span className="text-[#57534E]">Mattress:</span>{' '}
@@ -530,6 +560,9 @@ export function CotMattressComboSection({
                         mattress: activeMattress,
                         mattressVariant,
                         size: selectedSize,
+                        ...(isSolidActiveCot
+                          ? { woodChoice: preferredWood, platformChoice: selectedPlatform }
+                          : {}),
                       })
                     }
                     className="h-11 px-5 rounded-xl bg-[#143326] hover:bg-[#1E4735] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 shadow-sm cursor-pointer transition-colors whitespace-nowrap"
@@ -558,7 +591,9 @@ export function CotMattressComboSection({
           }}
         >
           <div
-            className="w-full max-w-3xl max-h-[88vh] rounded-3xl bg-[#FAF6EE] border border-[#D4A14A]/60 shadow-2xl flex flex-col overflow-hidden"
+            className={`w-full ${
+              inspectedCot ? 'max-w-5xl' : 'max-w-3xl'
+            } max-h-[90vh] rounded-3xl bg-[#FAF6EE] border border-[#D4A14A]/60 shadow-2xl flex flex-col overflow-hidden`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 py-4 bg-[#143326] text-white flex items-center justify-between gap-3">
@@ -602,12 +637,43 @@ export function CotMattressComboSection({
               (() => {
                 const photos = collectProductPhotos(inspectedCot);
                 const mainPhoto = photos[inspectedPhotoIdx] || inspectedCot.imageUrl;
-                const specs = inspectedCot.specs;
+                const specs = inspectedCot.specs || {
+                  headSideHeightIn: '40"',
+                  legSideHeightIn: '20"',
+                  sideBarSize: '5" × 2"',
+                  legThickness: '4" × 4"',
+                  baseSpec: '18 mm Solid Timber Slats / Deck Base',
+                  crossBarsCount: 4,
+                };
+                const isDraftSolid = normalizeBedCollection(inspectedCot.collection) === 'Solid';
+                const woodVariantsRaw = getVariantsForWood(inspectedCot, draftWood);
+                const draftVariants =
+                  woodVariantsRaw.length > 0 ? woodVariantsRaw : inspectedCot.variants;
+                const draftVariant =
+                  draftVariants.find((v) => v.id === draftVariantId) || draftVariants[0];
+                const draftWoodSpec = WOOD_OPTIONS[draftWood];
+                const fullWoodExtraCents = getFullWoodExtraCents(inspectedCot, draftWood);
+                const draftPriceCents = draftVariant
+                  ? isDraftSolid
+                    ? computeProductVariantPriceCents(
+                        inspectedCot,
+                        draftVariant,
+                        draftWood,
+                        draftPlatform
+                      )
+                    : draftVariant.priceCents
+                  : computeWoodPlatformPriceCents(selectedSize, draftWood, draftPlatform);
+                const compareAtCents = Math.round((draftPriceCents * 1.125) / 100000) * 100000;
+                const draftSavingsCents = Math.max(0, compareAtCents - draftPriceCents);
+                const ratingStats = getProductRatingStats(inspectedCot.id);
+                const draftOutOfStock = !draftVariant || draftVariant.stockQuantity === 0;
+                const widthRule = getFeetWidthGroup(draftVariant?.sizeLabel || selectedSize);
+
                 return (
-                  <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
-                      {/* Photos + Thumbnails */}
-                      <div className="md:col-span-6 space-y-2.5">
+                  <div className="p-5 sm:p-6 overflow-y-auto">
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                      {/* LEFT COLUMN: Gallery + Joinery + Structural Specs */}
+                      <div className="lg:col-span-5 space-y-3.5">
                         <div className="aspect-[4/3] w-full rounded-2xl overflow-hidden bg-white border border-[#E2CFA8]">
                           <ResilientImage
                             src={mainPhoto}
@@ -637,27 +703,12 @@ export function CotMattressComboSection({
                             ))}
                           </div>
                         )}
-                      </div>
 
-                      {/* Full Specifications */}
-                      <div className="md:col-span-6 space-y-3.5 text-xs">
-                        <div>
-                          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#143326] text-[#F5C56B] text-[10px] font-bold uppercase tracking-wider mb-1.5">
-                            {normalizeBedCollection(inspectedCot.collection)} Wood
-                          </span>
-                          <h4 className="font-serif text-2xl font-bold text-[#143326] leading-tight">
-                            {inspectedCot.name}
-                          </h4>
-                          <p className="text-xs font-semibold text-[#A6752A] mt-0.5">
-                            {inspectedCot.woodSpecies} · {inspectedCot.timberOrigin}
-                          </p>
-                        </div>
-
-                        <p className="text-sm text-[#4B4237] leading-relaxed">
+                        <p className="text-xs sm:text-sm text-[#4B4237] leading-relaxed">
                           {inspectedCot.description}
                         </p>
 
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="grid grid-cols-2 gap-2 text-xs">
                           <div className="rounded-xl bg-white border border-[#E6DFD3] p-2.5 flex items-start gap-2">
                             <Hammer className="w-3.5 h-3.5 text-[#A6752A] shrink-0 mt-0.5" aria-hidden="true" />
                             <div>
@@ -674,50 +725,305 @@ export function CotMattressComboSection({
                           </div>
                         </div>
 
-                        {specs && (
-                          <div className="rounded-xl bg-white border border-[#E6DFD3] p-3 space-y-1.5">
-                            <p className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#143326]">
-                              <Ruler className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
-                              <span>Structural Specs</span>
-                            </p>
-                            <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-[#57534E]">
-                              <span>Headboard: <strong className="text-[#18181B]">{specs.headSideHeightIn}</strong></span>
-                              <span>Foot/Leg: <strong className="text-[#18181B]">{specs.legSideHeightIn}</strong></span>
-                              <span>Side Rail: <strong className="text-[#18181B]">{specs.sideBarSize}</strong></span>
-                              <span>Post Size: <strong className="text-[#18181B]">{specs.legThickness}</strong></span>
-                            </div>
+                        <div className="rounded-xl bg-white border border-[#E6DFD3] p-3 space-y-1.5">
+                          <p className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#143326]">
+                            <Ruler className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
+                            <span>Structural Specs</span>
+                          </p>
+                          <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-[#57534E]">
+                            <span>Headboard: <strong className="text-[#18181B]">{specs.headSideHeightIn}</strong></span>
+                            <span>Foot/Leg: <strong className="text-[#18181B]">{specs.legSideHeightIn}</strong></span>
+                            <span>Side Rail: <strong className="text-[#18181B]">{specs.sideBarSize}</strong></span>
+                            <span>Post Size: <strong className="text-[#18181B]">{specs.legThickness}</strong></span>
                           </div>
+                        </div>
+                      </div>
+
+                      {/* RIGHT COLUMN: Full Product Page Configurator */}
+                      <div className="lg:col-span-7 space-y-3.5">
+                        <div>
+                          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#143326] text-[#F5C56B] text-[10px] font-bold uppercase tracking-wider mb-1.5">
+                            {normalizeBedCollection(inspectedCot.collection)} Wood
+                          </span>
+                          <h4 className="font-serif text-2xl sm:text-3xl font-bold text-[#143326] leading-tight">
+                            {inspectedCot.name}
+                          </h4>
+
+                          {/* Rating & Stock Badge Row matching ProductFullPage */}
+                          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                            <div className="inline-flex items-center gap-1.5 text-xs">
+                              <span className="inline-flex items-center gap-0.5">
+                                {Array.from({ length: 5 }).map((_, i) => (
+                                  <Star
+                                    key={i}
+                                    className={`w-3.5 h-3.5 ${
+                                      i < Math.round(ratingStats.average)
+                                        ? 'fill-[#D4A14A] text-[#D4A14A]'
+                                        : 'text-[#D6D3CE]'
+                                    }`}
+                                    aria-hidden="true"
+                                  />
+                                ))}
+                              </span>
+                              <span className="font-bold text-[#143326]">
+                                {ratingStats.average.toFixed(1)}
+                              </span>
+                              <span className="text-[#57534E]">({ratingStats.count} Reviews)</span>
+                            </div>
+
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                                draftOutOfStock
+                                  ? 'bg-[#B91C1C] text-white'
+                                  : 'bg-gradient-to-r from-[#143326] to-[#1D4A37] text-white border border-[#D4A14A]/50'
+                              }`}
+                            >
+                              <Check className="w-3 h-3 text-[#F5C56B]" aria-hidden="true" />
+                              {draftOutOfStock ? 'Out of Stock' : 'In Stock'}
+                            </span>
+                          </div>
+
+                          {/* Signature Emerald Price Pill Row */}
+                          <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                            <span className="inline-flex items-center px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#0F2A1F] via-[#143326] to-[#1D4836] border border-[#D4A14A]/70 shadow-sm font-sans text-xl sm:text-2xl font-extrabold text-[#F5C56B] tabular-nums">
+                              {formatCurrency(draftPriceCents)}
+                            </span>
+                            {compareAtCents > draftPriceCents && (
+                              <span className="text-sm text-[#78716C] line-through tabular-nums font-medium">
+                                {formatCurrency(compareAtCents)}
+                              </span>
+                            )}
+                            {draftSavingsCents > 0 && (
+                              <span className="px-3 py-1 rounded-full bg-gradient-to-r from-[#F9E7BA] to-[#EED18C] border border-[#D4A14A]/70 text-[#5C3D0E] text-xs font-bold tabular-nums">
+                                Save {formatCurrency(draftSavingsCents)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {isDraftSolid && (
+                          <>
+                        {/* Step 1: Select Wood Species */}
+                        <div className="rounded-2xl border border-[#E2CFA8] bg-white p-3.5 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#143326] uppercase tracking-wider">
+                              <Layers className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
+                              1. Select Wood Species
+                            </span>
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#143326] text-[#F5C56B] text-[10px] font-semibold">
+                              {draftWoodSpec.speciesTitle}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {(['Teak Wood', 'Mahogany Wood'] as WoodChoice[]).map((wc) => {
+                              const active = draftWood === wc;
+                              return (
+                                <button
+                                  key={wc}
+                                  type="button"
+                                  onClick={() => {
+                                    setDraftWood(wc);
+                                    const nextVars = getVariantsForWood(inspectedCot, wc);
+                                    const list = nextVars.length > 0 ? nextVars : inspectedCot.variants;
+                                    const sameSize =
+                                      list.find((v) => v.sizeLabel === draftVariant?.sizeLabel) ||
+                                      list[0];
+                                    if (sameSize) setDraftVariantId(sameSize.id);
+                                  }}
+                                  className={`relative text-left px-3 py-2 rounded-xl border-2 transition-all cursor-pointer flex items-center gap-2 ${
+                                    active
+                                      ? 'border-[#143326] bg-gradient-to-r from-[#0F2A1F] to-[#1A4332] text-white shadow-sm'
+                                      : 'border-[#E2CFA8] bg-[#FAF6EE] text-[#18181B] hover:border-[#C9924A]'
+                                  }`}
+                                >
+                                  <span
+                                    aria-hidden="true"
+                                    className={`w-3.5 h-3.5 rounded-full shrink-0 border ${
+                                      wc === 'Teak Wood'
+                                        ? 'bg-[#C48B3B] border-[#F5C56B]/60'
+                                        : 'bg-[#6E3422] border-[#E2CFA8]/60'
+                                    }`}
+                                  />
+                                  <span className="text-xs font-bold flex-1 truncate">{wc}</span>
+                                  {active && (
+                                    <span className="w-4 h-4 rounded-full bg-[#D4A14A] text-[#143326] flex items-center justify-center shrink-0">
+                                      <Check className="w-2.5 h-2.5" aria-hidden="true" />
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* Step 2: Select Platform Base */}
+                        <div className="rounded-2xl border border-[#E2CFA8] bg-white p-3.5 space-y-2">
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#143326] uppercase tracking-wider">
+                            <BedDouble className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
+                            2. Select Platform Base
+                          </span>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {(['Plywood Platform', 'Full Solid Wood'] as PlatformChoice[]).map((pc) => {
+                              const active = draftPlatform === pc;
+                              const extraText =
+                                pc === 'Full Solid Wood'
+                                  ? `+${formatCurrency(fullWoodExtraCents)} extra`
+                                  : 'Standard Included';
+                              const deckImg = pc === 'Full Solid Wood' ? sideBarImg : plywoodImg;
+                              return (
+                                <button
+                                  key={pc}
+                                  type="button"
+                                  onClick={() => setDraftPlatform(pc)}
+                                  className={`relative text-left p-2 rounded-xl border-2 transition-all cursor-pointer flex items-center gap-2.5 ${
+                                    active
+                                      ? 'border-[#143326] bg-gradient-to-r from-[#0F2A1F] to-[#1A4332] text-white shadow-sm'
+                                      : 'border-[#E2CFA8] bg-[#FAF6EE] text-[#18181B] hover:border-[#C9924A]'
+                                  }`}
+                                >
+                                  <img
+                                    src={deckImg}
+                                    alt={pc}
+                                    className="w-10 h-8 rounded-lg object-cover bg-white border border-[#E2CFA8] shrink-0"
+                                  />
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-xs font-bold leading-tight truncate">{pc}</p>
+                                    <p
+                                      className={`text-[10px] font-semibold mt-0.5 ${
+                                        active
+                                          ? 'text-[#F5C56B]'
+                                          : pc === 'Full Solid Wood'
+                                            ? 'text-[#B45309]'
+                                            : 'text-[#15803D]'
+                                      }`}
+                                    >
+                                      {extraText}
+                                    </p>
+                                  </div>
+                                  {active && (
+                                    <span className="w-4 h-4 rounded-full bg-[#D4A14A] text-[#143326] flex items-center justify-center shrink-0">
+                                      <Check className="w-2.5 h-2.5" aria-hidden="true" />
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                          </>
                         )}
 
-                        <div className="rounded-xl bg-white border border-[#E6DFD3] p-3 space-y-1.5">
-                          <p className="text-[11px] font-bold text-[#143326]">Available Variants &amp; Pricing</p>
-                          <div className="space-y-1 max-h-28 overflow-y-auto pr-1">
-                            {inspectedCot.variants.map((v) => (
-                              <div key={v.id} className="flex items-center justify-between text-[11px] py-0.5 border-b border-[#F3ECE1] last:border-0">
-                                <span className="text-[#57534E]">
-                                  <strong className="text-[#18181B]">{v.sizeLabel}</strong>
-                                  {v.woodChoice ? ` · ${v.woodChoice}` : ''} ({v.dimensionsIn})
-                                </span>
-                                <span className="font-mono font-bold text-[#143326] tabular-nums">
-                                  {formatCurrency(v.priceCents)}
-                                </span>
-                              </div>
-                            ))}
+                        {/* Step 3: Select Cot Size */}
+                        <div className="rounded-2xl border border-[#E2CFA8] bg-white p-3.5 space-y-2">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#143326] uppercase tracking-wider">
+                              <BedDouble className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
+                              {isDraftSolid ? '3. Select Cot Size' : 'Select Size'}
+                            </span>
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FAF6EE] border border-[#E2CFA8] text-[10px] font-semibold text-[#5A421C]">
+                              <BedDouble className="w-3 h-3" aria-hidden="true" />
+                              {widthRule.dimLabel} · {widthRule.feetLabel}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            {draftVariants.map((variant) => {
+                              const selected = variant.id === draftVariant?.id;
+                              const vSizeRule = getFeetWidthGroup(variant.sizeLabel);
+                              const variantDynamicPrice = isDraftSolid
+                                ? computeProductVariantPriceCents(
+                                    inspectedCot,
+                                    variant,
+                                    draftWood,
+                                    draftPlatform
+                                  )
+                                : variant.priceCents;
+                              return (
+                                <button
+                                  key={variant.id}
+                                  type="button"
+                                  onClick={() => setDraftVariantId(variant.id)}
+                                  className={`relative text-left p-2.5 rounded-xl border-2 transition-all cursor-pointer flex items-center gap-2 ${
+                                    selected
+                                      ? 'border-[#143326] bg-gradient-to-r from-[#0F2A1F] to-[#1A4332] text-white shadow-sm'
+                                      : 'border-[#E2CFA8] bg-[#FAF6EE] text-[#18181B] hover:border-[#C9924A]'
+                                  }`}
+                                >
+                                  <BedDouble
+                                    className={`w-4.5 h-4.5 shrink-0 ${
+                                      selected ? 'text-[#F5C56B]' : 'text-[#143326]'
+                                    }`}
+                                    aria-hidden="true"
+                                  />
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-xs font-bold leading-tight">
+                                      {formatSizeDisplayLabel(variant.sizeLabel)}{' '}
+                                      <span
+                                        className={`font-normal ${
+                                          selected ? 'text-white/75' : 'text-[#57534E]'
+                                        }`}
+                                      >
+                                        {vSizeRule.dimLabel}
+                                      </span>
+                                    </p>
+                                    <p
+                                      className={`text-sm font-extrabold tabular-nums mt-0.5 ${
+                                        selected ? 'text-[#F5C56B]' : 'text-[#143326]'
+                                      }`}
+                                    >
+                                      {formatCurrency(variantDynamicPrice)}
+                                    </p>
+                                    <p
+                                      className={`text-[10px] mt-0.5 ${
+                                        selected ? 'text-white/75' : 'text-[#57534E]'
+                                      }`}
+                                    >
+                                      {variant.stockQuantity} in stock
+                                    </p>
+                                  </div>
+                                  {selected && (
+                                    <span className="w-4 h-4 rounded-full bg-[#D4A14A] text-[#143326] flex items-center justify-center shrink-0">
+                                      <Check className="w-2.5 h-2.5" aria-hidden="true" />
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
 
                         <div className="pt-1 flex items-center gap-3">
                           <button
                             type="button"
+                            disabled={draftOutOfStock}
                             onClick={() => {
                               setSelectedCotId(inspectedCot.id);
+                              if (isDraftSolid) {
+                                setSelectedWood(draftWood);
+                                setSelectedPlatform(draftPlatform);
+                              }
+                              if (
+                                draftVariant &&
+                                (draftVariant.sizeLabel === 'Single' ||
+                                  draftVariant.sizeLabel === 'Diwan' ||
+                                  draftVariant.sizeLabel === 'Queen' ||
+                                  draftVariant.sizeLabel === 'King')
+                              ) {
+                                setSelectedSize(draftVariant.sizeLabel);
+                              }
                               setInspectedCot(null);
                               setCotModalCollection(null);
                             }}
-                            className="flex-1 h-11 px-5 rounded-xl bg-[#143326] hover:bg-[#1E4735] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors"
+                            className="flex-1 h-11 px-5 rounded-xl bg-[#143326] hover:bg-[#1E4735] disabled:opacity-50 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors"
                           >
                             <Check className="w-4 h-4 text-[#F5C56B]" aria-hidden="true" />
-                            <span>Select This Cot for Combo</span>
+                            <span>
+                              {draftOutOfStock
+                                ? 'Currently Out of Stock'
+                                : isDraftSolid
+                                  ? `Select ${draftWood} · ${draftPlatform} for Combo`
+                                  : `Select ${inspectedCot.name} for Combo`}
+                            </span>
                           </button>
                         </div>
                       </div>
@@ -739,10 +1045,7 @@ export function CotMattressComboSection({
                       <button
                         key={cot.id}
                         type="button"
-                        onClick={() => {
-                          setInspectedCot(cot);
-                          setInspectedPhotoIdx(0);
-                        }}
+                        onClick={() => openCotInspector(cot)}
                         className={`group rounded-2xl border p-3 text-left transition-all cursor-pointer flex flex-col bg-white ${
                           selected
                             ? 'border-[#EA580C] ring-2 ring-[#EA580C]/30'

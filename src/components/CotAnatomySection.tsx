@@ -1,5 +1,6 @@
 import { ArrowRight, Check } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
+import { OrangeRibbonBackdrop } from './OrangeRibbonBackdrop.tsx';
 import mainCotImg from '../assets/images/section view/Tufted Teak Bed with Quilted Mattress.png';
 import sideBarImg from '../assets/images/section view/Teak Wood Rail with Measurement Arrow.png';
 import legPostImg from '../assets/images/section view/Wooden Post with Width Measurement Arrow.png';
@@ -73,9 +74,10 @@ export function CotAnatomySection({ onExploreCollection }: CotAnatomySectionProp
   return (
     <section
       aria-label="Solid Wood Cot Structural Specifications"
-      className="bg-gradient-to-b from-[#FAF6EE] to-[#F3ECE1] border-t border-[#E6DFD3] py-14 sm:py-20"
+      className="relative overflow-hidden bg-white border-t border-[#F3E5D4] py-14 sm:py-20"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+      <OrangeRibbonBackdrop variant="default" />
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         {/* Section Heading */}
         <motion.div {...fade()} className="text-center max-w-2xl mx-auto">
           <div className="inline-flex items-center gap-3 text-xs font-mono tracking-[0.2em] text-[#7A6348] uppercase mb-2.5">
@@ -253,7 +255,7 @@ export function CotAnatomySection({ onExploreCollection }: CotAnatomySectionProp
         {/* Full-Width Green Spec Banner */}
         <motion.div
           {...fade(0.1)}
-          className="rounded-full bg-[#1F3A2E] text-white px-5 py-3 flex items-center justify-center gap-2.5 text-center shadow-sm"
+          className="rounded-2xl sm:rounded-full bg-[#1F3A2E] text-white px-4 sm:px-5 py-3 flex items-center justify-center gap-2.5 text-center shadow-sm"
         >
           <span className="w-5 h-5 rounded-full border border-[#F5C56B]/60 flex items-center justify-center shrink-0">
             <Check className="w-3 h-3 text-[#F5C56B]" aria-hidden="true" />
@@ -266,7 +268,7 @@ export function CotAnatomySection({ onExploreCollection }: CotAnatomySectionProp
         {/* Bottom 3-Column Bed Size & Center Bar Rule */}
         <motion.div
           {...fade(0.15)}
-          className="rounded-full border border-[#D8CBB8] bg-[#FAF6EE] px-4 py-2.5 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#D8CBB8]"
+          className="rounded-2xl sm:rounded-full border border-[#D8CBB8] bg-[#FAF6EE] px-4 py-2.5 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#D8CBB8]"
         >
           {CENTER_BAR_RULES.map((item) => (
             <div

@@ -2,6 +2,7 @@ import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Armchair, ArrowRight, BedDouble, Sparkles } from 'lucide-react';
 import { motion, useReducedMotion, useScroll, useTransform, type MotionValue } from 'motion/react';
 import { normalizeBedCollection, type WoodBedProduct } from '../types/inventory.ts';
+import { OrangeRibbonBackdrop } from './OrangeRibbonBackdrop.tsx';
 import { ProductCard } from './ProductCard.tsx';
 import { ResilientImage } from './ResilientImage.tsx';
 
@@ -128,17 +129,9 @@ export function UpholsteryCategoriesSection({
       ref={sectionRef}
       id="upholstery-categories"
       aria-label="Upholstery Cot and Upholstery Sofa Categories"
-      className="relative overflow-hidden bg-gradient-to-b from-[#FBF8F2] via-white to-[#FAF6EE] border-b border-[#E6DFD3]"
+      className="relative overflow-hidden bg-white border-b border-[#F3E5D4]"
     >
-      {/* Subtle 3D atmospheric parallax orbs */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-24 -left-24 w-80 h-80 rounded-full bg-[#D4A14A]/10 blur-3xl"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-[#143326]/8 blur-3xl"
-      />
+      <OrangeRibbonBackdrop variant="default" />
 
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24 space-y-12">
         {/* Heading + Individual Filter Pills */}
