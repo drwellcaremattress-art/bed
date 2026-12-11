@@ -24,7 +24,7 @@ import {
 import type { MattressProduct } from '../src/types/inventory.ts';
 import { EXTRA_ORIGINAL_COT_PRODUCTS, HYBRID_SHOWCASE_PRODUCTS, RECLINER_PRODUCTS, SEED_PRODUCTS, SOLID_ORIGINAL_COT_PRODUCTS, UPHOLSTERY_PRODUCTS } from '../src/data/seedCatalog.ts';
 import { normalizeBedCollection } from '../src/types/inventory.ts';
-import { collectProductPhotos, computeHybridLegPriceCents, promotePrimaryImage } from '../src/lib/woodPricing.ts';
+import { collectProductPhotos, computeHybridLegPriceCents, promotePrimaryImage, resolveHybridLegImageUrl } from '../src/lib/woodPricing.ts';
 
 test('placeOrderRecord deducts stock, logs movement, and applies delivery threshold', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alder-store-'));
@@ -578,4 +578,200 @@ test('Upholstery Sofa orders preserve selected White, Blue, or Grey colour choic
   assert.equal(order.items[0].colorChoice, 'Blue');
   assert.equal(order.items[0].specsLabel, 'Colour: Blue');
   fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+test('Hybrid 4x4 vs 4x3 leg image resolver and Admin POST/PUT/DELETE product persistence work end-to-end', async () => {
+  const sample = {
+    imageUrl: '/images/hybrid/espresso-diamond-shelf-cot.jpg',
+    hybrid4x4ImageUrl: '/images/hybrid/espresso-diamond-shelf-cot.jpg',
+    hybrid4x3ImageUrl: '/images/hybrid/walnut-grid-shelf-cot.jpg',
+    galleryImages: ['/images/hybrid/walnut-grid-shelf-cot.jpg'],
+  };
+  assert.equal(
+    resolveHybridLegImageUrl(sample, '4x4 Leg (PH Top)'),
+    '/images/hybrid/espresso-diamond-shelf-cot.jpg'
+  );
+  assert.equal(
+    resolveHybridLegImageUrl(sample, '4x3 Leg'),
+    '/images/hybrid/walnut-grid-shelf-cot.jpg'
+  );
+
+  process.env.VITEST_NO_LISTEN = '1';
+  process.env.ADMIN_DEFAULT_PASSWORD = 'AdminTestPassword123';
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alder-crud-'));
+  process.env.STORE_PATH = path.join(tmpDir, 'store.json');
+  const app = createApp();
+  const server = await new Promise<import('node:http').Server>((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  try {
+    const addr = server.address() as import('node:net').AddressInfo;
+    const base = `http://127.0.0.1:${addr.port}`;
+    const loginRes = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        identifier: '2002dineshmurugan@gmail.com',
+        password: 'AdminTestPassword123',
+      }),
+    });
+    assert.equal(loginRes.status, 200);
+    const cookie = (loginRes.headers.get('set-cookie') || '').split(';')[0];
+
+    const createRes = await fetch(`${base}/api/products`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookie,
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({
+        name: 'Test Hybrid Shelf Cot',
+        collection: 'Hybrid',
+        woodSpecies: 'Hybrid Timber',
+        imageUrl: '/images/hybrid/walnut-grid-shelf-cot.jpg',
+        hybrid4x4ImageUrl: '/images/hybrid/walnut-grid-shelf-cot.jpg',
+        hybrid4x3ImageUrl: '/images/hybrid/espresso-diamond-shelf-cot.jpg',
+        variants: [
+          { sku: 'TN-HYB-TEST-1', sizeLabel: 'King', priceCents: 2100000, stockQuantity: 5 },
+        ],
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const created = (await createRes.json()) as { id: string; hybrid4x3ImageUrl?: string };
+    assert.equal(created.hybrid4x3ImageUrl, '/images/hybrid/espresso-diamond-shelf-cot.jpg');
+
+    const editRes = await fetch(`${base}/api/products/${created.id}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookie,
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({
+        hybrid4x3ImageUrl: '/images/hybrid/walnut-grid-shelf-cot.jpg',
+      }),
+    });
+    assert.equal(editRes.status, 200);
+    const edited = (await editRes.json()) as { hybrid4x3ImageUrl?: string };
+    assert.equal(edited.hybrid4x3ImageUrl, '/images/hybrid/walnut-grid-shelf-cot.jpg');
+
+    const delRes = await fetch(`${base}/api/products/${created.id}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookie, 'X-Requested-With': 'XMLHttpRequest' },
+    });
+    assert.equal(delRes.status, 200);
+    const afterRes = await fetch(`${base}/api/products`);
+    const afterList = (await afterRes.json()) as Array<{ id: string }>;
+    assert.ok(!afterList.some((p) => p.id === created.id));
+
+    // Verify Admin Mattress CRUD persists in database/store
+    const mAdd = await fetch(`${base}/api/mattresses`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookie,
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({
+        name: 'Coir Deluxe — 5"',
+        category: 'Coir Mattress',
+        thicknessLabel: '5"',
+        warrantyYears: 5,
+        imageUrl: '/images/mattresses/coir-5.jpg',
+        description: 'Natural coir mattress.',
+        benefits: ['Firm Support'],
+        variants: [
+          { size: 'Single', dimensions: '72" × 36"', thicknessCm: 13, priceRupees: 6000, mrpRupees: 7500, sku: 'DWC-COIR-SG' },
+          { size: 'King', dimensions: '78" × 72"', thicknessCm: 13, priceRupees: 11000, mrpRupees: 13750, sku: 'DWC-COIR-KG' },
+        ],
+      }),
+    });
+    assert.equal(mAdd.status, 201);
+    const mCreated = (await mAdd.json()) as { slug: string; category: string };
+    assert.equal(mCreated.category, 'Coir Mattress');
+
+    const mEdit = await fetch(`${base}/api/mattresses/${mCreated.slug}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookie,
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({ name: 'Coir Ortho — 5"' }),
+    });
+    assert.equal(mEdit.status, 200);
+    const mUpdated = (await mEdit.json()) as { name: string };
+    assert.equal(mUpdated.name, 'Coir Ortho — 5"');
+
+    const mDel = await fetch(`${base}/api/mattresses/${mCreated.slug}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookie, 'X-Requested-With': 'XMLHttpRequest' },
+    });
+    assert.equal(mDel.status, 200);
+    const mAfter = (await (await fetch(`${base}/api/mattresses`)).json()) as Array<{ slug: string }>;
+    assert.ok(!mAfter.some((m) => m.slug === mCreated.slug));
+
+    // Verify Admin Sofa colorOptions add/edit/delete persists
+    const sofaCreate = await fetch(`${base}/api/products`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookie,
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({
+        name: 'Emerald Club Sofa',
+        collection: 'Upholstery Sofa',
+        woodSpecies: 'Velvet & Hardwood',
+        imageUrl: '/images/sofa/WhatsApp%20Image%202026-12-08%20at%204.45.15%20PM.jpeg',
+        colorOptions: [
+          { name: 'White', hex: '#FFFFFF' },
+          { name: 'Blue', hex: '#2563EB' },
+          { name: 'Grey', hex: '#64748B' },
+          { name: 'Terracotta', hex: '#B45309' },
+        ],
+        variants: [
+          { sku: 'TN-SOF-TST-2S', sizeLabel: 'Double', priceCents: 3200000, stockQuantity: 4 },
+        ],
+      }),
+    });
+    assert.equal(sofaCreate.status, 201);
+    const createdSofa = (await sofaCreate.json()) as {
+      id: string;
+      colorOptions?: Array<{ name: string; hex?: string }>;
+    };
+    assert.equal(createdSofa.colorOptions?.length, 4);
+
+    const sofaEdit = await fetch(`${base}/api/products/${createdSofa.id}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookie,
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({
+        colorOptions: [
+          { name: 'White', hex: '#FFFFFF' },
+          { name: 'Royal Blue', hex: '#1D4ED8' },
+        ],
+      }),
+    });
+    assert.equal(sofaEdit.status, 200);
+    const editedSofa = (await sofaEdit.json()) as { colorOptions?: Array<{ name: string }> };
+    assert.deepEqual(
+      editedSofa.colorOptions?.map((c) => c.name),
+      ['White', 'Royal Blue']
+    );
+
+    const sofaDel = await fetch(`${base}/api/products/${createdSofa.id}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookie, 'X-Requested-With': 'XMLHttpRequest' },
+    });
+    assert.equal(sofaDel.status, 200);
+  } finally {
+    server.close();
+    delete process.env.STORE_PATH;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

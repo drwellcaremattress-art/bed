@@ -21,15 +21,18 @@ import {
 } from './server/auth.ts';
 import {
   adjustVariantStock,
+  createMattressRecord,
   createProductRecord,
   createUnifiedOrderRecord,
   DEFAULT_OFFERS,
+  deleteMattressRecord,
   deleteOrderRecord,
   deleteProductRecord,
   deleteUserRecord,
   findUserByIdentifier,
   placeOrderRecord,
   sanitizePublicUser,
+  updateMattressRecord,
   updateOrderAdminRecord,
   updateProductImagesRecord,
   updateVariantPricingRecord,
@@ -37,6 +40,7 @@ import {
 } from './server/store.ts';
 import {
   isMongoEnabled,
+  loadMattressesAsync,
   loadProductsAsync,
   loadStoreAsync,
   readMediaFromMongo,
@@ -46,10 +50,12 @@ import {
 import type {
   BedCollection,
   BedSize,
+  HybridLegChoice,
   MattressProduct,
   OrderStatus,
   PaymentMethod,
   PlatformChoice,
+  SofaColorChoice,
   UserRole,
   WoodChoice,
 } from './src/types/inventory.ts';
@@ -73,7 +79,27 @@ const ALLOWED_ORDER_STATUSES: OrderStatus[] = [
 ];
 
 async function getMattressCatalog(): Promise<MattressProduct[]> {
-  return LOCAL_MATTRESS_CATALOG;
+  try {
+    return await loadMattressesAsync();
+  } catch {
+    return LOCAL_MATTRESS_CATALOG;
+  }
+}
+
+function parseMattressVariants(raw: unknown) {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((v: Record<string, unknown>, idx: number) => {
+    const priceRupees = asSafeNumber(v?.priceRupees, 8000, 100, 1000000);
+    const mrpRupees = asSafeNumber(v?.mrpRupees, Math.round(priceRupees * 1.25), 100, 1000000);
+    return {
+      size: asSafeString(v?.size, 40) || (['Single', 'Double', 'Queen', 'King'][idx] ?? 'Queen'),
+      dimensions: asSafeString(v?.dimensions, 60) || '78" × 60"',
+      thicknessCm: asSafeNumber(v?.thicknessCm, 15, 4, 50),
+      priceRupees,
+      mrpRupees,
+      sku: asSafeString(v?.sku, 60) || `DWC-MAT-${idx + 1}`,
+    };
+  });
 }
 
 // Simple in-memory rate limiter for auth endpoints (10 attempts / 15 min per IP)
@@ -310,6 +336,84 @@ export function createApp() {
     res.json(items);
   });
 
+  app.post('/api/mattresses', requireAdmin, async (req, res) => {
+    try {
+      const name = asSafeString(req.body?.name, 140);
+      const category = asSafeString(req.body?.category, 80);
+      const imageUrl = sanitizeUrl(req.body?.imageUrl);
+      const variants = parseMattressVariants(req.body?.variants);
+      if (!name || !category || !imageUrl || variants.length === 0) {
+        res.status(400).json({ error: 'Name, category, image, and size prices are required.' });
+        return;
+      }
+      const store = await loadStoreAsync();
+      const created = createMattressRecord(store, {
+        slug: asSafeString(req.body?.slug, 100),
+        name,
+        category,
+        description: asSafeString(req.body?.description, 800) || `${category} by Dr Well Care.`,
+        benefits: Array.isArray(req.body?.benefits)
+          ? req.body.benefits.map((b: unknown) => asSafeString(b, 80)).filter(Boolean)
+          : [],
+        imageUrl,
+        thicknessLabel: asSafeString(req.body?.thicknessLabel, 24) || '6"',
+        warrantyYears: asSafeNumber(req.body?.warrantyYears, 5, 1, 25),
+        ratingAvg: 4.8,
+        ratingCount: 420,
+        variants,
+      });
+      await saveStoreAsync(store, ['mattresses']);
+      res.status(201).json(created);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to create mattress.' });
+    }
+  });
+
+  app.put('/api/mattresses/:slug', requireAdmin, async (req, res) => {
+    try {
+      const store = await loadStoreAsync();
+      const imageUrl = sanitizeUrl(req.body?.imageUrl);
+      const variants = parseMattressVariants(req.body?.variants);
+      const updated = updateMattressRecord(store, asSafeString(req.params.slug, 100), {
+        ...(req.body?.name ? { name: asSafeString(req.body.name, 140) } : {}),
+        ...(req.body?.category ? { category: asSafeString(req.body.category, 80) } : {}),
+        ...(typeof req.body?.description === 'string'
+          ? { description: asSafeString(req.body.description, 800) }
+          : {}),
+        ...(imageUrl ? { imageUrl } : {}),
+        ...(req.body?.thicknessLabel
+          ? { thicknessLabel: asSafeString(req.body.thicknessLabel, 24) }
+          : {}),
+        ...(typeof req.body?.warrantyYears === 'number'
+          ? { warrantyYears: asSafeNumber(req.body.warrantyYears, 5, 1, 25) }
+          : {}),
+        ...(Array.isArray(req.body?.benefits)
+          ? { benefits: req.body.benefits.map((b: unknown) => asSafeString(b, 80)).filter(Boolean) }
+          : {}),
+        ...(variants.length > 0 ? { variants } : {}),
+      });
+      await saveStoreAsync(store, ['mattresses']);
+      res.json(updated);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to update mattress.' });
+    }
+  });
+
+  app.delete('/api/mattresses/:slug', requireAdmin, async (req, res) => {
+    try {
+      const store = await loadStoreAsync();
+      const deleted = deleteMattressRecord(store, asSafeString(req.params.slug, 100));
+      if (!deleted) {
+        res.status(404).json({ error: 'Mattress not found.' });
+        return;
+      }
+      await saveStoreAsync(store, ['mattresses']);
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to delete mattress.' });
+    }
+  });
+
   app.post('/api/admin/upload', requireAdmin, async (req, res) => {
     try {
       const mimeType = asSafeString(req.body?.mimeType, 80).toLowerCase();
@@ -392,6 +496,7 @@ export function createApp() {
               ...(v?.woodChoice === 'Teak Wood' || v?.woodChoice === 'Mahogany Wood'
                 ? { woodChoice: v.woodChoice as 'Teak Wood' | 'Mahogany Wood' }
                 : {}),
+              ...(sanitizeUrl(v?.imageUrl) ? { imageUrl: sanitizeUrl(v?.imageUrl) } : {}),
               dimensionsIn: asSafeString(v?.dimensionsIn, 80) || '60" W × 75" L × 40" H',
               ...(typeof v?.suggestedMattressDim === 'string' && v.suggestedMattressDim.trim()
                 ? { suggestedMattressDim: asSafeString(v.suggestedMattressDim, 60) }
@@ -408,7 +513,26 @@ export function createApp() {
       const imageUrl = sanitizeUrl(req.body?.imageUrl) || teakImageUrl || mahoganyImageUrl;
       const teakGalleryImages = sanitizeUrlList(req.body?.teakGalleryImages);
       const mahoganyGalleryImages = sanitizeUrlList(req.body?.mahoganyGalleryImages ?? req.body?.magakaniGalleryImages);
+      const parseColorOptions = (raw: unknown) =>
+        Array.isArray(raw)
+          ? raw
+              .map((c: Record<string, unknown>) => {
+                const name = asSafeString(c?.name, 60);
+                const hexRaw = asSafeString(c?.hex, 16);
+                const imageUrl = sanitizeUrl(c?.imageUrl);
+                if (!name) return null;
+                return {
+                  name,
+                  ...(/^#[0-9a-fA-F]{3,8}$/.test(hexRaw) ? { hex: hexRaw } : {}),
+                  ...(imageUrl ? { imageUrl } : {}),
+                };
+              })
+              .filter((c): c is { name: string; hex?: string; imageUrl?: string } => c !== null)
+          : undefined;
+      const colorOptions = parseColorOptions(req.body?.colorOptions);
       const galleryImages = sanitizeUrlList(req.body?.galleryImages);
+      const hybrid4x4ImageUrl = sanitizeUrl(req.body?.hybrid4x4ImageUrl);
+      const hybrid4x3ImageUrl = sanitizeUrl(req.body?.hybrid4x3ImageUrl);
       const teakVideoUrl = sanitizeUrl(req.body?.teakVideoUrl);
       const mahoganyVideoUrl = sanitizeUrl(req.body?.mahoganyVideoUrl ?? req.body?.magakaniVideoUrl);
       const videoUrl = sanitizeUrl(req.body?.videoUrl);
@@ -443,6 +567,9 @@ export function createApp() {
         ...(typeof req.body?.mahoganyFullWoodExtraCents === 'number'
           ? { mahoganyFullWoodExtraCents: asSafeNumber(req.body.mahoganyFullWoodExtraCents, 1000000, 0, 50000000) }
           : {}),
+        ...(hybrid4x4ImageUrl ? { hybrid4x4ImageUrl } : {}),
+        ...(hybrid4x3ImageUrl ? { hybrid4x3ImageUrl } : {}),
+        ...(colorOptions ? { colorOptions } : {}),
         ...(galleryImages?.length ? { galleryImages } : {}),
         ...(videoUrl ? { videoUrl } : {}),
         ...(Array.isArray(req.body?.suggestedMattressSlugs)
@@ -481,6 +608,7 @@ export function createApp() {
             ...(v?.woodChoice === 'Teak Wood' || v?.woodChoice === 'Mahogany Wood'
               ? { woodChoice: v.woodChoice as 'Teak Wood' | 'Mahogany Wood' }
               : {}),
+            ...(sanitizeUrl(v?.imageUrl) ? { imageUrl: sanitizeUrl(v?.imageUrl) } : {}),
             dimensionsIn: asSafeString(v?.dimensionsIn, 80) || '60" W × 75" L × 40" H',
             ...(typeof v?.suggestedMattressDim === 'string' && v.suggestedMattressDim.trim()
               ? { suggestedMattressDim: asSafeString(v.suggestedMattressDim, 60) }
@@ -526,6 +654,29 @@ export function createApp() {
           : {}),
         ...(Array.isArray(req.body?.galleryImages)
           ? { galleryImages: sanitizeUrlList(req.body.galleryImages) }
+          : {}),
+        ...(typeof req.body?.hybrid4x4ImageUrl === 'string'
+          ? { hybrid4x4ImageUrl: sanitizeUrl(req.body.hybrid4x4ImageUrl) }
+          : {}),
+        ...(typeof req.body?.hybrid4x3ImageUrl === 'string'
+          ? { hybrid4x3ImageUrl: sanitizeUrl(req.body.hybrid4x3ImageUrl) }
+          : {}),
+        ...(Array.isArray(req.body?.colorOptions)
+          ? {
+              colorOptions: req.body.colorOptions
+                .map((c: Record<string, unknown>) => {
+                  const cname = asSafeString(c?.name, 60);
+                  const hexRaw = asSafeString(c?.hex, 16);
+                  const img = sanitizeUrl(c?.imageUrl);
+                  if (!cname) return null;
+                  return {
+                    name: cname,
+                    ...(/^#[0-9a-fA-F]{3,8}$/.test(hexRaw) ? { hex: hexRaw } : {}),
+                    ...(img ? { imageUrl: img } : {}),
+                  };
+                })
+                .filter(Boolean),
+            }
           : {}),
         ...(typeof req.body?.videoUrl === 'string'
           ? { videoUrl: sanitizeUrl(req.body.videoUrl) }
@@ -719,8 +870,14 @@ export function createApp() {
           ...(i?.woodChoice === 'Teak Wood' || i?.woodChoice === 'Mahogany Wood'
             ? { woodChoice: i.woodChoice as WoodChoice }
             : {}),
-          ...(i?.platformChoice === 'Base' || i?.platformChoice === 'Full Wood'
+          ...(i?.platformChoice === 'Plywood Platform' || i?.platformChoice === 'Full Solid Wood'
             ? { platformChoice: i.platformChoice as PlatformChoice }
+            : {}),
+          ...(i?.legChoice === '4x4 Leg (PH Top)' || i?.legChoice === '4x3 Leg'
+            ? { legChoice: i.legChoice as HybridLegChoice }
+            : {}),
+          ...(typeof i?.colorChoice === 'string' && i.colorChoice.trim()
+            ? { colorChoice: asSafeString(i.colorChoice, 60) as SofaColorChoice }
             : {}),
         })),
         ...(customItems.length > 0 ? { customItems } : {}),

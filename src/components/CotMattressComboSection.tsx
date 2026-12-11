@@ -22,9 +22,7 @@ import {
 } from 'lucide-react';
 import {
   LOCAL_MATTRESS_CATALOG,
-  MATTRESS_CATEGORIES,
   matchMattressVariant,
-  type MattressCategory,
 } from '../lib/mattresses.ts';
 import { getProductRatingStats } from '../lib/reviews.ts';
 import { formatCurrency } from '../lib/storeApi.ts';
@@ -39,6 +37,7 @@ import {
   getFullWoodExtraCents,
   getVariantsForWood,
   HYBRID_LEG_OPTIONS,
+  resolveHybridLegImageUrl,
   WOOD_OPTIONS,
 } from '../lib/woodPricing.ts';
 import {
@@ -92,7 +91,7 @@ const SIZE_CHOICES: Array<{ id: BedSize; label: string; dim: string }> = [
   { id: 'King', label: 'King', dim: '75" × 72"' },
 ];
 
-function getMattressCategoryIcon(cat: MattressCategory) {
+function getMattressCategoryIcon(cat: string) {
   switch (cat) {
     case 'Foam Mattress':
       return Waves;
@@ -103,6 +102,8 @@ function getMattressCategoryIcon(cat: MattressCategory) {
       return Leaf;
     case 'Ortho Mattress':
       return ShieldCheck;
+    default:
+      return Layers;
   }
 }
 
@@ -125,14 +126,14 @@ export function CotMattressComboSection({
   mattresses = [],
   onAddComboToCart,
 }: CotMattressComboSectionProps) {
-  const catalogMattresses = useMemo(() => {
-    const allowed = new Set<string>(MATTRESS_CATEGORIES);
-    const hasAllCategories =
-      mattresses.length > 0 &&
-      MATTRESS_CATEGORIES.every((cat) => mattresses.some((m) => m.category === cat));
-    if (!hasAllCategories) return LOCAL_MATTRESS_CATALOG;
-    return mattresses.filter((m) => allowed.has(m.category));
-  }, [mattresses]);
+  const catalogMattresses = useMemo(
+    () => (mattresses.length > 0 ? mattresses : LOCAL_MATTRESS_CATALOG),
+    [mattresses]
+  );
+  const mattressCategories = useMemo(
+    () => Array.from(new Set(catalogMattresses.map((m) => m.category))),
+    [catalogMattresses]
+  );
 
   const [selectedCotId, setSelectedCotId] = useState<string>('');
   const [selectedWood, setSelectedWood] = useState<WoodChoice | null>(null);
@@ -147,13 +148,13 @@ export function CotMattressComboSection({
   const [draftPlatform, setDraftPlatform] = useState<PlatformChoice>('Plywood Platform');
   const [draftLeg, setDraftLeg] = useState<HybridLegChoice>('4x4 Leg (PH Top)');
   const [draftVariantId, setDraftVariantId] = useState<string>('');
-  const [mattressModalCategory, setMattressModalCategory] = useState<MattressCategory | null>(null);
+  const [mattressModalCategory, setMattressModalCategory] = useState<string | null>(null);
   const [draftMattressSlug, setDraftMattressSlug] = useState<string>('');
   const [draftMattressSize, setDraftMattressSize] = useState<BedSize>('King');
   const [draftFabricColor, setDraftFabricColor] = useState<'Pure White' | 'Royal Blue' | 'Slate Gray'>('Pure White');
   const [mattressZoomLens, setMattressZoomLens] = useState<{ xPct: number; yPct: number; px: number; py: number } | null>(null);
 
-  const openMattressInspector = (category: MattressCategory) => {
+  const openMattressInspector = (category: string) => {
     const models = catalogMattresses.filter((m) => m.category === category);
     const activeInCat = models.find((m) => m.slug === selectedMattressSlug);
     const initial = activeInCat || models.find((m) => m.imageUrl.includes('/dwc-')) || models[0];
@@ -202,6 +203,9 @@ export function CotMattressComboSection({
     setDraftLeg(cot.id === activeCot.id ? selectedLeg : '4x4 Leg (PH Top)');
     setDraftVariantId(matchedVar?.id || '');
   };
+  const activeCotDisplayImage = isHybridActiveCot
+    ? resolveHybridLegImageUrl(activeCot, selectedLeg)
+    : activeCot.imageUrl;
   const exactCotVariantMatch =
     (isSolidActiveCot
       ? activeCot.variants.find(
@@ -299,7 +303,7 @@ export function CotMattressComboSection({
                   )}
                   <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-[#F7F2E8]">
                     <ResilientImage
-                      src={isActive ? activeCot.imageUrl : card.image}
+                      src={isActive ? activeCotDisplayImage : card.image}
                       alt={card.label}
                       className="w-full h-full object-contain group-hover:scale-[1.03] transition-transform duration-300"
                     />
@@ -342,7 +346,7 @@ export function CotMattressComboSection({
           </div>
 
           <div className="relative mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 items-stretch">
-            {MATTRESS_CATEGORIES.map((category) => {
+            {mattressCategories.map((category) => {
               const models = catalogMattresses.filter((m) => m.category === category);
               const leadModel = models.find((m) => m.imageUrl.includes('/dwc-')) || models[0];
               const isSelectedCategory = activeMattress.category === category;
@@ -511,7 +515,7 @@ export function CotMattressComboSection({
                 <div className="flex items-center gap-1.5 shrink-0">
                   <div className="w-16 h-12 rounded-xl border border-[#E6DFD3] bg-white overflow-hidden">
                     <ResilientImage
-                      src={activeCot.imageUrl}
+                      src={activeCotDisplayImage}
                       alt={activeCot.name}
                       className="w-full h-full object-contain"
                     />
@@ -871,9 +875,6 @@ export function CotMattressComboSection({
                               <Layers className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
                               1. Select Wood Species
                             </span>
-                            <span className="px-2.5 py-0.5 rounded-full bg-[#143326] text-[#F5C56B] text-[10px] font-semibold">
-                              {draftWoodSpec.speciesTitle}
-                            </span>
                           </div>
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -993,7 +994,12 @@ export function CotMattressComboSection({
                                   <button
                                     key={leg}
                                     type="button"
-                                    onClick={() => setDraftLeg(leg)}
+                                    onClick={() => {
+                                      setDraftLeg(leg);
+                                      const targetUrl = resolveHybridLegImageUrl(inspectedCot, leg);
+                                      const idx = photos.indexOf(targetUrl);
+                                      setInspectedPhotoIdx(idx >= 0 ? idx : 0);
+                                    }}
                                     className={`relative text-left px-3 py-2 rounded-xl border-2 transition-all cursor-pointer flex items-center gap-2 ${
                                       active
                                         ? 'border-[#143326] bg-gradient-to-r from-[#0F2A1F] to-[#1A4332] text-white shadow-sm'

@@ -3,12 +3,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Binary, MongoClient, type Db } from 'mongodb';
 import { SEED_MOVEMENTS, SEED_ORDERS, SEED_PRODUCTS } from '../src/data/seedCatalog.ts';
-import type { SiteOffersConfig } from '../src/types/inventory.ts';
+import { LOCAL_MATTRESS_CATALOG } from '../src/lib/mattresses.ts';
+import type { MattressProduct, SiteOffersConfig } from '../src/types/inventory.ts';
 import { DEFAULT_OFFERS, loadStore, saveStore, type StoreData } from './store.ts';
 
-export type StoreCollectionKey = 'products' | 'orders' | 'movements' | 'users' | 'offers';
+export type StoreCollectionKey = 'products' | 'orders' | 'movements' | 'users' | 'offers' | 'mattresses';
 
-const ALL_COLLECTIONS: StoreCollectionKey[] = ['products', 'orders', 'movements', 'users', 'offers'];
+const ALL_COLLECTIONS: StoreCollectionKey[] = [
+  'products',
+  'orders',
+  'movements',
+  'users',
+  'offers',
+  'mattresses',
+];
 
 let cachedClientPromise: Promise<MongoClient> | null = null;
 let cachedUri = '';
@@ -58,6 +66,7 @@ export async function getMongoDb(): Promise<Db> {
       db.collection('stock_movements').createIndex({ id: 1 }, { unique: true }),
       db.collection('users').createIndex({ id: 1 }, { unique: true }),
       db.collection('users').createIndex({ email: 1 }),
+      db.collection('mattresses').createIndex({ slug: 1 }, { unique: true }),
     ]).catch(() => {
       indexesEnsured = false;
     });
@@ -96,9 +105,10 @@ async function ensureInitialSeed(db: Db): Promise<void> {
   seedChecked = true;
 }
 
-async function syncIdCollection<T extends { id: string }>(
+async function syncKeyCollection<T extends object>(
   db: Db,
   collectionName: string,
+  keyField: string,
   docs: T[]
 ): Promise<void> {
   const col = db.collection(collectionName);
@@ -113,12 +123,12 @@ async function syncIdCollection<T extends { id: string }>(
     return;
   }
 
-  const ids = cleanDocs.map((d) => String(d.id));
-  await col.deleteMany({ id: { $nin: ids } });
+  const keys = cleanDocs.map((d) => String(d[keyField]));
+  await col.deleteMany({ [keyField]: { $nin: keys } });
   await col.bulkWrite(
     cleanDocs.map((doc) => ({
       replaceOne: {
-        filter: { id: doc.id },
+        filter: { [keyField]: doc[keyField] },
         replacement: doc,
         upsert: true,
       },
@@ -134,16 +144,26 @@ async function syncStoreCollections(
 ): Promise<void> {
   const tasks: Array<Promise<unknown>> = [];
   if (collections.includes('products')) {
-    tasks.push(syncIdCollection(db, 'products', data.products));
+    tasks.push(syncKeyCollection(db, 'products', 'id', data.products));
   }
   if (collections.includes('orders')) {
-    tasks.push(syncIdCollection(db, 'orders', data.orders));
+    tasks.push(syncKeyCollection(db, 'orders', 'id', data.orders));
   }
   if (collections.includes('movements')) {
-    tasks.push(syncIdCollection(db, 'stock_movements', data.movements));
+    tasks.push(syncKeyCollection(db, 'stock_movements', 'id', data.movements));
   }
   if (collections.includes('users')) {
-    tasks.push(syncIdCollection(db, 'users', data.users || []));
+    tasks.push(syncKeyCollection(db, 'users', 'id', data.users || []));
+  }
+  if (collections.includes('mattresses')) {
+    tasks.push(
+      syncKeyCollection(db, 'mattresses', 'slug', data.mattresses || []),
+      db.collection('settings').replaceOne(
+        { _id: 'mattresses_seed_done' } as Record<string, unknown>,
+        { seededAt: new Date().toISOString() },
+        { upsert: true }
+      )
+    );
   }
   if (collections.includes('offers') && data.offers) {
     tasks.push(
@@ -155,6 +175,28 @@ async function syncStoreCollections(
     );
   }
   await Promise.all(tasks);
+}
+
+export async function loadMattressesAsync(): Promise<MattressProduct[]> {
+  if (!isMongoEnabled()) {
+    return loadStore().mattresses ?? structuredClone(LOCAL_MATTRESS_CATALOG);
+  }
+  const db = await getMongoDb();
+  const [seedFlag, count] = await Promise.all([
+    db.collection('settings').findOne({ _id: 'mattresses_seed_done' } as Record<string, unknown>),
+    db.collection('mattresses').estimatedDocumentCount(),
+  ]);
+  if (!seedFlag && count === 0) {
+    const initial = structuredClone(LOCAL_MATTRESS_CATALOG);
+    await syncKeyCollection(db, 'mattresses', 'slug', initial);
+    await db.collection('settings').replaceOne(
+      { _id: 'mattresses_seed_done' } as Record<string, unknown>,
+      { seededAt: new Date().toISOString() },
+      { upsert: true }
+    );
+  }
+  const docs = await db.collection('mattresses').find({}, { projection: { _id: 0 } }).toArray();
+  return docs as unknown as MattressProduct[];
 }
 
 export async function loadProductsAsync(): Promise<StoreData['products']> {
@@ -178,12 +220,13 @@ export async function loadStoreAsync(): Promise<StoreData> {
   const db = await getMongoDb();
   await ensureInitialSeed(db);
 
-  const [products, orders, movements, users, offersDoc] = await Promise.all([
+  const [products, orders, movements, users, offersDoc, mattresses] = await Promise.all([
     db.collection('products').find({}, { projection: { _id: 0 } }).sort({ createdAt: -1 }).toArray(),
     db.collection('orders').find({}, { projection: { _id: 0 } }).sort({ createdAt: -1 }).toArray(),
     db.collection('stock_movements').find({}, { projection: { _id: 0 } }).sort({ createdAt: -1 }).toArray(),
     db.collection('users').find({}, { projection: { _id: 0 } }).toArray(),
     db.collection('settings').findOne({ _id: 'offers' } as Record<string, unknown>, { projection: { _id: 0 } }),
+    loadMattressesAsync(),
   ]);
 
   return {
@@ -192,6 +235,7 @@ export async function loadStoreAsync(): Promise<StoreData> {
     movements: movements as unknown as StoreData['movements'],
     users: users as unknown as StoreData['users'],
     offers: offersDoc ? { ...DEFAULT_OFFERS, ...(offersDoc as unknown as SiteOffersConfig) } : { ...DEFAULT_OFFERS },
+    mattresses,
   };
 }
 

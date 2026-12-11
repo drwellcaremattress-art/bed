@@ -1,4 +1,5 @@
 import type { BedCollection, Order, StockMovement, WoodBedProduct } from '../types/inventory.ts';
+import { DEFAULT_SOFA_COLORS } from '../types/inventory.ts';
 import { ORIGINAL_COT_PHOTOS } from './originalImages.ts';
 
 function buildDualImageCot(spec: {
@@ -11,6 +12,8 @@ function buildDualImageCot(spec: {
   description: string;
   primaryUrl: string;
   secondaryUrl?: string;
+  hybrid4x4ImageUrl?: string;
+  hybrid4x3ImageUrl?: string;
   teakQueenCents: number;
   teakKingCents: number;
   mahoganyQueenCents: number;
@@ -101,6 +104,12 @@ function buildDualImageCot(spec: {
     leadTimeDays: spec.leadTimeDays,
     description: spec.description,
     imageUrl: spec.primaryUrl,
+    ...(spec.collection === 'Hybrid'
+      ? {
+          hybrid4x4ImageUrl: spec.hybrid4x4ImageUrl || spec.primaryUrl,
+          hybrid4x3ImageUrl: spec.hybrid4x3ImageUrl || spec.secondaryUrl || spec.primaryUrl,
+        }
+      : {}),
     galleryImages: spec.secondaryUrl ? [spec.secondaryUrl] : [],
     teakImageUrl: spec.primaryUrl,
     teakGalleryImages: spec.secondaryUrl ? [spec.secondaryUrl] : [],
@@ -189,6 +198,7 @@ export const UPHOLSTERY_PRODUCTS: WoodBedProduct[] = [
     imageUrl: ORIGINAL_COT_PHOTOS[25].url,
     teakImageUrl: ORIGINAL_COT_PHOTOS[25].url,
     mahoganyImageUrl: ORIGINAL_COT_PHOTOS[25].url,
+    colorOptions: DEFAULT_SOFA_COLORS,
     teakFullWoodExtraCents: 600000,
     mahoganyFullWoodExtraCents: 500000,
     isFeatured: true,
@@ -483,6 +493,8 @@ export const HYBRID_SHOWCASE_PRODUCTS: WoodBedProduct[] = [
     description:
       'Dark walnut hybrid wood cot featuring a three-compartment headboard shelf, geometric square studded headboard and footboard reliefs, and a reinforced 18 mm plywood support deck with 4" × 4" (PH Top) or 4" × 3" leg options.',
     primaryUrl: '/images/hybrid/walnut-grid-shelf-cot.jpg',
+    hybrid4x4ImageUrl: '/images/hybrid/walnut-grid-shelf-cot.jpg',
+    hybrid4x3ImageUrl: '/src/assets/images/original/WhatsApp%20Image%202026-12-03%20at%201.15.10%20PM(3).jpeg',
     teakQueenCents: 1750000,
     teakKingCents: 2100000,
     mahoganyQueenCents: 1750000,
@@ -499,6 +511,8 @@ export const HYBRID_SHOWCASE_PRODUCTS: WoodBedProduct[] = [
     description:
       'Rich espresso hybrid wood cot pairing a three-bay storage headboard with diamond-tufted studded panels and a matching dark-finished plywood top deck, backed by a 5-year warranty.',
     primaryUrl: '/images/hybrid/espresso-diamond-shelf-cot.jpg',
+    hybrid4x4ImageUrl: '/images/hybrid/espresso-diamond-shelf-cot.jpg',
+    hybrid4x3ImageUrl: '/src/assets/images/original/WhatsApp%20Image%202026-12-03%20at%201.15.10%20PM(5).jpeg',
     teakQueenCents: 1750000,
     teakKingCents: 2100000,
     mahoganyQueenCents: 1750000,

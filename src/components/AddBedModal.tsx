@@ -1,23 +1,31 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { BedDouble, Check, Image as ImageIcon, Plus, Star, Trash2, Upload, Video, X } from 'lucide-react';
 import {
+  DEFAULT_SOFA_COLORS,
   normalizeBedCollection,
   type BedCollection,
   type BedSize,
   type CreateBedPayload,
   type MattressProduct,
+  type SofaColorOption,
   type WoodBedProduct,
   type WoodChoice,
 } from '../types/inventory.ts';
 import { storeApi } from '../lib/storeApi.ts';
 import { recommendedMattressDimension } from '../lib/mattresses.ts';
-import { computeWoodPlatformPriceCents, promotePrimaryImage, WOOD_OPTIONS } from '../lib/woodPricing.ts';
+import {
+  computeHybridLegPriceCents,
+  computeWoodPlatformPriceCents,
+  promotePrimaryImage,
+  WOOD_OPTIONS,
+} from '../lib/woodPricing.ts';
 import { ORIGINAL_COT_PHOTOS } from '../data/originalImages.ts';
 import { ResilientImage } from './ResilientImage.tsx';
 
 interface AddBedModalProps {
   isOpen: boolean;
   editProduct?: WoodBedProduct | null;
+  defaultCollection?: BedCollection;
   onClose: () => void;
   onCreate: (payload: CreateBedPayload) => Promise<void>;
   onUpdate?: (productId: string, payload: CreateBedPayload) => Promise<void>;
@@ -44,6 +52,7 @@ interface DraftVariant {
   suggestedMattressDim: string;
   priceRupees: string;
   stockQuantity: string;
+  imageUrl?: string;
 }
 
 interface WoodBranchDraft {
@@ -51,15 +60,20 @@ interface WoodBranchDraft {
   variants: DraftVariant[];
 }
 
-function makeDefaultBranch(wood: WoodChoice): WoodBranchDraft {
+function makeDefaultBranch(wood: WoodChoice, col: BedCollection = 'Solid'): WoodBranchDraft {
   const sizes: BedSize[] = ['Single', 'Diwan', 'Queen', 'King'];
+  const isHybrid = col === 'Hybrid';
   return {
     fullWoodExtraRupees: String(WOOD_OPTIONS[wood].fullWoodExtraCents / 100),
     variants: sizes.map((sizeLabel) => ({
       sizeLabel,
       dimensionsIn: DIMENSIONS_BY_SIZE[sizeLabel].dimensionsIn,
       suggestedMattressDim: recommendedMattressDimension(sizeLabel).label,
-      priceRupees: String(computeWoodPlatformPriceCents(sizeLabel, wood, 'Plywood Platform') / 100),
+      priceRupees: String(
+        (isHybrid
+          ? computeHybridLegPriceCents(sizeLabel, '4x3 Leg')
+          : computeWoodPlatformPriceCents(sizeLabel, wood, 'Plywood Platform')) / 100
+      ),
       stockQuantity: sizeLabel === 'King' ? '4' : '6',
     })),
   };
@@ -67,28 +81,38 @@ function makeDefaultBranch(wood: WoodChoice): WoodBranchDraft {
 
 function buildBranchFromProduct(product: WoodBedProduct, wood: WoodChoice): WoodBranchDraft {
   const isTeak = wood === 'Teak Wood';
+  const col = normalizeBedCollection(product.collection);
   const explicitVariants = product.variants.filter((v) => v.woodChoice === wood);
   const legacyVariants = product.variants.filter((v) => !v.woodChoice);
-  const sourceVariants = explicitVariants.length > 0 ? explicitVariants : legacyVariants;
+  let sourceVariants = explicitVariants.length > 0 ? explicitVariants : legacyVariants;
+  if (col !== 'Solid' && sourceVariants.length === 0) {
+    const seenSizes = new Set<BedSize>();
+    sourceVariants = product.variants.filter((v) => {
+      if (seenSizes.has(v.sizeLabel)) return false;
+      seenSizes.add(v.sizeLabel);
+      return true;
+    });
+  }
 
   const variants: DraftVariant[] =
     sourceVariants.length > 0
       ? sourceVariants.map((v) => ({
-          ...(explicitVariants.length > 0 ? { id: v.id } : {}),
+          ...(v.id ? { id: v.id } : {}),
           sizeLabel: v.sizeLabel,
           dimensionsIn: v.dimensionsIn,
           suggestedMattressDim:
             v.suggestedMattressDim || recommendedMattressDimension(v.sizeLabel).label,
+          ...(v.imageUrl ? { imageUrl: v.imageUrl } : {}),
           priceRupees: String(
             Math.round(
-              (v.woodChoice === wood
+              (col !== 'Solid' || v.woodChoice === wood
                 ? v.priceCents
                 : computeWoodPlatformPriceCents(v.sizeLabel, wood, 'Plywood Platform')) / 100
             )
           ),
           stockQuantity: String(v.stockQuantity),
         }))
-      : makeDefaultBranch(wood).variants;
+      : makeDefaultBranch(wood, col).variants;
 
   const extraCents = isTeak
     ? (product.teakFullWoodExtraCents ?? WOOD_OPTIONS['Teak Wood'].fullWoodExtraCents)
@@ -100,19 +124,31 @@ function buildBranchFromProduct(product: WoodBedProduct, wood: WoodChoice): Wood
   };
 }
 
-export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }: AddBedModalProps) {
+export function AddBedModal({
+  isOpen,
+  editProduct,
+  defaultCollection = 'Hybrid',
+  onClose,
+  onCreate,
+  onUpdate,
+}: AddBedModalProps) {
   const [name, setName] = useState('');
-  const [collection, setCollection] = useState<BedCollection>('Hybrid');
+  const [collection, setCollection] = useState<BedCollection>(defaultCollection);
   const [imageUrl, setImageUrl] = useState(DEFAULT_COT_PHOTO);
+  const [hybrid4x4ImageUrl, setHybrid4x4ImageUrl] = useState('');
+  const [hybrid4x3ImageUrl, setHybrid4x3ImageUrl] = useState('');
+  const [colorOptions, setColorOptions] = useState<SofaColorOption[]>(() =>
+    DEFAULT_SOFA_COLORS.map((c) => ({ ...c }))
+  );
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
   const [videoUrl, setVideoUrl] = useState('');
   const [activeWoodTab, setActiveWoodTab] = useState<WoodChoice>('Teak Wood');
-  const [teak, setTeak] = useState<WoodBranchDraft>(() => makeDefaultBranch('Teak Wood'));
-  const [mahogany, setMahogany] = useState<WoodBranchDraft>(() => makeDefaultBranch('Mahogany Wood'));
+  const [teak, setTeak] = useState<WoodBranchDraft>(() => makeDefaultBranch('Teak Wood', 'Hybrid'));
+  const [mahogany, setMahogany] = useState<WoodBranchDraft>(() => makeDefaultBranch('Mahogany Wood', 'Hybrid'));
   const [headSideHeightIn, setHeadSideHeightIn] = useState('40"');
   const [legSideHeightIn, setLegSideHeightIn] = useState('20"');
   const [sideBarSize, setSideBarSize] = useState('5" × 2"');
-  const [legThickness, setLegThickness] = useState('4" × 4"');
+  const [legThickness, setLegThickness] = useState('4" × 4" (PH Top) / 4" × 3"');
   const [uploadingField, setUploadingField] = useState<string | null>(null);
   const [showFolderPicker, setShowFolderPicker] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -127,8 +163,17 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
     void storeApi.listMattresses().then(setMattresses);
     if (editProduct) {
       setName(editProduct.name);
-      setCollection(normalizeBedCollection(editProduct.collection));
+      const editCol = normalizeBedCollection(editProduct.collection);
+      setCollection(editCol);
       setImageUrl(editProduct.imageUrl || editProduct.teakImageUrl || DEFAULT_COT_PHOTO);
+      setHybrid4x4ImageUrl(
+        editProduct.hybrid4x4ImageUrl ||
+          editProduct.imageUrl ||
+          DEFAULT_COT_PHOTO
+      );
+      setHybrid4x3ImageUrl(
+        editProduct.hybrid4x3ImageUrl || editProduct.galleryImages?.[0] || ''
+      );
       setGalleryImages(
         editProduct.galleryImages?.length
           ? editProduct.galleryImages
@@ -140,27 +185,41 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
       setHeadSideHeightIn(editProduct.specs?.headSideHeightIn || '40"');
       setLegSideHeightIn(editProduct.specs?.legSideHeightIn || '20"');
       setSideBarSize(editProduct.specs?.sideBarSize || '5" × 2"');
-      setLegThickness(editProduct.specs?.legThickness || '4" × 4"');
+      setLegThickness(
+        editProduct.specs?.legThickness ||
+          (editCol === 'Hybrid' ? '4" × 4" (PH Top) / 4" × 3"' : '4" × 4"')
+      );
       setSuggestedMattressSlugs(editProduct.suggestedMattressSlugs || []);
+      setColorOptions(
+        editProduct.colorOptions?.length
+          ? editProduct.colorOptions.map((c) => ({ ...c }))
+          : DEFAULT_SOFA_COLORS.map((c) => ({ ...c }))
+      );
     } else {
       setName('');
-      setCollection('Hybrid');
+      setCollection(defaultCollection);
       setImageUrl(DEFAULT_COT_PHOTO);
+      setHybrid4x4ImageUrl(DEFAULT_COT_PHOTO);
+      setHybrid4x3ImageUrl('');
+      setColorOptions(DEFAULT_SOFA_COLORS.map((c) => ({ ...c })));
       setGalleryImages([]);
       setVideoUrl('');
-      setTeak(makeDefaultBranch('Teak Wood'));
-      setMahogany(makeDefaultBranch('Mahogany Wood'));
+      setTeak(makeDefaultBranch('Teak Wood', defaultCollection));
+      setMahogany(makeDefaultBranch('Mahogany Wood', defaultCollection));
       setHeadSideHeightIn('40"');
       setLegSideHeightIn('20"');
       setSideBarSize('5" × 2"');
-      setLegThickness('4" × 4"');
+      setLegThickness(defaultCollection === 'Hybrid' ? '4" × 4" (PH Top) / 4" × 3"' : '4" × 4"');
       setSuggestedMattressSlugs([]);
     }
-  }, [isOpen, editProduct]);
+  }, [isOpen, editProduct, defaultCollection]);
 
   if (!isOpen) return null;
 
-  const isTeakTab = activeWoodTab === 'Teak Wood';
+  const isSolidCollection = collection === 'Solid';
+  const isHybridCollection = collection === 'Hybrid';
+  const isSofaCollection = collection === 'Upholstery Sofa';
+  const isTeakTab = !isSolidCollection || activeWoodTab === 'Teak Wood';
   const branch = isTeakTab ? teak : mahogany;
   const setBranch = (updater: (prev: WoodBranchDraft) => WoodBranchDraft) => {
     if (isTeakTab) setTeak(updater);
@@ -224,9 +283,25 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
     setGalleryImages((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
   };
 
+  const handleColorPhotoUpload = async (colorIdx: number, files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setErrorMsg('');
+    setUploadingField(`color-${colorIdx}`);
+    try {
+      const uploadedUrl = await storeApi.uploadMedia(files[0]);
+      setColorOptions((prev) =>
+        prev.map((c, idx) => (idx === colorIdx ? { ...c, imageUrl: uploadedUrl } : c))
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Colour photo upload failed.');
+    } finally {
+      setUploadingField(null);
+    }
+  };
+
   const handleFileUpload = async (
     files: FileList | null,
-    target: 'photo' | 'gallery' | 'video'
+    target: 'photo' | 'gallery' | 'video' | 'hybrid4x4' | 'hybrid4x3'
   ) => {
     if (!files || files.length === 0) return;
     setErrorMsg('');
@@ -236,6 +311,12 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
         const uploadedUrl = await storeApi.uploadMedia(file);
         if (target === 'photo') {
           setImageUrl(uploadedUrl);
+          if (isHybridCollection && !hybrid4x4ImageUrl) setHybrid4x4ImageUrl(uploadedUrl);
+        } else if (target === 'hybrid4x4') {
+          setHybrid4x4ImageUrl(uploadedUrl);
+          setImageUrl(uploadedUrl);
+        } else if (target === 'hybrid4x3') {
+          setHybrid4x3ImageUrl(uploadedUrl);
         } else if (target === 'gallery') {
           setGalleryImages((prev) => [...prev, uploadedUrl]);
         } else if (target === 'video') {
@@ -257,8 +338,12 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
       setErrorMsg('Please provide the bed main photo.');
       return;
     }
-    if (teak.variants.length === 0 || mahogany.variants.length === 0) {
+    if (isSolidCollection && (teak.variants.length === 0 || mahogany.variants.length === 0)) {
       setErrorMsg('Both Teak Wood and Mahogany Wood must have at least one size variant.');
+      return;
+    }
+    if (!isSolidCollection && teak.variants.length === 0) {
+      setErrorMsg('Please add at least one size variant.');
       return;
     }
     setSaving(true);
@@ -270,45 +355,75 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
           .replace(/[^A-Z0-9]+/g, '')
           .slice(0, 5) || 'COT';
 
-      const mapVariants = (list: DraftVariant[], wood: WoodChoice, code: string) =>
+      const mapVariants = (list: DraftVariant[], wood: WoodChoice | undefined, code: string) =>
         list.map((v, idx) => ({
           ...(v.id ? { id: v.id } : {}),
           sku: `TN-${prefix}-${code}-${v.sizeLabel.slice(0, 2).toUpperCase()}-${idx + 1}`,
           sizeLabel: v.sizeLabel,
-          woodChoice: wood,
+          ...(wood ? { woodChoice: wood } : {}),
+          ...(v.imageUrl?.trim() ? { imageUrl: v.imageUrl.trim() } : {}),
           dimensionsIn: v.dimensionsIn.trim() || DIMENSIONS_BY_SIZE[v.sizeLabel].dimensionsIn,
           suggestedMattressDim:
             v.suggestedMattressDim.trim() || recommendedMattressDimension(v.sizeLabel).label,
           weightLbs: DIMENSIONS_BY_SIZE[v.sizeLabel].weightLbs,
-          priceCents: Math.max(10000, Math.round((Number(v.priceRupees) || 40000) * 100)),
+          priceCents: Math.max(10000, Math.round((Number(v.priceRupees) || 13000) * 100)),
           stockQuantity: Math.max(0, Math.floor(Number(v.stockQuantity) || 0)),
           reorderThreshold: 3,
         }));
 
       const cleanVideo = videoUrl.trim();
+      const clean4x4 = hybrid4x4ImageUrl.trim() || cleanPhoto;
+      const clean4x3 = hybrid4x3ImageUrl.trim();
+      const resolvedGallery =
+        isHybridCollection && clean4x3 && !galleryImages.includes(clean4x3)
+          ? [clean4x3, ...galleryImages]
+          : galleryImages;
       const payload: CreateBedPayload = {
         name: cleanName,
         collection,
-        woodSpecies: editProduct?.woodSpecies || 'Teak Wood & Mahogany Wood',
+        woodSpecies:
+          editProduct?.woodSpecies ||
+          (isHybridCollection
+            ? 'Hybrid Timber & 18 mm PH Top (5-Yr Warranty)'
+            : 'Teak Wood & Mahogany Wood'),
         timberOrigin: editProduct?.timberOrigin || 'Pollachi & Karaikudi Guild, Tamil Nadu',
         joineryMethod: editProduct?.joineryMethod || 'Wedged mortise & tenon',
         finishType: editProduct?.finishType || 'Cold-pressed linseed & beeswax',
         leadTimeDays: editProduct?.leadTimeDays || 8,
         description:
           editProduct?.description ||
-          `Handcrafted solid wood ${cleanName} available in Teak Wood and Mahogany Wood.`,
+          (isHybridCollection
+            ? `Hybrid wood ${cleanName} available in 4" × 4" Leg (PH Top) and 4" × 3" Leg builds with a 5-year warranty.`
+            : `Handcrafted solid wood ${cleanName} available in Teak Wood and Mahogany Wood.`),
         imageUrl: cleanPhoto,
-        galleryImages,
+        ...(isHybridCollection
+          ? {
+              hybrid4x4ImageUrl: clean4x4,
+              hybrid4x3ImageUrl: clean4x3,
+            }
+          : {}),
+        ...(isSofaCollection
+          ? {
+              colorOptions: colorOptions
+                .map((c) => ({
+                  name: c.name.trim(),
+                  ...(c.hex?.trim() ? { hex: c.hex.trim() } : {}),
+                  ...(c.imageUrl?.trim() ? { imageUrl: c.imageUrl.trim() } : {}),
+                }))
+                .filter((c) => Boolean(c.name)),
+            }
+          : {}),
+        galleryImages: resolvedGallery,
         videoUrl: cleanVideo,
         teakImageUrl: cleanPhoto,
-        teakGalleryImages: galleryImages,
+        teakGalleryImages: resolvedGallery,
         teakVideoUrl: cleanVideo,
         teakFullWoodExtraCents: Math.max(
           0,
           Math.round((Number(teak.fullWoodExtraRupees) || 0) * 100)
         ),
         mahoganyImageUrl: cleanPhoto,
-        mahoganyGalleryImages: galleryImages,
+        mahoganyGalleryImages: resolvedGallery,
         mahoganyVideoUrl: cleanVideo,
         mahoganyFullWoodExtraCents: Math.max(
           0,
@@ -318,14 +433,18 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
           headSideHeightIn: headSideHeightIn.trim() || '40"',
           legSideHeightIn: legSideHeightIn.trim() || '20"',
           sideBarSize: sideBarSize.trim() || '5" × 2"',
-          legThickness: legThickness.trim() || '4" × 4"',
-          baseSpec: `Plywood Platform (Full Wood +₹${teak.fullWoodExtraRupees || '12000'} Teak / +₹${mahogany.fullWoodExtraRupees || '10000'} Mahogany)`,
+          legThickness: legThickness.trim() || (isHybridCollection ? '4" × 4" (PH Top) / 4" × 3"' : '4" × 4"'),
+          baseSpec: isHybridCollection
+            ? '18 mm Plywood Top · 5-Year Warranty (4×4 PH Top / 4×3 Leg)'
+            : `Plywood Platform (Full Wood +₹${teak.fullWoodExtraRupees || '12000'} Teak / +₹${mahogany.fullWoodExtraRupees || '10000'} Mahogany)`,
           crossBarsCount: 4,
         },
-        variants: [
-          ...mapVariants(teak.variants, 'Teak Wood', 'TEK'),
-          ...mapVariants(mahogany.variants, 'Mahogany Wood', 'MHG'),
-        ],
+        variants: isSolidCollection
+          ? [
+              ...mapVariants(teak.variants, 'Teak Wood', 'TEK'),
+              ...mapVariants(mahogany.variants, 'Mahogany Wood', 'MHG'),
+            ]
+          : mapVariants(teak.variants, undefined, isHybridCollection ? 'HYB' : 'COT'),
         suggestedMattressSlugs,
       };
 
@@ -402,7 +521,17 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
               </label>
               <select
                 value={collection}
-                onChange={(e) => setCollection(e.target.value as BedCollection)}
+                onChange={(e) => {
+                  const nextCol = e.target.value as BedCollection;
+                  setCollection(nextCol);
+                  if (!editProduct && (nextCol === 'Hybrid' || nextCol === 'Solid')) {
+                    setTeak(makeDefaultBranch('Teak Wood', nextCol));
+                    setMahogany(makeDefaultBranch('Mahogany Wood', nextCol));
+                    setLegThickness(
+                      nextCol === 'Hybrid' ? '4" × 4" (PH Top) / 4" × 3"' : '4" × 4"'
+                    );
+                  }
+                }}
                 className="w-full h-10 px-3 rounded-xl border border-[#E6DFD3] bg-[#FAFAF8] text-sm font-medium focus:outline-none focus:border-[#143326]"
               >
                 <option value="Hybrid">Hybrid Wood</option>
@@ -601,10 +730,201 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
                 </div>
               </div>
             </div>
+
+            {isHybridCollection && (
+              <div className="mt-3 rounded-xl border border-[#D4A14A]/60 bg-[#FAF6EE] p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#143326]">
+                    Hybrid Leg Build Photos (Switches Live When Customer Picks 4&quot;×4&quot; vs 4&quot;×3&quot;)
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-[#143326] text-[#F5C56B] text-[10px] font-semibold">
+                    5-Year Warranty
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="rounded-xl border border-[#E2CFA8] bg-white p-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-[#143326]">
+                        4&quot; × 4&quot; Leg (PH Top) Photo
+                      </span>
+                      <label className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#143326] text-white text-[10px] font-semibold cursor-pointer">
+                        <Upload className="w-3 h-3 text-[#F5C56B]" />
+                        <span>{uploadingField === 'hybrid4x4' ? '...' : 'Upload'}</span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="sr-only"
+                          onChange={(e) => void handleFileUpload(e.target.files, 'hybrid4x4')}
+                        />
+                      </label>
+                    </div>
+                    <div className="aspect-[16/10] w-full rounded-lg border border-[#E6DFD3] bg-[#FAF6EE] overflow-hidden">
+                      <ResilientImage
+                        src={hybrid4x4ImageUrl || imageUrl || '/logo.png'}
+                        alt="4x4 Leg PH Top"
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      value={hybrid4x4ImageUrl}
+                      onChange={(e) => setHybrid4x4ImageUrl(e.target.value)}
+                      placeholder="Defaults to Primary Image URL..."
+                      className="w-full h-8 px-2 rounded-lg border border-[#E6DFD3] bg-[#FAFAF8] text-[11px] font-mono text-[#57534E]"
+                    />
+                  </div>
+
+                  <div className="rounded-xl border border-[#E2CFA8] bg-white p-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-[#143326]">
+                        4&quot; × 3&quot; Leg Photo
+                      </span>
+                      <label className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#143326] text-white text-[10px] font-semibold cursor-pointer">
+                        <Upload className="w-3 h-3 text-[#F5C56B]" />
+                        <span>{uploadingField === 'hybrid4x3' ? '...' : 'Upload'}</span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="sr-only"
+                          onChange={(e) => void handleFileUpload(e.target.files, 'hybrid4x3')}
+                        />
+                      </label>
+                    </div>
+                    <div className="aspect-[16/10] w-full rounded-lg border border-[#E6DFD3] bg-[#FAF6EE] overflow-hidden">
+                      <ResilientImage
+                        src={hybrid4x3ImageUrl || galleryImages[0] || imageUrl || '/logo.png'}
+                        alt="4x3 Leg"
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      value={hybrid4x3ImageUrl}
+                      onChange={(e) => setHybrid4x3ImageUrl(e.target.value)}
+                      placeholder="Upload or paste 4×3 leg photo URL..."
+                      className="w-full h-8 px-2 rounded-lg border border-[#E6DFD3] bg-[#FAFAF8] text-[11px] font-mono text-[#57534E]"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+            {isSofaCollection && (
+              <div className="mt-3 rounded-xl border border-[#D4A14A]/60 bg-[#FAF6EE] p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-[#143326]">
+                      Sofa Upholstery Colours (Add, Edit, or Remove)
+                    </p>
+                    <p className="text-[11px] text-[#57534E]">
+                      Saved to MongoDB and shown as selectable swatches on the Sofa product page.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setColorOptions((prev) => [
+                        ...prev,
+                        { name: `Colour ${prev.length + 1}`, hex: '#94A3B8' },
+                      ])
+                    }
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#143326] text-white text-[11px] font-semibold cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-[#F5C56B]" />
+                    <span>Add Colour</span>
+                  </button>
+                </div>
+
+                {colorOptions.length === 0 ? (
+                  <p className="text-[11px] text-[#57534E]">
+                    No custom colours added (clicks Add Colour to configure swatches).
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {colorOptions.map((clr, idx) => (
+                      <div
+                        key={idx}
+                        className="rounded-xl border border-[#E2CFA8] bg-white p-2.5 grid grid-cols-12 gap-2 items-center"
+                      >
+                        <div className="col-span-2 sm:col-span-1 flex justify-center">
+                          <input
+                            type="color"
+                            value={/^#[0-9a-fA-F]{6}$/.test(clr.hex || '') ? clr.hex : '#64748B'}
+                            onChange={(e) =>
+                              setColorOptions((prev) =>
+                                prev.map((row, rIdx) =>
+                                  rIdx === idx ? { ...row, hex: e.target.value } : row
+                                )
+                              )
+                            }
+                            aria-label={`Swatch colour for ${clr.name}`}
+                            className="w-8 h-8 rounded cursor-pointer border border-[#E6DFD3] bg-transparent p-0"
+                          />
+                        </div>
+                        <div className="col-span-10 sm:col-span-4">
+                          <input
+                            type="text"
+                            required
+                            value={clr.name}
+                            onChange={(e) =>
+                              setColorOptions((prev) =>
+                                prev.map((row, rIdx) =>
+                                  rIdx === idx ? { ...row, name: e.target.value } : row
+                                )
+                              )
+                            }
+                            placeholder="e.g. White, Blue, Grey..."
+                            className="w-full h-8 px-2.5 rounded-lg border border-[#E2CFA8] bg-[#FAFAF8] text-xs font-semibold"
+                          />
+                        </div>
+                        <div className="col-span-9 sm:col-span-5 flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={clr.imageUrl || ''}
+                            onChange={(e) =>
+                              setColorOptions((prev) =>
+                                prev.map((row, rIdx) =>
+                                  rIdx === idx ? { ...row, imageUrl: e.target.value } : row
+                                )
+                              )
+                            }
+                            placeholder="Optional colour photo URL..."
+                            className="flex-1 min-w-0 h-8 px-2 rounded-lg border border-[#E6DFD3] bg-[#FAFAF8] text-[11px] font-mono"
+                          />
+                          <label className="px-2 h-8 rounded-lg border border-[#E2CFA8] bg-white text-[10px] font-semibold text-[#143326] inline-flex items-center gap-1 cursor-pointer shrink-0">
+                            <Upload className="w-3 h-3" />
+                            <span>{uploadingField === `color-${idx}` ? '...' : 'Img'}</span>
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp"
+                              className="sr-only"
+                              onChange={(e) => void handleColorPhotoUpload(idx, e.target.files)}
+                            />
+                          </label>
+                        </div>
+                        <div className="col-span-3 sm:col-span-2 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setColorOptions((prev) => prev.filter((_, rIdx) => rIdx !== idx))
+                            }
+                            aria-label={`Remove ${clr.name}`}
+                            className="h-8 px-2.5 rounded-lg border border-[#E6DFD3] bg-white text-[#57534E] hover:text-[#B91C1C] hover:border-[#FECACA] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>Del</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
-          {/* Step 3: Wood Pricing & Sizes (Separate Prices & Sizes Only for Teak Wood vs Mahogany Wood) */}
+          {/* Step 3: Pricing & Sizes */}
           <div className="rounded-2xl bg-white border border-[#E2CFA8] overflow-hidden shadow-2xs">
+            {isSolidCollection && (
             <div className="p-3 bg-[#FAF6EE] border-b border-[#E2CFA8] grid grid-cols-2 gap-2.5">
               {(['Teak Wood', 'Mahogany Wood'] as WoodChoice[]).map((wc) => {
                 const active = activeWoodTab === wc;
@@ -643,9 +963,10 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
                 );
               })}
             </div>
+            )}
 
             <div className="p-4 space-y-4">
-              {/* Full Solid Wood Extra Price for this wood */}
+              {isSolidCollection ? (
               <div className="rounded-xl border border-[#E6DFD3] bg-[#FAF6EE]/70 p-3 flex items-center justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold text-[#143326]">
@@ -665,13 +986,20 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
                   className="w-28 h-9 px-2.5 rounded-lg border border-[#E2CFA8] bg-white font-mono text-xs font-bold text-[#143326] tabular-nums"
                 />
               </div>
+              ) : isHybridCollection ? (
+              <div className="rounded-xl border border-[#E2CFA8] bg-[#FAF6EE]/70 p-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#143326]">
+                <span>
+                  <strong>Hybrid 5-Yr Warranty Rates:</strong> 4&quot;×4&quot; PH Top (₹15,500–₹22,000) · 4&quot;×3&quot; Leg (₹13,000–₹21,000)
+                </span>
+              </div>
+              ) : null}
 
               {/* Separate Sizes, Dimensions, Prices & Stock for active Wood */}
               <div className="pt-2 border-t border-[#F3ECE1] space-y-2.5">
                 <div className="flex items-center justify-between">
                   <h4 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#143326]">
                     <BedDouble className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
-                    {activeWoodTab} — Sizes, Prices &amp; Stock
+                    {isSolidCollection ? `${activeWoodTab} — Sizes, Prices & Stock` : `${collection} — Sizes, Prices & Stock`}
                   </h4>
                   <button
                     type="button"

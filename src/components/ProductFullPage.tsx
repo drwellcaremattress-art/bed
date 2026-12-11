@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  DEFAULT_SOFA_COLORS,
   normalizeBedCollection,
   type BedSize,
   type BedVariant,
@@ -48,6 +49,7 @@ import {
   getVariantOptionBadge,
   getVariantsForWood,
   HYBRID_LEG_OPTIONS,
+  resolveHybridLegImageUrl,
   resolveWoodMedia,
   WOOD_OPTIONS,
 } from '../lib/woodPricing.ts';
@@ -107,7 +109,13 @@ export function ProductFullPage({
   );
   const [selectedPlatform, setSelectedPlatform] = useState<PlatformChoice>('Plywood Platform');
   const [selectedLeg, setSelectedLeg] = useState<HybridLegChoice>('4x4 Leg (PH Top)');
-  const [selectedSofaColor, setSelectedSofaColor] = useState<SofaColorChoice>('White');
+  const resolvedSofaColors =
+    product.colorOptions && product.colorOptions.length > 0
+      ? product.colorOptions
+      : DEFAULT_SOFA_COLORS;
+  const [selectedSofaColor, setSelectedSofaColor] = useState<SofaColorChoice>(
+    () => resolvedSofaColors[0]?.name || 'White'
+  );
 
   useEffect(() => {
     const initialWood = defaultWoodForProduct(product.woodSpecies);
@@ -117,11 +125,21 @@ export function ProductFullPage({
     setSelectedVariantId(firstInStock?.id || '');
     setQuantity(1);
     setSelectedWood(initialWood);
-    setActiveImage(firstInStock?.imageUrl || resolveWoodMedia(product, initialWood).mainImage);
+    const col = normalizeBedCollection(product.collection);
+    const initialColors =
+      product.colorOptions && product.colorOptions.length > 0
+        ? product.colorOptions
+        : DEFAULT_SOFA_COLORS;
+    setActiveImage(
+      firstInStock?.imageUrl ||
+        (col === 'Hybrid'
+          ? resolveHybridLegImageUrl(product, '4x4 Leg (PH Top)')
+          : resolveWoodMedia(product, initialWood).mainImage)
+    );
     setLightboxOpen(false);
     setSelectedPlatform('Plywood Platform');
     setSelectedLeg('4x4 Leg (PH Top)');
-    setSelectedSofaColor('White');
+    setSelectedSofaColor(initialColors[0]?.name || 'White');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [product]);
 
@@ -187,9 +205,12 @@ export function ProductFullPage({
   const savingsCents = Math.max(0, compareAtCents - activePriceCents);
 
   const seenGallery = new Set<string>([woodImageUrl].filter(Boolean));
-  const extraVariantPhotos = product.variants
-    .map((v) => v.imageUrl || '')
-    .filter(Boolean);
+  const extraVariantPhotos = [
+    ...product.variants.map((v) => v.imageUrl || ''),
+    ...(product.colorOptions?.map((c) => c.imageUrl || '') || []),
+    product.hybrid4x4ImageUrl || '',
+    product.hybrid4x3ImageUrl || '',
+  ].filter(Boolean);
   const uniqueGalleryImages = [...woodMedia.galleryImages, ...extraVariantPhotos].filter((gUrl) => {
     const clean = (gUrl || '').trim();
     if (!clean || seenGallery.has(clean)) return false;
@@ -457,9 +478,6 @@ export function ProductFullPage({
                   <Layers className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
                   1. Select Wood Species
                 </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-[#143326] text-[#F5C56B] text-[10px] font-semibold">
-                  {woodSpec.speciesTitle}
-                </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -579,7 +597,11 @@ export function ProductFullPage({
                       <button
                         key={leg}
                         type="button"
-                        onClick={() => setSelectedLeg(leg)}
+                        onClick={() => {
+                          setSelectedLeg(leg);
+                          const nextImg = resolveHybridLegImageUrl(product, leg);
+                          if (nextImg) setActiveImage(nextImg);
+                        }}
                         className={`relative text-left px-3.5 py-2.5 rounded-xl border-2 transition-all cursor-pointer flex items-center gap-2.5 ${active
                           ? 'border-[#143326] bg-gradient-to-r from-[#0F2A1F] to-[#1A4332] text-white shadow-md'
                           : 'border-[#E2CFA8] bg-[#FAF6EE] text-[#18181B] hover:border-[#C9924A]'
@@ -710,7 +732,7 @@ export function ProductFullPage({
               </div>
             </div>
 
-            {isSofaModel && (
+            {isSofaModel && resolvedSofaColors.length > 0 && (
               <div className="rounded-2xl border border-[#E2CFA8] bg-white p-3.5 space-y-2.5 shadow-2xs">
                 <div className="flex items-center justify-between text-xs">
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#143326] uppercase tracking-wider">
@@ -720,18 +742,17 @@ export function ProductFullPage({
                     {selectedSofaColor}
                   </span>
                 </div>
-                <div className="grid grid-cols-3 gap-2.5">
-                  {([
-                    { id: 'White', dotClass: 'bg-white border-[#CBD5E1]' },
-                    { id: 'Blue', dotClass: 'bg-[#2563EB] border-[#93C5FD]' },
-                    { id: 'Grey', dotClass: 'bg-[#64748B] border-[#CBD5E1]' },
-                  ] as const).map((clr) => {
-                    const active = selectedSofaColor === clr.id;
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {resolvedSofaColors.map((clr) => {
+                    const active = selectedSofaColor === clr.name;
                     return (
                       <button
-                        key={clr.id}
+                        key={clr.name}
                         type="button"
-                        onClick={() => setSelectedSofaColor(clr.id)}
+                        onClick={() => {
+                          setSelectedSofaColor(clr.name);
+                          if (clr.imageUrl) setActiveImage(clr.imageUrl);
+                        }}
                         className={`relative text-left px-3 py-2.5 rounded-xl border-2 transition-all cursor-pointer flex items-center gap-2 ${
                           active
                             ? 'border-[#143326] bg-gradient-to-r from-[#0F2A1F] to-[#1A4332] text-white shadow-md'
@@ -740,9 +761,10 @@ export function ProductFullPage({
                       >
                         <span
                           aria-hidden="true"
-                          className={`w-4 h-4 rounded-full shrink-0 border ${clr.dotClass}`}
+                          style={{ backgroundColor: clr.hex || '#CBD5E1' }}
+                          className="w-4 h-4 rounded-full shrink-0 border border-[#CBD5E1]"
                         />
-                        <span className="text-xs font-bold flex-1 truncate">{clr.id}</span>
+                        <span className="text-xs font-bold flex-1 truncate">{clr.name}</span>
                         {active && (
                           <span className="w-4 h-4 rounded-full bg-[#D4A14A] text-[#143326] flex items-center justify-center shrink-0">
                             <Check className="w-2.5 h-2.5" aria-hidden="true" />

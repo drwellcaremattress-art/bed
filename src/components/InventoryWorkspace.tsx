@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Armchair,
   ArrowDownUp,
   Boxes,
   ClipboardList,
@@ -18,6 +19,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import type {
+  BedCollection,
   BedSize,
   BedVariant,
   CreateBedPayload,
@@ -29,14 +31,15 @@ import type {
 } from '../types/inventory.ts';
 import { formatCurrency, formatDateTime, storeApi } from '../lib/storeApi.ts';
 import { collectProductPhotos, promotePrimaryImage } from '../lib/woodPricing.ts';
-import { normalizeBedCollection } from '../types/inventory.ts';
+import { DEFAULT_SOFA_COLORS, normalizeBedCollection } from '../types/inventory.ts';
 import { ResilientImage } from './ResilientImage.tsx';
 import { StockAdjustModal } from './StockAdjustModal.tsx';
 import { AddBedModal } from './AddBedModal.tsx';
 import { AdminCreateUserOrderModal } from './AdminCreateUserOrderModal.tsx';
 import { AdminOrdersPanel, OffersMediaPanel, StaffDirectoryPanel } from './AdminTabsSection.tsx';
+import { AdminMattressesPanel } from './AdminMattressesPanel.tsx';
 
-type InventoryTab = 'stock' | 'catalog' | 'orders' | 'admins' | 'dealers' | 'employees' | 'offers' | 'ledger';
+type InventoryTab = 'stock' | 'catalog' | 'sofas' | 'mattresses' | 'orders' | 'admins' | 'dealers' | 'employees' | 'offers' | 'ledger';
 
 interface InventoryWorkspaceProps {
   products: WoodBedProduct[];
@@ -69,11 +72,14 @@ export function InventoryWorkspace({
   const [searchQuery, setSearchQuery] = useState('');
   const [stockFilter, setStockFilter] = useState<'all' | 'restock5' | 'low' | 'out'>('all');
   const [catalogRestockOnly, setCatalogRestockOnly] = useState(false);
+  const [catalogCollectionFilter, setCatalogCollectionFilter] = useState<'All' | BedCollection>('All');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [adjustTarget, setAdjustTarget] = useState<{
     productName: string;
     variant: BedVariant;
   } | null>(null);
   const [addBedOpen, setAddBedOpen] = useState(false);
+  const [addDefaultCollection, setAddDefaultCollection] = useState<BedCollection>('Hybrid');
   const [editBedTarget, setEditBedTarget] = useState<WoodBedProduct | null>(null);
   const [createOrderOpen, setCreateOrderOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -182,6 +188,12 @@ export function InventoryWorkspace({
   const filteredCatalogProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return products.filter((product) => {
+      if (
+        catalogCollectionFilter !== 'All' &&
+        normalizeBedCollection(product.collection) !== catalogCollectionFilter
+      ) {
+        return false;
+      }
       if (catalogRestockOnly && !restockVariantsByProductId.has(product.id)) {
         return false;
       }
@@ -189,7 +201,7 @@ export function InventoryWorkspace({
       const hay = `${product.name} ${product.woodSpecies} ${product.collection} ${product.joineryMethod}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [products, searchQuery, catalogRestockOnly, restockVariantsByProductId]);
+  }, [products, searchQuery, catalogRestockOnly, catalogCollectionFilter, restockVariantsByProductId]);
 
   const filteredOrders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -291,10 +303,15 @@ export function InventoryWorkspace({
   };
 
   const handleDeleteBed = async (product: WoodBedProduct) => {
+    if (confirmDeleteId !== product.id) {
+      setConfirmDeleteId(product.id);
+      return;
+    }
     setActionError('');
     setBusyId(product.id);
     try {
       await storeApi.deleteProduct(product.id);
+      setConfirmDeleteId(null);
       await onRefresh();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Unable to delete bed model.');
@@ -346,9 +363,16 @@ export function InventoryWorkspace({
     URL.revokeObjectURL(url);
   };
 
+  const sofaProducts = useMemo(
+    () => products.filter((p) => normalizeBedCollection(p.collection) === 'Upholstery Sofa'),
+    [products]
+  );
+
   const navTabs: Array<{ id: InventoryTab; label: string; icon: typeof Boxes }> = [
     { id: 'stock', label: 'Overview & Stock', icon: Boxes },
     { id: 'catalog', label: `Products (${products.length})`, icon: ArrowDownUp },
+    { id: 'sofas', label: `Sofas & Colours (${sofaProducts.length})`, icon: Armchair },
+    { id: 'mattresses', label: `Mattresses (${mattresses.length})`, icon: Megaphone },
     { id: 'orders', label: 'Orders & Dispatch', icon: ClipboardList },
     { id: 'admins', label: 'Admin Users', icon: Shield },
     { id: 'dealers', label: 'Authorized Dealers', icon: Store },
@@ -360,6 +384,8 @@ export function InventoryWorkspace({
   const tabTitles: Record<InventoryTab, string> = {
     stock: 'Overview & Stock',
     catalog: 'Products & Inventory',
+    sofas: 'Upholstery Sofas & Colours',
+    mattresses: 'Dr. Well Care Mattress Catalog',
     orders: 'Orders & Dispatch',
     admins: 'Admin Users',
     dealers: 'Authorized Dealers',
@@ -476,7 +502,10 @@ export function InventoryWorkspace({
 
               <button
                 type="button"
-                onClick={() => setAddBedOpen(true)}
+                onClick={() => {
+                  setAddDefaultCollection('Hybrid');
+                  setAddBedOpen(true);
+                }}
                 className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#1F3A2E] text-white text-xs font-semibold hover:bg-[#162920] whitespace-nowrap cursor-pointer"
               >
                 <PackagePlus className="w-3.5 h-3.5" aria-hidden="true" />
@@ -777,21 +806,52 @@ export function InventoryWorkspace({
                     )}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setCatalogRestockOnly((prev) => !prev)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${catalogRestockOnly
-                        ? 'border-[#F59E0B] bg-[#FFFBEB] text-[#92400E]'
-                        : 'border-[#E6E4DE] bg-white text-[#18181B] hover:bg-[#F3F2EE]'
-                      }`}
-                  >
-                    <AlertTriangle className="w-3.5 h-3.5 text-[#B45309]" aria-hidden="true" />
-                    <span>
-                      {catalogRestockOnly
-                        ? 'Showing Restock Models Only'
-                        : `Highlight Restock (< 5) (${metrics.productsNeedingRestockCount})`}
-                    </span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1">
+                      {(['All', 'Hybrid', 'Solid', 'Upholstery Cot', 'Upholstery Sofa', 'Recliner'] as const).map(
+                        (col) => (
+                          <button
+                            key={col}
+                            type="button"
+                            onClick={() => setCatalogCollectionFilter(col)}
+                            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                              catalogCollectionFilter === col
+                                ? 'bg-[#143326] text-[#F5C56B]'
+                                : 'border border-[#E6E4DE] bg-white text-[#57534E] hover:bg-[#F3F2EE]'
+                            }`}
+                          >
+                            {col}
+                          </button>
+                        )
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setCatalogRestockOnly((prev) => !prev)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${catalogRestockOnly
+                          ? 'border-[#F59E0B] bg-[#FFFBEB] text-[#92400E]'
+                          : 'border-[#E6E4DE] bg-white text-[#18181B] hover:bg-[#F3F2EE]'
+                        }`}
+                    >
+                      <AlertTriangle className="w-3.5 h-3.5 text-[#B45309]" aria-hidden="true" />
+                      <span>
+                        {catalogRestockOnly
+                          ? 'Restock Only'
+                          : `Restock < 5 (${metrics.productsNeedingRestockCount})`}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddDefaultCollection('Hybrid');
+                        setAddBedOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#143326] text-white text-xs font-semibold hover:bg-[#1E4735] cursor-pointer"
+                    >
+                      <PackagePlus className="w-3.5 h-3.5 text-[#F5C56B]" aria-hidden="true" />
+                      <span>Add Product</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="border border-[#E6E4DE] rounded-xl overflow-x-auto">
@@ -948,12 +1008,16 @@ export function InventoryWorkspace({
                                   <button
                                     type="button"
                                     disabled={busyId === product.id}
-                                    onClick={() => handleDeleteBed(product)}
+                                    onClick={() => void handleDeleteBed(product)}
                                     aria-label={`Delete ${product.name}`}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-[#E6E4DE] bg-white text-[#57534E] hover:text-[#B91C1C] hover:border-[#FECACA] cursor-pointer"
+                                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded border font-semibold cursor-pointer ${
+                                      confirmDeleteId === product.id
+                                        ? 'border-[#B91C1C] bg-[#B91C1C] text-white'
+                                        : 'border-[#E6E4DE] bg-white text-[#57534E] hover:text-[#B91C1C] hover:border-[#FECACA]'
+                                    }`}
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
-                                    <span>Remove</span>
+                                    <span>{confirmDeleteId === product.id ? 'Confirm Delete' : 'Remove'}</span>
                                   </button>
                                 </div>
                               </td>
@@ -965,6 +1029,126 @@ export function InventoryWorkspace({
                   </table>
                 </div>
               </div>
+            )}
+
+            {activeTab === 'sofas' && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs text-[#57534E]">
+                    Manage Upholstery Sofa models and customize selectable colour swatches (saved live to MongoDB).
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddDefaultCollection('Upholstery Sofa');
+                      setAddBedOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#143326] text-white text-xs font-semibold hover:bg-[#1E4735] cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-[#F5C56B]" aria-hidden="true" />
+                    <span>Add Sofa Model</span>
+                  </button>
+                </div>
+
+                <div className="border border-[#E6E4DE] rounded-xl overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-[#E6E4DE] bg-[#FAFAF8] text-[#57534E]">
+                        <th className="py-2.5 px-4 font-semibold">Sofa Model</th>
+                        <th className="py-2.5 px-4 font-semibold">Seating &amp; Prices</th>
+                        <th className="py-2.5 px-4 font-semibold">Colours (Click Edit to Add / Delete)</th>
+                        <th className="py-2.5 px-4 font-semibold text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E6E4DE]">
+                      {sofaProducts.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="py-8 text-center text-[#57534E]">
+                            No sofa models configured yet. Click &quot;Add Sofa Model&quot; to create one.
+                          </td>
+                        </tr>
+                      ) : (
+                        sofaProducts.map((sofa) => {
+                          const colors = sofa.colorOptions?.length
+                            ? sofa.colorOptions
+                            : DEFAULT_SOFA_COLORS;
+                          return (
+                            <tr key={sofa.id} className="hover:bg-[#FAFAF8]">
+                              <td className="py-3 px-4">
+                                <div className="flex items-center gap-3">
+                                  <div className="w-16 h-12 rounded-lg border border-[#E6E4DE] bg-white overflow-hidden shrink-0">
+                                    <ResilientImage
+                                      src={sofa.imageUrl}
+                                      alt={sofa.name}
+                                      className="w-full h-full object-cover"
+                                    />
+                                  </div>
+                                  <div>
+                                    <p className="font-semibold text-[#18181B]">{sofa.name}</p>
+                                    <p className="font-mono text-[10px] text-[#57534E]">{sofa.slug}</p>
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="py-3 px-4 font-mono tabular-nums text-[#18181B]">
+                                {sofa.variants
+                                  .map((v) => `${v.sizeLabel}: ${formatCurrency(v.priceCents)}`)
+                                  .join(' · ')}
+                              </td>
+                              <td className="py-3 px-4">
+                                <div className="flex flex-wrap gap-1.5">
+                                  {colors.map((c) => (
+                                    <span
+                                      key={c.name}
+                                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[#E2CFA8] bg-[#FAF6EE] text-[11px] font-semibold text-[#143326]"
+                                    >
+                                      <span
+                                        style={{ backgroundColor: c.hex || '#CBD5E1' }}
+                                        className="w-2.5 h-2.5 rounded-full border border-[#CBD5E1]"
+                                      />
+                                      <span>{c.name}</span>
+                                    </span>
+                                  ))}
+                                </div>
+                              </td>
+                              <td className="py-3 px-4 text-right whitespace-nowrap">
+                                <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditBedTarget(sofa)}
+                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded border border-[#E2CFA8] bg-[#FAF6EE] text-[#143326] font-semibold hover:bg-[#F3ECE1] cursor-pointer"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                                    <span>Edit &amp; Colours</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={busyId === sofa.id}
+                                    onClick={() => void handleDeleteBed(sofa)}
+                                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded border font-semibold cursor-pointer ${
+                                      confirmDeleteId === sofa.id
+                                        ? 'border-[#B91C1C] bg-[#B91C1C] text-white'
+                                        : 'border-[#E6E4DE] bg-white text-[#57534E] hover:text-[#B91C1C] hover:border-[#FECACA]'
+                                    }`}
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <span>
+                                      {confirmDeleteId === sofa.id ? 'Confirm Delete' : 'Remove'}
+                                    </span>
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'mattresses' && (
+              <AdminMattressesPanel mattresses={mattresses} onRefresh={onRefresh} />
             )}
 
             {activeTab === 'orders' && (
@@ -1061,6 +1245,7 @@ export function InventoryWorkspace({
       <AddBedModal
         isOpen={addBedOpen || Boolean(editBedTarget)}
         editProduct={editBedTarget}
+        defaultCollection={addDefaultCollection}
         onClose={() => {
           setAddBedOpen(false);
           setEditBedTarget(null);

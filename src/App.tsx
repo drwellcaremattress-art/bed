@@ -47,6 +47,7 @@ import {
   computeHybridLegPriceCents,
   computeProductVariantPriceCents,
   defaultWoodForProduct,
+  resolveHybridLegImageUrl,
   resolveWoodImageUrl,
 } from './lib/woodPricing.ts';
 
@@ -283,7 +284,10 @@ export default function App() {
       ? options?.platformChoice ?? 'Plywood Platform'
       : undefined;
     const legChoice = isHybridWood ? options?.legChoice ?? '4x4 Leg (PH Top)' : undefined;
-    const colorChoice = isSofa ? options?.colorChoice ?? 'White' : undefined;
+    const colorChoice = isSofa ? options?.colorChoice ?? (product.colorOptions?.[0]?.name || 'White') : undefined;
+    const colorImageUrl = isSofa && colorChoice
+      ? product.colorOptions?.find((c) => c.name === colorChoice)?.imageUrl
+      : undefined;
     const unitPriceCents =
       isSolidWood && woodChoice && platformChoice
         ? computeProductVariantPriceCents(
@@ -296,10 +300,13 @@ export default function App() {
           ? computeHybridLegPriceCents(variant.sizeLabel, legChoice, variant.priceCents)
           : variant.priceCents;
     const woodImageUrl =
+      colorImageUrl ||
       variant.imageUrl ||
-      (isSolidWood && woodChoice
-        ? resolveWoodImageUrl(product, woodChoice)
-        : product.imageUrl);
+      (isHybridWood && legChoice
+        ? resolveHybridLegImageUrl(product, legChoice)
+        : isSolidWood && woodChoice
+          ? resolveWoodImageUrl(product, woodChoice)
+          : product.imageUrl);
     const displayWoodSpecies = woodChoice ?? product.woodSpecies;
     setCart((prev) => {
       const existing = prev.find((i) => i.variantId === variant.id);

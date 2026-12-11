@@ -7,6 +7,7 @@ import {
   type BedSize,
   type CreateBedPayload,
   type HybridLegChoice,
+  type MattressProduct,
   type Order,
   type OrderStatus,
   type PaymentMethod,
@@ -27,6 +28,7 @@ import {
   normalizeWoodChoice,
 } from '../src/lib/woodPricing.ts';
 import { SEED_MOVEMENTS, SEED_ORDERS, SEED_PRODUCTS } from '../src/data/seedCatalog.ts';
+import { LOCAL_MATTRESS_CATALOG } from '../src/lib/mattresses.ts';
 
 export interface StoredUser extends AppUser {
   passwordHash: string;
@@ -38,6 +40,7 @@ export interface StoreData {
   movements: StockMovement[];
   users?: StoredUser[];
   offers?: SiteOffersConfig;
+  mattresses?: MattressProduct[];
 }
 
 export const DEFAULT_OFFERS: SiteOffersConfig = {
@@ -65,6 +68,7 @@ export function loadStore(storePath = getDefaultStorePath()): StoreData {
         products: structuredClone(SEED_PRODUCTS),
         orders: structuredClone(SEED_ORDERS),
         movements: structuredClone(SEED_MOVEMENTS),
+        mattresses: structuredClone(LOCAL_MATTRESS_CATALOG),
       };
       saveStore(initial, storePath);
       return initial;
@@ -78,6 +82,9 @@ export function loadStore(storePath = getDefaultStorePath()): StoreData {
     movements: Array.isArray(parsed.movements) ? parsed.movements : [],
     users: Array.isArray(parsed.users) ? parsed.users : [],
     offers: parsed.offers ? { ...DEFAULT_OFFERS, ...parsed.offers } : { ...DEFAULT_OFFERS },
+    mattresses: Array.isArray(parsed.mattresses)
+      ? parsed.mattresses
+      : structuredClone(LOCAL_MATTRESS_CATALOG),
   };
 }
 
@@ -119,6 +126,23 @@ export function createProductRecord(store: StoreData, payload: CreateBedPayload)
     ...(typeof payload.mahoganyFullWoodExtraCents === 'number'
       ? { mahoganyFullWoodExtraCents: Math.max(0, Math.round(payload.mahoganyFullWoodExtraCents)) }
       : {}),
+    ...(payload.hybrid4x4ImageUrl?.trim()
+      ? { hybrid4x4ImageUrl: payload.hybrid4x4ImageUrl.trim() }
+      : {}),
+    ...(payload.hybrid4x3ImageUrl?.trim()
+      ? { hybrid4x3ImageUrl: payload.hybrid4x3ImageUrl.trim() }
+      : {}),
+    ...(Array.isArray(payload.colorOptions)
+      ? {
+          colorOptions: payload.colorOptions
+            .map((c) => ({
+              name: c.name.trim(),
+              ...(c.hex?.trim() ? { hex: c.hex.trim() } : {}),
+              ...(c.imageUrl?.trim() ? { imageUrl: c.imageUrl.trim() } : {}),
+            }))
+            .filter((c) => Boolean(c.name)),
+        }
+      : {}),
     ...(Array.isArray(payload.galleryImages) && payload.galleryImages.length > 0
       ? { galleryImages: payload.galleryImages.map((u) => u.trim()).filter(Boolean) }
       : {}),
@@ -139,6 +163,7 @@ export function createProductRecord(store: StoreData, payload: CreateBedPayload)
       sku: v.sku.trim().toUpperCase(),
       sizeLabel: v.sizeLabel,
       ...(v.woodChoice ? { woodChoice: v.woodChoice } : {}),
+      ...(v.imageUrl?.trim() ? { imageUrl: v.imageUrl.trim() } : {}),
       dimensionsIn: v.dimensionsIn.trim(),
       ...(v.suggestedMattressDim?.trim()
         ? { suggestedMattressDim: v.suggestedMattressDim.trim() }
@@ -174,7 +199,16 @@ export function updateProductImagesRecord(
   if (patch.specs) product.specs = { ...product.specs, ...patch.specs };
   if (patch.imageUrl?.trim()) product.imageUrl = patch.imageUrl.trim();
 
-  const applyUrl = (key: 'teakImageUrl' | 'mahoganyImageUrl' | 'teakVideoUrl' | 'mahoganyVideoUrl' | 'videoUrl') => {
+  const applyUrl = (
+    key:
+      | 'teakImageUrl'
+      | 'mahoganyImageUrl'
+      | 'teakVideoUrl'
+      | 'mahoganyVideoUrl'
+      | 'videoUrl'
+      | 'hybrid4x4ImageUrl'
+      | 'hybrid4x3ImageUrl'
+  ) => {
     if (typeof patch[key] === 'string') {
       product[key] = patch[key]!.trim() || undefined;
     }
@@ -184,6 +218,8 @@ export function updateProductImagesRecord(
   applyUrl('teakVideoUrl');
   applyUrl('mahoganyVideoUrl');
   applyUrl('videoUrl');
+  applyUrl('hybrid4x4ImageUrl');
+  applyUrl('hybrid4x3ImageUrl');
 
   const applyList = (key: 'teakGalleryImages' | 'mahoganyGalleryImages' | 'galleryImages') => {
     if (Array.isArray(patch[key])) {
@@ -209,6 +245,16 @@ export function updateProductImagesRecord(
     product.mahoganyFullWoodExtraCents = Math.max(0, Math.round(patch.mahoganyFullWoodExtraCents));
   }
 
+  if (Array.isArray(patch.colorOptions)) {
+    product.colorOptions = patch.colorOptions
+      .map((c) => ({
+        name: c.name.trim(),
+        ...(c.hex?.trim() ? { hex: c.hex.trim() } : {}),
+        ...(c.imageUrl?.trim() ? { imageUrl: c.imageUrl.trim() } : {}),
+      }))
+      .filter((c) => Boolean(c.name));
+  }
+
   if (Array.isArray(patch.variants) && patch.variants.length > 0) {
     product.variants = patch.variants.map((v) => ({
       id: v.id || `var-${crypto.randomUUID().slice(0, 8)}`,
@@ -216,6 +262,7 @@ export function updateProductImagesRecord(
       sku: v.sku.trim().toUpperCase(),
       sizeLabel: v.sizeLabel,
       ...(v.woodChoice ? { woodChoice: v.woodChoice } : {}),
+      ...(v.imageUrl?.trim() ? { imageUrl: v.imageUrl.trim() } : {}),
       dimensionsIn: v.dimensionsIn.trim(),
       ...(v.suggestedMattressDim?.trim()
         ? { suggestedMattressDim: v.suggestedMattressDim.trim() }
@@ -233,6 +280,84 @@ export function deleteProductRecord(store: StoreData, productId: string): boolea
   const idx = store.products.findIndex((p) => p.id === productId);
   if (idx === -1) return false;
   store.products.splice(idx, 1);
+  return true;
+}
+
+export function createMattressRecord(
+  store: StoreData,
+  payload: MattressProduct
+): MattressProduct {
+  if (!Array.isArray(store.mattresses)) {
+    store.mattresses = structuredClone(LOCAL_MATTRESS_CATALOG);
+  }
+  const baseSlug =
+    payload.slug?.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '') ||
+    payload.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') ||
+    `mattress-${Date.now().toString(36)}`;
+  let slug = baseSlug;
+  if (store.mattresses.some((m) => m.slug === slug)) {
+    slug = `${baseSlug}-${Date.now().toString(36)}`;
+  }
+  const created: MattressProduct = {
+    ...payload,
+    slug,
+    name: payload.name.trim(),
+    category: payload.category.trim() || 'Foam Mattress',
+    description: payload.description.trim(),
+    benefits: payload.benefits.map((b) => b.trim()).filter(Boolean),
+    imageUrl: payload.imageUrl.trim(),
+    variants: payload.variants.map((v) => ({
+      ...v,
+      priceRupees: Math.max(100, Math.round(v.priceRupees)),
+      mrpRupees: Math.max(100, Math.round(v.mrpRupees || v.priceRupees * 1.25)),
+    })),
+  };
+  store.mattresses.push(created);
+  return created;
+}
+
+export function updateMattressRecord(
+  store: StoreData,
+  slug: string,
+  patch: Partial<MattressProduct>
+): MattressProduct {
+  if (!Array.isArray(store.mattresses)) {
+    store.mattresses = structuredClone(LOCAL_MATTRESS_CATALOG);
+  }
+  const target = store.mattresses.find((m) => m.slug === slug);
+  if (!target) throw new Error('Mattress not found.');
+  if (patch.name?.trim()) target.name = patch.name.trim();
+  if (patch.category?.trim()) target.category = patch.category.trim();
+  if (typeof patch.description === 'string') target.description = patch.description.trim();
+  if (typeof patch.imageUrl === 'string') target.imageUrl = patch.imageUrl.trim();
+  if (typeof patch.thicknessLabel === 'string') target.thicknessLabel = patch.thicknessLabel.trim();
+  if (typeof patch.warrantyYears === 'number' && patch.warrantyYears > 0) {
+    target.warrantyYears = Math.round(patch.warrantyYears);
+  }
+  if (Array.isArray(patch.benefits)) {
+    target.benefits = patch.benefits.map((b) => b.trim()).filter(Boolean);
+  }
+
+  if (Array.isArray(patch.variants) && patch.variants.length > 0) {
+    target.variants = patch.variants.map((v) => ({
+      size: v.size,
+      dimensions: v.dimensions.trim(),
+      thicknessCm: Math.max(5, Math.round(v.thicknessCm || 15)),
+      priceRupees: Math.max(100, Math.round(v.priceRupees)),
+      mrpRupees: Math.max(100, Math.round(v.mrpRupees || v.priceRupees * 1.25)),
+      sku: v.sku.trim().toUpperCase(),
+    }));
+  }
+  return target;
+}
+
+export function deleteMattressRecord(store: StoreData, slug: string): boolean {
+  if (!Array.isArray(store.mattresses)) {
+    store.mattresses = structuredClone(LOCAL_MATTRESS_CATALOG);
+  }
+  const idx = store.mattresses.findIndex((m) => m.slug === slug);
+  if (idx === -1) return false;
+  store.mattresses.splice(idx, 1);
   return true;
 }
 
@@ -345,9 +470,8 @@ export function placeOrderRecord(store: StoreData, payload: PlaceOrderPayload): 
         ? normalizeHybridLegChoice(item.legChoice)
         : undefined;
     const colorChoice =
-      col === 'Upholstery Sofa' &&
-      (item.colorChoice === 'White' || item.colorChoice === 'Blue' || item.colorChoice === 'Grey')
-        ? item.colorChoice
+      col === 'Upholstery Sofa' && typeof item.colorChoice === 'string' && item.colorChoice.trim()
+        ? item.colorChoice.trim()
         : undefined;
     const unitPriceCents =
       woodChoice && platformChoice

@@ -669,12 +669,30 @@ export const storeApi = {
   async listMattresses(): Promise<MattressProduct[]> {
     try {
       const data = await apiJson<MattressProduct[]>('/api/mattresses');
-      const hasAllCategories =
-        Array.isArray(data) &&
-        MATTRESS_CATEGORIES.every((cat) => data.some((m) => m.category === cat));
-      return hasAllCategories ? data : LOCAL_MATTRESS_CATALOG;
+      return Array.isArray(data) ? data : LOCAL_MATTRESS_CATALOG;
     } catch {
       return LOCAL_MATTRESS_CATALOG;
     }
+  },
+
+  async createMattress(payload: MattressProduct): Promise<MattressProduct> {
+    return apiJson<MattressProduct>('/api/mattresses', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async updateMattress(
+    slug: string,
+    patch: Partial<MattressProduct>
+  ): Promise<MattressProduct> {
+    return apiJson<MattressProduct>(`/api/mattresses/${encodeURIComponent(slug)}`, {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    });
+  },
+
+  async deleteMattress(slug: string): Promise<void> {
+    await apiJson(`/api/mattresses/${encodeURIComponent(slug)}`, { method: 'DELETE' });
   },
 };

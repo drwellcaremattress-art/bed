@@ -232,6 +232,24 @@ export function resolveWoodImageUrl(
   return product.imageUrl || product.teakImageUrl || product.mahoganyImageUrl || '';
 }
 
+export function resolveHybridLegImageUrl(
+  product: Pick<
+    WoodBedProduct,
+    'imageUrl' | 'hybrid4x4ImageUrl' | 'hybrid4x3ImageUrl' | 'galleryImages'
+  >,
+  legChoice: HybridLegChoice
+): string {
+  if (legChoice === '4x3 Leg') {
+    return (
+      product.hybrid4x3ImageUrl?.trim() ||
+      product.galleryImages?.[0]?.trim() ||
+      product.imageUrl ||
+      ''
+    );
+  }
+  return product.hybrid4x4ImageUrl?.trim() || product.imageUrl || '';
+}
+
 export function resolveWoodMedia(
   product: Pick<
     WoodBedProduct,
@@ -265,6 +283,8 @@ export function collectProductPhotos(
     | 'imageUrl'
     | 'teakImageUrl'
     | 'mahoganyImageUrl'
+    | 'hybrid4x4ImageUrl'
+    | 'hybrid4x3ImageUrl'
     | 'galleryImages'
     | 'teakGalleryImages'
     | 'mahoganyGalleryImages'
@@ -272,6 +292,8 @@ export function collectProductPhotos(
 ): string[] {
   const ordered = [
     product.imageUrl,
+    product.hybrid4x4ImageUrl,
+    product.hybrid4x3ImageUrl,
     product.teakImageUrl,
     product.mahoganyImageUrl,
     ...(product.galleryImages ?? []),

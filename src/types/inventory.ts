@@ -29,7 +29,19 @@ export type PlatformChoice = 'Plywood Platform' | 'Full Solid Wood';
 
 export type HybridLegChoice = '4x4 Leg (PH Top)' | '4x3 Leg';
 
-export type SofaColorChoice = 'White' | 'Blue' | 'Grey';
+export type SofaColorChoice = string;
+
+export interface SofaColorOption {
+  name: string;
+  hex?: string;
+  imageUrl?: string;
+}
+
+export const DEFAULT_SOFA_COLORS: SofaColorOption[] = [
+  { name: 'White', hex: '#FFFFFF' },
+  { name: 'Blue', hex: '#2563EB' },
+  { name: 'Grey', hex: '#64748B' },
+];
 
 export type UserRole = 'user' | 'admin' | 'dealer' | 'employee';
 
@@ -117,6 +129,9 @@ export interface WoodBedProduct {
   mahoganyGalleryImages?: string[];
   mahoganyVideoUrl?: string;
   mahoganyFullWoodExtraCents?: number;
+  hybrid4x4ImageUrl?: string;
+  hybrid4x3ImageUrl?: string;
+  colorOptions?: SofaColorOption[];
   galleryImages?: string[];
   videoUrl?: string;
   suggestedMattressSlugs?: string[];
@@ -260,6 +275,9 @@ export interface CreateBedPayload {
   mahoganyGalleryImages?: string[];
   mahoganyVideoUrl?: string;
   mahoganyFullWoodExtraCents?: number;
+  hybrid4x4ImageUrl?: string;
+  hybrid4x3ImageUrl?: string;
+  colorOptions?: SofaColorOption[];
   galleryImages?: string[];
   videoUrl?: string;
   suggestedMattressSlugs?: string[];
@@ -269,6 +287,7 @@ export interface CreateBedPayload {
     sku: string;
     sizeLabel: BedSize;
     woodChoice?: WoodChoice;
+    imageUrl?: string;
     dimensionsIn: string;
     suggestedMattressDim?: string;
     weightLbs: number;
