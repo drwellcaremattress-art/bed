@@ -131,6 +131,8 @@ export interface WoodBedProduct {
   mahoganyFullWoodExtraCents?: number;
   hybrid4x4ImageUrl?: string;
   hybrid4x3ImageUrl?: string;
+  plywoodPlatformImageUrl?: string;
+  fullSolidWoodImageUrl?: string;
   colorOptions?: SofaColorOption[];
   galleryImages?: string[];
   videoUrl?: string;
@@ -277,6 +279,8 @@ export interface CreateBedPayload {
   mahoganyFullWoodExtraCents?: number;
   hybrid4x4ImageUrl?: string;
   hybrid4x3ImageUrl?: string;
+  plywoodPlatformImageUrl?: string;
+  fullSolidWoodImageUrl?: string;
   colorOptions?: SofaColorOption[];
   galleryImages?: string[];
   videoUrl?: string;

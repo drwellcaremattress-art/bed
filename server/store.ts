@@ -132,6 +132,12 @@ export function createProductRecord(store: StoreData, payload: CreateBedPayload)
     ...(payload.hybrid4x3ImageUrl?.trim()
       ? { hybrid4x3ImageUrl: payload.hybrid4x3ImageUrl.trim() }
       : {}),
+    ...(payload.plywoodPlatformImageUrl?.trim()
+      ? { plywoodPlatformImageUrl: payload.plywoodPlatformImageUrl.trim() }
+      : {}),
+    ...(payload.fullSolidWoodImageUrl?.trim()
+      ? { fullSolidWoodImageUrl: payload.fullSolidWoodImageUrl.trim() }
+      : {}),
     ...(Array.isArray(payload.colorOptions)
       ? {
           colorOptions: payload.colorOptions
@@ -208,6 +214,8 @@ export function updateProductImagesRecord(
       | 'videoUrl'
       | 'hybrid4x4ImageUrl'
       | 'hybrid4x3ImageUrl'
+      | 'plywoodPlatformImageUrl'
+      | 'fullSolidWoodImageUrl'
   ) => {
     if (typeof patch[key] === 'string') {
       product[key] = patch[key]!.trim() || undefined;
@@ -220,6 +228,8 @@ export function updateProductImagesRecord(
   applyUrl('videoUrl');
   applyUrl('hybrid4x4ImageUrl');
   applyUrl('hybrid4x3ImageUrl');
+  applyUrl('plywoodPlatformImageUrl');
+  applyUrl('fullSolidWoodImageUrl');
 
   const applyList = (key: 'teakGalleryImages' | 'mahoganyGalleryImages' | 'galleryImages') => {
     if (Array.isArray(patch[key])) {

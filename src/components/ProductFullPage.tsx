@@ -50,6 +50,7 @@ import {
   getVariantsForWood,
   HYBRID_LEG_OPTIONS,
   resolveHybridLegImageUrl,
+  resolveSolidPlatformImageUrl,
   resolveWoodMedia,
   WOOD_OPTIONS,
 } from '../lib/woodPricing.ts';
@@ -134,7 +135,9 @@ export function ProductFullPage({
       firstInStock?.imageUrl ||
         (col === 'Hybrid'
           ? resolveHybridLegImageUrl(product, '4x4 Leg (PH Top)')
-          : resolveWoodMedia(product, initialWood).mainImage)
+          : col === 'Solid'
+            ? resolveSolidPlatformImageUrl(product, 'Plywood Platform')
+            : resolveWoodMedia(product, initialWood).mainImage)
     );
     setLightboxOpen(false);
     setSelectedPlatform('Plywood Platform');
@@ -210,6 +213,8 @@ export function ProductFullPage({
     ...(product.colorOptions?.map((c) => c.imageUrl || '') || []),
     product.hybrid4x4ImageUrl || '',
     product.hybrid4x3ImageUrl || '',
+    product.plywoodPlatformImageUrl || '',
+    product.fullSolidWoodImageUrl || '',
   ].filter(Boolean);
   const uniqueGalleryImages = [...woodMedia.galleryImages, ...extraVariantPhotos].filter((gUrl) => {
     const clean = (gUrl || '').trim();
@@ -533,12 +538,19 @@ export function ProductFullPage({
                     pc === 'Full Solid Wood'
                       ? `+${formatCurrency(fullWoodExtraCents)} extra`
                       : 'Standard Included';
-                  const deckImg = pc === 'Full Solid Wood' ? sideBarImg : plywoodImg;
+                  const deckImg =
+                    pc === 'Full Solid Wood'
+                      ? (product.fullSolidWoodImageUrl?.trim() || sideBarImg)
+                      : (product.plywoodPlatformImageUrl?.trim() || plywoodImg);
                   return (
                     <button
                       key={pc}
                       type="button"
-                      onClick={() => setSelectedPlatform(pc)}
+                      onClick={() => {
+                        setSelectedPlatform(pc);
+                        const nextImg = resolveSolidPlatformImageUrl(product, pc);
+                        if (nextImg) setActiveImage(nextImg);
+                      }}
                       className={`relative text-left p-2 rounded-xl border-2 transition-all cursor-pointer flex items-center gap-2.5 ${active
                         ? 'border-[#143326] bg-gradient-to-r from-[#0F2A1F] to-[#1A4332] text-white shadow-md'
                         : 'border-[#E2CFA8] bg-[#FAF6EE] text-[#18181B] hover:border-[#C9924A]'

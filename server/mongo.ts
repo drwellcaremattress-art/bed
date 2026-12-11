@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Binary, MongoClient, type Db } from 'mongodb';
 import { SEED_MOVEMENTS, SEED_ORDERS, SEED_PRODUCTS } from '../src/data/seedCatalog.ts';
-import { LOCAL_MATTRESS_CATALOG } from '../src/lib/mattresses.ts';
+import { LOCAL_MATTRESS_CATALOG, normalizeLegacyMattressDim } from '../src/lib/mattresses.ts';
 import type { MattressProduct, SiteOffersConfig } from '../src/types/inventory.ts';
 import { DEFAULT_OFFERS, loadStore, saveStore, type StoreData } from './store.ts';
 
@@ -195,8 +195,24 @@ export async function loadMattressesAsync(): Promise<MattressProduct[]> {
       { upsert: true }
     );
   }
-  const docs = await db.collection('mattresses').find({}, { projection: { _id: 0 } }).toArray();
-  return docs as unknown as MattressProduct[];
+  const docs = (await db
+    .collection('mattresses')
+    .find({}, { projection: { _id: 0 } })
+    .toArray()) as unknown as MattressProduct[];
+  const legacyChanged: MattressProduct[] = [];
+  for (const m of docs) {
+    let touched = false;
+    m.variants = (m.variants || []).map((v) => {
+      const nextDim = normalizeLegacyMattressDim(v.size, v.dimensions);
+      if (nextDim !== v.dimensions) touched = true;
+      return { ...v, dimensions: nextDim };
+    });
+    if (touched) legacyChanged.push(m);
+  }
+  if (legacyChanged.length > 0) {
+    await syncKeyCollection(db, 'mattresses', 'slug', docs);
+  }
+  return docs;
 }
 
 export async function loadProductsAsync(): Promise<StoreData['products']> {

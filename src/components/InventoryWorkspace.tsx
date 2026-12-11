@@ -31,6 +31,7 @@ import type {
 } from '../types/inventory.ts';
 import { formatCurrency, formatDateTime, storeApi } from '../lib/storeApi.ts';
 import { collectProductPhotos, promotePrimaryImage } from '../lib/woodPricing.ts';
+import { recommendedMattressDimension } from '../lib/mattresses.ts';
 import { DEFAULT_SOFA_COLORS, normalizeBedCollection } from '../types/inventory.ts';
 import { ResilientImage } from './ResilientImage.tsx';
 import { StockAdjustModal } from './StockAdjustModal.tsx';
@@ -692,7 +693,7 @@ export function InventoryWorkspace({
                                   <p>{sizeLabel === 'Diwan' ? 'Double (Diwan)' : sizeLabel}</p>
                                   {variant.suggestedMattressDim && (
                                     <p className="text-[10px] font-mono text-[#0369A1]">
-                                      Mattress: {variant.suggestedMattressDim}
+                                      Mattress: {recommendedMattressDimension(sizeLabel, variant.suggestedMattressDim).label}
                                     </p>
                                   )}
                                 </td>

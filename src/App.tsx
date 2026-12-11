@@ -48,6 +48,7 @@ import {
   computeProductVariantPriceCents,
   defaultWoodForProduct,
   resolveHybridLegImageUrl,
+  resolveSolidPlatformImageUrl,
   resolveWoodImageUrl,
 } from './lib/woodPricing.ts';
 
@@ -304,9 +305,11 @@ export default function App() {
       variant.imageUrl ||
       (isHybridWood && legChoice
         ? resolveHybridLegImageUrl(product, legChoice)
-        : isSolidWood && woodChoice
-          ? resolveWoodImageUrl(product, woodChoice)
-          : product.imageUrl);
+        : isSolidWood && platformChoice
+          ? resolveSolidPlatformImageUrl(product, platformChoice)
+          : isSolidWood && woodChoice
+            ? resolveWoodImageUrl(product, woodChoice)
+            : product.imageUrl);
     const displayWoodSpecies = woodChoice ?? product.woodSpecies;
     setCart((prev) => {
       const existing = prev.find((i) => i.variantId === variant.id);

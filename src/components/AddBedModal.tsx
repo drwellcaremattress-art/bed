@@ -100,8 +100,10 @@ function buildBranchFromProduct(product: WoodBedProduct, wood: WoodChoice): Wood
           ...(v.id ? { id: v.id } : {}),
           sizeLabel: v.sizeLabel,
           dimensionsIn: v.dimensionsIn,
-          suggestedMattressDim:
-            v.suggestedMattressDim || recommendedMattressDimension(v.sizeLabel).label,
+          suggestedMattressDim: recommendedMattressDimension(
+            v.sizeLabel,
+            v.suggestedMattressDim
+          ).label,
           ...(v.imageUrl ? { imageUrl: v.imageUrl } : {}),
           priceRupees: String(
             Math.round(
@@ -137,6 +139,8 @@ export function AddBedModal({
   const [imageUrl, setImageUrl] = useState(DEFAULT_COT_PHOTO);
   const [hybrid4x4ImageUrl, setHybrid4x4ImageUrl] = useState('');
   const [hybrid4x3ImageUrl, setHybrid4x3ImageUrl] = useState('');
+  const [plywoodPlatformImageUrl, setPlywoodPlatformImageUrl] = useState('');
+  const [fullSolidWoodImageUrl, setFullSolidWoodImageUrl] = useState('');
   const [colorOptions, setColorOptions] = useState<SofaColorOption[]>(() =>
     DEFAULT_SOFA_COLORS.map((c) => ({ ...c }))
   );
@@ -174,6 +178,14 @@ export function AddBedModal({
       setHybrid4x3ImageUrl(
         editProduct.hybrid4x3ImageUrl || editProduct.galleryImages?.[0] || ''
       );
+      setPlywoodPlatformImageUrl(
+        editProduct.plywoodPlatformImageUrl ||
+          editProduct.imageUrl ||
+          DEFAULT_COT_PHOTO
+      );
+      setFullSolidWoodImageUrl(
+        editProduct.fullSolidWoodImageUrl || editProduct.galleryImages?.[0] || ''
+      );
       setGalleryImages(
         editProduct.galleryImages?.length
           ? editProduct.galleryImages
@@ -201,6 +213,8 @@ export function AddBedModal({
       setImageUrl(DEFAULT_COT_PHOTO);
       setHybrid4x4ImageUrl(DEFAULT_COT_PHOTO);
       setHybrid4x3ImageUrl('');
+      setPlywoodPlatformImageUrl(DEFAULT_COT_PHOTO);
+      setFullSolidWoodImageUrl('');
       setColorOptions(DEFAULT_SOFA_COLORS.map((c) => ({ ...c })));
       setGalleryImages([]);
       setVideoUrl('');
@@ -301,7 +315,7 @@ export function AddBedModal({
 
   const handleFileUpload = async (
     files: FileList | null,
-    target: 'photo' | 'gallery' | 'video' | 'hybrid4x4' | 'hybrid4x3'
+    target: 'photo' | 'gallery' | 'video' | 'hybrid4x4' | 'hybrid4x3' | 'plywood' | 'fullSolidWood'
   ) => {
     if (!files || files.length === 0) return;
     setErrorMsg('');
@@ -312,11 +326,17 @@ export function AddBedModal({
         if (target === 'photo') {
           setImageUrl(uploadedUrl);
           if (isHybridCollection && !hybrid4x4ImageUrl) setHybrid4x4ImageUrl(uploadedUrl);
+          if (isSolidCollection && !plywoodPlatformImageUrl) setPlywoodPlatformImageUrl(uploadedUrl);
         } else if (target === 'hybrid4x4') {
           setHybrid4x4ImageUrl(uploadedUrl);
           setImageUrl(uploadedUrl);
         } else if (target === 'hybrid4x3') {
           setHybrid4x3ImageUrl(uploadedUrl);
+        } else if (target === 'plywood') {
+          setPlywoodPlatformImageUrl(uploadedUrl);
+          setImageUrl(uploadedUrl);
+        } else if (target === 'fullSolidWood') {
+          setFullSolidWoodImageUrl(uploadedUrl);
         } else if (target === 'gallery') {
           setGalleryImages((prev) => [...prev, uploadedUrl]);
         } else if (target === 'video') {
@@ -363,8 +383,10 @@ export function AddBedModal({
           ...(wood ? { woodChoice: wood } : {}),
           ...(v.imageUrl?.trim() ? { imageUrl: v.imageUrl.trim() } : {}),
           dimensionsIn: v.dimensionsIn.trim() || DIMENSIONS_BY_SIZE[v.sizeLabel].dimensionsIn,
-          suggestedMattressDim:
-            v.suggestedMattressDim.trim() || recommendedMattressDimension(v.sizeLabel).label,
+          suggestedMattressDim: recommendedMattressDimension(
+            v.sizeLabel,
+            v.suggestedMattressDim
+          ).label,
           weightLbs: DIMENSIONS_BY_SIZE[v.sizeLabel].weightLbs,
           priceCents: Math.max(10000, Math.round((Number(v.priceRupees) || 13000) * 100)),
           stockQuantity: Math.max(0, Math.floor(Number(v.stockQuantity) || 0)),
@@ -374,9 +396,12 @@ export function AddBedModal({
       const cleanVideo = videoUrl.trim();
       const clean4x4 = hybrid4x4ImageUrl.trim() || cleanPhoto;
       const clean4x3 = hybrid4x3ImageUrl.trim();
+      const cleanPlywood = plywoodPlatformImageUrl.trim() || cleanPhoto;
+      const cleanFullSolid = fullSolidWoodImageUrl.trim();
+      const extraPlatformPhoto = isHybridCollection ? clean4x3 : isSolidCollection ? cleanFullSolid : '';
       const resolvedGallery =
-        isHybridCollection && clean4x3 && !galleryImages.includes(clean4x3)
-          ? [clean4x3, ...galleryImages]
+        extraPlatformPhoto && !galleryImages.includes(extraPlatformPhoto)
+          ? [extraPlatformPhoto, ...galleryImages]
           : galleryImages;
       const payload: CreateBedPayload = {
         name: cleanName,
@@ -400,6 +425,12 @@ export function AddBedModal({
           ? {
               hybrid4x4ImageUrl: clean4x4,
               hybrid4x3ImageUrl: clean4x3,
+            }
+          : {}),
+        ...(isSolidCollection
+          ? {
+              plywoodPlatformImageUrl: cleanPlywood,
+              fullSolidWoodImageUrl: cleanFullSolid,
             }
           : {}),
         ...(isSofaCollection
@@ -808,6 +839,84 @@ export function AddBedModal({
                 </div>
               </div>
             )}
+
+            {isSolidCollection && (
+              <div className="mt-3 rounded-xl border border-[#D4A14A]/60 bg-[#FAF6EE] p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#143326]">
+                    Solid Wood Platform Base Photos (Switches Live When Customer Picks Plywood vs Full Solid Wood)
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-[#143326] text-[#F5C56B] text-[10px] font-semibold">
+                    2 Platform Builds
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="rounded-xl border border-[#E2CFA8] bg-white p-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-[#143326]">
+                        Plywood Platform Photo
+                      </span>
+                      <label className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#143326] text-white text-[10px] font-semibold cursor-pointer">
+                        <Upload className="w-3 h-3 text-[#F5C56B]" />
+                        <span>{uploadingField === 'plywood' ? '...' : 'Upload'}</span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="sr-only"
+                          onChange={(e) => void handleFileUpload(e.target.files, 'plywood')}
+                        />
+                      </label>
+                    </div>
+                    <div className="aspect-[16/10] w-full rounded-lg border border-[#E6DFD3] bg-[#FAF6EE] overflow-hidden">
+                      <ResilientImage
+                        src={plywoodPlatformImageUrl || imageUrl || '/logo.png'}
+                        alt="Plywood Platform"
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      value={plywoodPlatformImageUrl}
+                      onChange={(e) => setPlywoodPlatformImageUrl(e.target.value)}
+                      placeholder="Defaults to Primary Image URL..."
+                      className="w-full h-8 px-2 rounded-lg border border-[#E6DFD3] bg-[#FAFAF8] text-[11px] font-mono text-[#57534E]"
+                    />
+                  </div>
+
+                  <div className="rounded-xl border border-[#E2CFA8] bg-white p-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-[#143326]">
+                        Full Solid Wood Photo
+                      </span>
+                      <label className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#143326] text-white text-[10px] font-semibold cursor-pointer">
+                        <Upload className="w-3 h-3 text-[#F5C56B]" />
+                        <span>{uploadingField === 'fullSolidWood' ? '...' : 'Upload'}</span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="sr-only"
+                          onChange={(e) => void handleFileUpload(e.target.files, 'fullSolidWood')}
+                        />
+                      </label>
+                    </div>
+                    <div className="aspect-[16/10] w-full rounded-lg border border-[#E6DFD3] bg-[#FAF6EE] overflow-hidden">
+                      <ResilientImage
+                        src={fullSolidWoodImageUrl || galleryImages[0] || imageUrl || '/logo.png'}
+                        alt="Full Solid Wood"
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      value={fullSolidWoodImageUrl}
+                      onChange={(e) => setFullSolidWoodImageUrl(e.target.value)}
+                      placeholder="Upload or paste Full Solid Wood photo URL..."
+                      className="w-full h-8 px-2 rounded-lg border border-[#E6DFD3] bg-[#FAFAF8] text-[11px] font-mono text-[#57534E]"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
             {isSofaCollection && (
               <div className="mt-3 rounded-xl border border-[#D4A14A]/60 bg-[#FAF6EE] p-3.5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1049,7 +1158,7 @@ export function AddBedModal({
                           type="text"
                           value={variant.suggestedMattressDim}
                           onChange={(e) => updateVariant(idx, 'suggestedMattressDim', e.target.value)}
-                          placeholder='78" × 60"'
+                          placeholder='75" × 60"'
                           className="w-full h-9 px-2 rounded-lg border border-[#BAE6FD] bg-[#F0F9FF]/50 font-mono text-xs font-semibold text-[#0369A1]"
                         />
                       </div>

@@ -18,13 +18,14 @@ import {
   MATTRESS_CATEGORIES,
   mattressExternalUrl,
   matchMattressVariant,
+  normalizeLegacyMattressDim,
   resolveOrderItemImage,
   resolveSuggestedMattresses,
 } from '../src/lib/mattresses.ts';
 import type { MattressProduct } from '../src/types/inventory.ts';
 import { EXTRA_ORIGINAL_COT_PRODUCTS, HYBRID_SHOWCASE_PRODUCTS, RECLINER_PRODUCTS, SEED_PRODUCTS, SOLID_ORIGINAL_COT_PRODUCTS, UPHOLSTERY_PRODUCTS } from '../src/data/seedCatalog.ts';
 import { normalizeBedCollection } from '../src/types/inventory.ts';
-import { collectProductPhotos, computeHybridLegPriceCents, promotePrimaryImage, resolveHybridLegImageUrl } from '../src/lib/woodPricing.ts';
+import { collectProductPhotos, computeHybridLegPriceCents, promotePrimaryImage, resolveHybridLegImageUrl, resolveSolidPlatformImageUrl } from '../src/lib/woodPricing.ts';
 
 test('placeOrderRecord deducts stock, logs movement, and applies delivery threshold', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alder-store-'));
@@ -300,24 +301,32 @@ test('mattress matching, product suggestedMattressSlugs, and combo customItems o
   assert.equal(mattressExternalUrl('mona-softy'), 'https://www.drwellcaremattress.com/products/mona-softy');
   assert.equal(
     mattressExternalUrl('mona-softy', 'Single'),
-    'https://www.drwellcaremattress.com/products/mona-softy?size=Single&dim=72x36'
+    'https://www.drwellcaremattress.com/products/mona-softy?size=Single&dim=75x36'
   );
   assert.equal(
     mattressExternalUrl('mona-softy', 'Diwan'),
-    'https://www.drwellcaremattress.com/products/mona-softy?size=Double&dim=72x48'
+    'https://www.drwellcaremattress.com/products/mona-softy?size=Double&dim=75x48'
   );
   assert.equal(
     mattressExternalUrl('mona-softy', 'Queen'),
-    'https://www.drwellcaremattress.com/products/mona-softy?size=Queen&dim=78x60'
+    'https://www.drwellcaremattress.com/products/mona-softy?size=Queen&dim=75x60'
   );
   assert.equal(
     mattressExternalUrl('mona-softy', 'King'),
-    'https://www.drwellcaremattress.com/products/mona-softy?size=King&dim=78x72'
+    'https://www.drwellcaremattress.com/products/mona-softy?size=King&dim=75x72'
+  );
+  assert.equal(
+    mattressExternalUrl('mona-softy', 'Queen', '78" × 60"'),
+    'https://www.drwellcaremattress.com/products/mona-softy?size=Queen&dim=75x60'
   );
   assert.equal(
     mattressExternalUrl('mona-softy', 'Queen', '84" × 60"'),
     'https://www.drwellcaremattress.com/products/mona-softy?size=Queen&dim=84x60'
   );
+  assert.equal(normalizeLegacyMattressDim('Single', '72" × 36"'), '75" × 36"');
+  assert.equal(normalizeLegacyMattressDim('Double', '72" × 48"'), '75" × 48"');
+  assert.equal(normalizeLegacyMattressDim('Queen', '78" × 60"'), '75" × 60"');
+  assert.equal(normalizeLegacyMattressDim('King', '78" × 72"'), '75" × 72"');
   assert.deepEqual(
     resolveSuggestedMattresses({ suggestedMattressSlugs: ['natural-latex-8'] }, catalog).map((m) => m.slug),
     ['natural-latex-8']
@@ -682,8 +691,8 @@ test('Hybrid 4x4 vs 4x3 leg image resolver and Admin POST/PUT/DELETE product per
         description: 'Natural coir mattress.',
         benefits: ['Firm Support'],
         variants: [
-          { size: 'Single', dimensions: '72" × 36"', thicknessCm: 13, priceRupees: 6000, mrpRupees: 7500, sku: 'DWC-COIR-SG' },
-          { size: 'King', dimensions: '78" × 72"', thicknessCm: 13, priceRupees: 11000, mrpRupees: 13750, sku: 'DWC-COIR-KG' },
+          { size: 'Single', dimensions: '75" × 36"', thicknessCm: 13, priceRupees: 6000, mrpRupees: 7500, sku: 'DWC-COIR-SG' },
+          { size: 'King', dimensions: '75" × 72"', thicknessCm: 13, priceRupees: 11000, mrpRupees: 13750, sku: 'DWC-COIR-KG' },
         ],
       }),
     });
@@ -769,6 +778,84 @@ test('Hybrid 4x4 vs 4x3 leg image resolver and Admin POST/PUT/DELETE product per
       headers: { Cookie: cookie, 'X-Requested-With': 'XMLHttpRequest' },
     });
     assert.equal(sofaDel.status, 200);
+
+    // Verify Admin Solid Wood platform base images (Plywood Platform vs Full Solid Wood) persist & resolve
+    const solidCreate = await fetch(`${base}/api/products`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookie,
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({
+        name: 'Royal Teak Box Cot',
+        collection: 'Solid',
+        woodSpecies: 'Teak Wood & Mahogany Wood',
+        imageUrl: '/images/original/cot-plywood.jpg',
+        plywoodPlatformImageUrl: '/images/original/cot-plywood.jpg',
+        fullSolidWoodImageUrl: '/images/original/cot-fullsolid.jpg',
+        variants: [
+          {
+            sku: 'TN-SOL-PLY-KG',
+            sizeLabel: 'King',
+            woodChoice: 'Teak Wood',
+            priceCents: 2400000,
+            stockQuantity: 4,
+          },
+        ],
+      }),
+    });
+    assert.equal(solidCreate.status, 201);
+    const createdSolid = (await solidCreate.json()) as {
+      id: string;
+      imageUrl: string;
+      plywoodPlatformImageUrl?: string;
+      fullSolidWoodImageUrl?: string;
+    };
+    assert.equal(createdSolid.plywoodPlatformImageUrl, '/images/original/cot-plywood.jpg');
+    assert.equal(createdSolid.fullSolidWoodImageUrl, '/images/original/cot-fullsolid.jpg');
+    assert.equal(
+      resolveSolidPlatformImageUrl(createdSolid, 'Plywood Platform'),
+      '/images/original/cot-plywood.jpg'
+    );
+    assert.equal(
+      resolveSolidPlatformImageUrl(createdSolid, 'Full Solid Wood'),
+      '/images/original/cot-fullsolid.jpg'
+    );
+    assert.ok(collectProductPhotos(createdSolid).includes('/images/original/cot-fullsolid.jpg'));
+
+    const solidEdit = await fetch(`${base}/api/products/${createdSolid.id}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookie,
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({
+        plywoodPlatformImageUrl: '/images/original/cot-plywood-v2.jpg',
+        fullSolidWoodImageUrl: '/images/original/cot-fullsolid-v2.jpg',
+      }),
+    });
+    assert.equal(solidEdit.status, 200);
+    const editedSolid = (await solidEdit.json()) as {
+      imageUrl: string;
+      plywoodPlatformImageUrl?: string;
+      fullSolidWoodImageUrl?: string;
+    };
+    assert.equal(
+      resolveSolidPlatformImageUrl(editedSolid, 'Plywood Platform'),
+      '/images/original/cot-plywood-v2.jpg'
+    );
+    assert.equal(
+      resolveSolidPlatformImageUrl(editedSolid, 'Full Solid Wood'),
+      '/images/original/cot-fullsolid-v2.jpg'
+    );
+
+    const solidDel = await fetch(`${base}/api/products/${createdSolid.id}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookie, 'X-Requested-With': 'XMLHttpRequest' },
+    });
+    assert.equal(solidDel.status, 200);
   } finally {
     server.close();
     delete process.env.STORE_PATH;

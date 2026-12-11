@@ -533,6 +533,8 @@ export function createApp() {
       const galleryImages = sanitizeUrlList(req.body?.galleryImages);
       const hybrid4x4ImageUrl = sanitizeUrl(req.body?.hybrid4x4ImageUrl);
       const hybrid4x3ImageUrl = sanitizeUrl(req.body?.hybrid4x3ImageUrl);
+      const plywoodPlatformImageUrl = sanitizeUrl(req.body?.plywoodPlatformImageUrl);
+      const fullSolidWoodImageUrl = sanitizeUrl(req.body?.fullSolidWoodImageUrl);
       const teakVideoUrl = sanitizeUrl(req.body?.teakVideoUrl);
       const mahoganyVideoUrl = sanitizeUrl(req.body?.mahoganyVideoUrl ?? req.body?.magakaniVideoUrl);
       const videoUrl = sanitizeUrl(req.body?.videoUrl);
@@ -569,6 +571,8 @@ export function createApp() {
           : {}),
         ...(hybrid4x4ImageUrl ? { hybrid4x4ImageUrl } : {}),
         ...(hybrid4x3ImageUrl ? { hybrid4x3ImageUrl } : {}),
+        ...(plywoodPlatformImageUrl ? { plywoodPlatformImageUrl } : {}),
+        ...(fullSolidWoodImageUrl ? { fullSolidWoodImageUrl } : {}),
         ...(colorOptions ? { colorOptions } : {}),
         ...(galleryImages?.length ? { galleryImages } : {}),
         ...(videoUrl ? { videoUrl } : {}),
@@ -660,6 +664,12 @@ export function createApp() {
           : {}),
         ...(typeof req.body?.hybrid4x3ImageUrl === 'string'
           ? { hybrid4x3ImageUrl: sanitizeUrl(req.body.hybrid4x3ImageUrl) }
+          : {}),
+        ...(typeof req.body?.plywoodPlatformImageUrl === 'string'
+          ? { plywoodPlatformImageUrl: sanitizeUrl(req.body.plywoodPlatformImageUrl) }
+          : {}),
+        ...(typeof req.body?.fullSolidWoodImageUrl === 'string'
+          ? { fullSolidWoodImageUrl: sanitizeUrl(req.body.fullSolidWoodImageUrl) }
           : {}),
         ...(Array.isArray(req.body?.colorOptions)
           ? {

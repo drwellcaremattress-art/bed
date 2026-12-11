@@ -10,6 +10,30 @@ export const DR_WELL_CARE_BASE_URL = 'https://www.drwellcaremattress.com';
 
 const DEFAULT_RECOMMENDED_SLUGS = ['pocket-spring-6', 'natural-latex-6', 'ortho-8'];
 
+export const STANDARD_MATTRESS_DIMENSIONS: Record<string, string> = {
+  Single: '75" × 36"',
+  Double: '75" × 48"',
+  Queen: '75" × 60"',
+  King: '75" × 72"',
+};
+
+const LEGACY_DIM_SET = new Set(['72x36', '72x48', '78x60', '78x72']);
+
+/** Upgrade legacy 72"/78" standard mattress dimension labels to the 75" standard. */
+export function normalizeLegacyMattressDim(sizeOrDim: string, currentDim?: string): string {
+  const raw = (currentDim || sizeOrDim).trim();
+  const compact = raw.replace(/[^0-9]+/g, 'x').replace(/^x|x$/g, '');
+  if (LEGACY_DIM_SET.has(compact)) {
+    const key = sizeOrDim.trim();
+    if (STANDARD_MATTRESS_DIMENSIONS[key]) return STANDARD_MATTRESS_DIMENSIONS[key];
+    if (compact === '72x36') return STANDARD_MATTRESS_DIMENSIONS.Single;
+    if (compact === '72x48') return STANDARD_MATTRESS_DIMENSIONS.Double;
+    if (compact === '78x60') return STANDARD_MATTRESS_DIMENSIONS.Queen;
+    if (compact === '78x72') return STANDARD_MATTRESS_DIMENSIONS.King;
+  }
+  return raw;
+}
+
 export const MATTRESS_CATEGORIES = [
   'Foam Mattress',
   'Spring Mattress',
@@ -54,7 +78,7 @@ function makeCuratedMattress(spec: {
     variants: [
       {
         size: 'Single',
-        dimensions: '72" × 36"',
+        dimensions: '75" × 36"',
         thicknessCm: spec.thicknessCm,
         priceRupees: singlePriceRupees,
         mrpRupees: Math.round(singlePriceRupees * 1.25),
@@ -62,7 +86,7 @@ function makeCuratedMattress(spec: {
       },
       {
         size: 'Double',
-        dimensions: '72" × 48"',
+        dimensions: '75" × 48"',
         thicknessCm: spec.thicknessCm,
         priceRupees: doublePriceRupees,
         mrpRupees: Math.round(doublePriceRupees * 1.25),
@@ -70,7 +94,7 @@ function makeCuratedMattress(spec: {
       },
       {
         size: 'Queen',
-        dimensions: '78" × 60"',
+        dimensions: '75" × 60"',
         thicknessCm: spec.thicknessCm,
         priceRupees: spec.queenPriceRupees,
         mrpRupees: Math.round(spec.queenPriceRupees * 1.25),
@@ -78,7 +102,7 @@ function makeCuratedMattress(spec: {
       },
       {
         size: 'King',
-        dimensions: '78" × 72"',
+        dimensions: '75" × 72"',
         thicknessCm: spec.thicknessCm,
         priceRupees: spec.kingPriceRupees,
         mrpRupees: Math.round(spec.kingPriceRupees * 1.25),
@@ -289,23 +313,23 @@ export function recommendedMattressDimension(
   const defaults = (() => {
     switch (cotSize) {
       case 'Single':
-        return { size: 'Single', dim: '72x36', label: '72" × 36"' };
+        return { size: 'Single', dim: '75x36', label: '75" × 36"' };
       case 'Diwan':
       case 'Double':
-        return { size: 'Double', dim: '72x48', label: '72" × 48"' };
+        return { size: 'Double', dim: '75x48', label: '75" × 48"' };
       case 'Queen':
       case 'Triple':
-        return { size: 'Queen', dim: '78x60', label: '78" × 60"' };
+        return { size: 'Queen', dim: '75x60', label: '75" × 60"' };
       case 'King':
       case 'Five Seater':
-        return { size: 'King', dim: '78x72', label: '78" × 72"' };
+        return { size: 'King', dim: '75x72', label: '75" × 72"' };
       case 'Super King':
         return { size: 'King', dim: '84x72', label: '84" × 72"' };
     }
   })();
 
-  const trimmed = (customDim || '').trim();
-  if (!trimmed) return defaults;
+  const trimmed = normalizeLegacyMattressDim(defaults.size, customDim);
+  if (!customDim?.trim() || !trimmed) return defaults;
 
   const nums = trimmed.match(/\d+/g);
   const compact = nums && nums.length >= 2 ? `${nums[0]}x${nums[1]}` : trimmed.replace(/[^0-9x×*]+/gi, '').replace(/[×*]/g, 'x');

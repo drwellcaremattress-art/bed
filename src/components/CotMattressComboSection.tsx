@@ -38,6 +38,7 @@ import {
   getVariantsForWood,
   HYBRID_LEG_OPTIONS,
   resolveHybridLegImageUrl,
+  resolveSolidPlatformImageUrl,
   WOOD_OPTIONS,
 } from '../lib/woodPricing.ts';
 import {
@@ -196,16 +197,29 @@ export function CotMattressComboSection({
       fallbackVars.find((v) => v.sizeLabel === selectedSize) ||
       fallbackVars.find((v) => v.stockQuantity > 0) ||
       fallbackVars[0];
+    const initPlatform = cot.id === activeCot.id ? selectedPlatform : 'Plywood Platform';
+    const initLeg = cot.id === activeCot.id ? selectedLeg : '4x4 Leg (PH Top)';
+    const photos = collectProductPhotos(cot);
+    const initCol = normalizeBedCollection(cot.collection);
+    const preferredImg =
+      initCol === 'Hybrid'
+        ? resolveHybridLegImageUrl(cot, initLeg)
+        : initCol === 'Solid'
+          ? resolveSolidPlatformImageUrl(cot, initPlatform)
+          : cot.imageUrl;
+    const initPhotoIdx = photos.indexOf(preferredImg);
     setInspectedCot(cot);
-    setInspectedPhotoIdx(0);
+    setInspectedPhotoIdx(initPhotoIdx >= 0 ? initPhotoIdx : 0);
     setDraftWood(initWood);
-    setDraftPlatform(cot.id === activeCot.id ? selectedPlatform : 'Plywood Platform');
-    setDraftLeg(cot.id === activeCot.id ? selectedLeg : '4x4 Leg (PH Top)');
+    setDraftPlatform(initPlatform);
+    setDraftLeg(initLeg);
     setDraftVariantId(matchedVar?.id || '');
   };
   const activeCotDisplayImage = isHybridActiveCot
     ? resolveHybridLegImageUrl(activeCot, selectedLeg)
-    : activeCot.imageUrl;
+    : isSolidActiveCot
+      ? resolveSolidPlatformImageUrl(activeCot, selectedPlatform)
+      : activeCot.imageUrl;
   const exactCotVariantMatch =
     (isSolidActiveCot
       ? activeCot.variants.find(
@@ -932,12 +946,20 @@ export function CotMattressComboSection({
                                 pc === 'Full Solid Wood'
                                   ? `+${formatCurrency(fullWoodExtraCents)} extra`
                                   : 'Standard Included';
-                              const deckImg = pc === 'Full Solid Wood' ? sideBarImg : plywoodImg;
+                              const deckImg =
+                                pc === 'Full Solid Wood'
+                                  ? (inspectedCot.fullSolidWoodImageUrl?.trim() || sideBarImg)
+                                  : (inspectedCot.plywoodPlatformImageUrl?.trim() || plywoodImg);
                               return (
                                 <button
                                   key={pc}
                                   type="button"
-                                  onClick={() => setDraftPlatform(pc)}
+                                  onClick={() => {
+                                    setDraftPlatform(pc);
+                                    const targetUrl = resolveSolidPlatformImageUrl(inspectedCot, pc);
+                                    const idx = photos.indexOf(targetUrl);
+                                    setInspectedPhotoIdx(idx >= 0 ? idx : 0);
+                                  }}
                                   className={`relative text-left p-2 rounded-xl border-2 transition-all cursor-pointer flex items-center gap-2.5 ${
                                     active
                                       ? 'border-[#143326] bg-gradient-to-r from-[#0F2A1F] to-[#1A4332] text-white shadow-sm'

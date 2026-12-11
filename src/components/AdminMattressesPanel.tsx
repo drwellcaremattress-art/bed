@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { BedDouble, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
 import type { MattressProduct, MattressVariant } from '../types/inventory.ts';
-import { MATTRESS_CATEGORIES } from '../lib/mattresses.ts';
+import { MATTRESS_CATEGORIES, normalizeLegacyMattressDim } from '../lib/mattresses.ts';
 import { formatCurrency, storeApi } from '../lib/storeApi.ts';
 import { ResilientImage } from './ResilientImage.tsx';
 
@@ -11,10 +11,10 @@ interface AdminMattressesPanelProps {
 }
 
 const DEFAULT_SIZE_DIMS: Array<{ size: string; dimensions: string; code: string }> = [
-  { size: 'Single', dimensions: '72" × 36"', code: 'SG' },
-  { size: 'Double', dimensions: '72" × 48"', code: 'DB' },
-  { size: 'Queen', dimensions: '78" × 60"', code: 'QN' },
-  { size: 'King', dimensions: '78" × 72"', code: 'KG' },
+  { size: 'Single', dimensions: '75" × 36"', code: 'SG' },
+  { size: 'Double', dimensions: '75" × 48"', code: 'DB' },
+  { size: 'Queen', dimensions: '75" × 60"', code: 'QN' },
+  { size: 'King', dimensions: '75" × 72"', code: 'KG' },
 ];
 
 function buildDefaultVariants(thicknessLabel: string, skuBase: string): MattressVariant[] {
@@ -101,7 +101,10 @@ export function AdminMattressesPanel({ mattresses, onRefresh }: AdminMattressesP
     setBenefitsText((m.benefits || []).join(', '));
     setVariants(
       m.variants.length > 0
-        ? m.variants.map((v) => ({ ...v }))
+        ? m.variants.map((v) => ({
+            ...v,
+            dimensions: normalizeLegacyMattressDim(v.size, v.dimensions),
+          }))
         : buildDefaultVariants(m.thicknessLabel || '6"', m.slug.toUpperCase().slice(0, 6))
     );
     setModalOpen(true);
@@ -171,6 +174,7 @@ export function AdminMattressesPanel({ mattresses, onRefresh }: AdminMattressesP
           .filter(Boolean),
         variants: variants.map((v) => ({
           ...v,
+          dimensions: normalizeLegacyMattressDim(v.size, v.dimensions),
           thicknessCm: cm,
           priceRupees: Math.max(100, Math.round(Number(v.priceRupees) || 5000)),
           mrpRupees: Math.max(100, Math.round(Number(v.mrpRupees) || (Number(v.priceRupees) || 5000) * 1.25)),
