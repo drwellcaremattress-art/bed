@@ -296,9 +296,10 @@ export default function App() {
           ? computeHybridLegPriceCents(variant.sizeLabel, legChoice, variant.priceCents)
           : variant.priceCents;
     const woodImageUrl =
-      isSolidWood && woodChoice
+      variant.imageUrl ||
+      (isSolidWood && woodChoice
         ? resolveWoodImageUrl(product, woodChoice)
-        : product.imageUrl;
+        : product.imageUrl);
     const displayWoodSpecies = woodChoice ?? product.woodSpecies;
     setCart((prev) => {
       const existing = prev.find((i) => i.variantId === variant.id);

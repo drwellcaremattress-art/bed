@@ -422,6 +422,7 @@ export function placeOrderRecord(store: StoreData, payload: PlaceOrderPayload): 
               ? { specsLabel: `Colour: ${r.colorChoice}` }
               : {}),
         imageUrl:
+          r.variant.imageUrl ||
           r.product.imageUrl ||
           r.product.teakImageUrl ||
           r.product.mahoganyImageUrl,

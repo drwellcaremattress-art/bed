@@ -79,6 +79,7 @@ export interface BedVariant {
   sku: string;
   sizeLabel: BedSize;
   woodChoice?: WoodChoice;
+  imageUrl?: string;
   dimensionsIn: string;
   suggestedMattressDim?: string;
   weightLbs: number;

@@ -479,6 +479,8 @@ test('UPHOLSTERY_PRODUCTS and RECLINER_PRODUCTS wire all collections cleanly', (
     RECLINER_PRODUCTS[0].variants.map((v) => v.sizeLabel),
     ['Single', 'Double', 'Triple', 'Five Seater']
   );
+  assert.equal(RECLINER_PRODUCTS[0].variants[0].imageUrl, '/images/recliner/recliner-single.jpg');
+  assert.equal(RECLINER_PRODUCTS[0].variants[3].imageUrl, '/images/recliner/recliner-five-seater.jpg');
 });
 
 test('Hybrid leg pricing (5-Yr warranty) and Solid cot pricing resolve accurately on products & orders', () => {

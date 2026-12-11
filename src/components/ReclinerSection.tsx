@@ -29,7 +29,7 @@ const RECLINER_VARIANTS = [
     seater: '1 Seater',
     subtitle: 'Solo Motor Power Recliner for Quiet Relaxation',
     dimensions: 'W 38" × D 37" × H 41"',
-    image: '/images/recliner/WhatsApp%20Image%202026-12-08%20at%205.28.10%20PM.jpeg',
+    image: '/images/recliner/recliner-single.jpg',
   },
   {
     id: 'double',

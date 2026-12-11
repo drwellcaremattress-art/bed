@@ -117,7 +117,7 @@ export function ProductFullPage({
     setSelectedVariantId(firstInStock?.id || '');
     setQuantity(1);
     setSelectedWood(initialWood);
-    setActiveImage(resolveWoodMedia(product, initialWood).mainImage);
+    setActiveImage(firstInStock?.imageUrl || resolveWoodMedia(product, initialWood).mainImage);
     setLightboxOpen(false);
     setSelectedPlatform('Plywood Platform');
     setSelectedLeg('4x4 Leg (PH Top)');
@@ -187,7 +187,10 @@ export function ProductFullPage({
   const savingsCents = Math.max(0, compareAtCents - activePriceCents);
 
   const seenGallery = new Set<string>([woodImageUrl].filter(Boolean));
-  const uniqueGalleryImages = woodMedia.galleryImages.filter((gUrl) => {
+  const extraVariantPhotos = product.variants
+    .map((v) => v.imageUrl || '')
+    .filter(Boolean);
+  const uniqueGalleryImages = [...woodMedia.galleryImages, ...extraVariantPhotos].filter((gUrl) => {
     const clean = (gUrl || '').trim();
     if (!clean || seenGallery.has(clean)) return false;
     seenGallery.add(clean);
@@ -659,6 +662,9 @@ export function ProductFullPage({
                       onClick={() => {
                         setSelectedVariantId(variant.id);
                         setQuantity(1);
+                        if (variant.imageUrl) {
+                          setActiveImage(variant.imageUrl);
+                        }
                       }}
                       className={`relative text-left p-3 rounded-xl border-2 transition-all cursor-pointer flex items-center gap-2.5 ${selected
                         ? 'border-[#143326] bg-gradient-to-r from-[#0F2A1F] to-[#1A4332] text-white shadow-md'
