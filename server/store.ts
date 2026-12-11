@@ -29,6 +29,7 @@ import {
 } from '../src/lib/woodPricing.ts';
 import { SEED_MOVEMENTS, SEED_ORDERS, SEED_PRODUCTS } from '../src/data/seedCatalog.ts';
 import { LOCAL_MATTRESS_CATALOG } from '../src/lib/mattresses.ts';
+import { computeCouponDiscountCents, normalizeCouponCode } from '../src/lib/coupons.ts';
 
 export interface StoredUser extends AppUser {
   passwordHash: string;
@@ -45,11 +46,38 @@ export interface StoreData {
 
 export const DEFAULT_OFFERS: SiteOffersConfig = {
   festiveBadgeText: 'Tamil Nadu Heritage Guild · Free Delivery Over ₹50,000',
-  couponCode: 'TEAKGUILD',
-  discountPercent: 0,
+  couponCode: 'TEAK5000',
+  discountPercent: 10,
   heroHeadline: 'Tamil Nadu Solid Wood Cots — Pure Timber. Built to Last.',
   heroVideoUrl: '',
   bannerActive: true,
+  heroOfferTopLabel: 'UP TO',
+  heroOfferPercentText: '30%',
+  heroOfferBottomLabel: 'OFF',
+  heroOfferExtraPrefix: '+ EXTRA',
+  heroOfferExtraAmountText: '₹5,000 OFF',
+  heroOfferSubtitle: 'On Bedroom Sets',
+  heroOfferShowCoupon: true,
+  coupons: [
+    {
+      code: 'TEAK5000',
+      discountType: 'flat',
+      discountValue: 5000,
+      minOrderRupees: 25000,
+      label: '₹5,000 OFF on Bedroom Sets',
+      active: true,
+      usedCount: 0,
+    },
+    {
+      code: 'TEAKGUILD',
+      discountType: 'percent',
+      discountValue: 10,
+      minOrderRupees: 15000,
+      label: '10% Festive Guild Offer',
+      active: true,
+      usedCount: 0,
+    },
+  ],
 };
 
 const BUNDLED_STORE_PATH = path.resolve(process.cwd(), 'data', 'store.json');
@@ -511,9 +539,33 @@ export function placeOrderRecord(store: StoreData, payload: PlaceOrderPayload): 
     0
   );
   const subtotalCents = cotSubtotalCents + customSubtotalCents;
+  const offersSnapshot = store.offers ? { ...DEFAULT_OFFERS, ...store.offers } : { ...DEFAULT_OFFERS };
+  const requestedCode = normalizeCouponCode(payload.couponCode);
+  let appliedCouponCode: string | undefined;
+  let discountCents = 0;
+  if (requestedCode) {
+    const check = computeCouponDiscountCents(offersSnapshot, requestedCode, subtotalCents);
+    if (check.error) {
+      throw new Error(check.error);
+    }
+    if (check.coupon && check.discountCents > 0) {
+      appliedCouponCode = check.coupon.code;
+      discountCents = check.discountCents;
+      if (!store.offers) {
+        store.offers = structuredClone(DEFAULT_OFFERS);
+      }
+      if (Array.isArray(store.offers.coupons)) {
+        store.offers.coupons = store.offers.coupons.map((c) =>
+          normalizeCouponCode(c.code) === appliedCouponCode
+            ? { ...c, usedCount: (c.usedCount || 0) + 1 }
+            : c
+        );
+      }
+    }
+  }
   // Complimentary across Tamil Nadu for orders >= ₹50,000 (5,000,000 paise), else ₹1,800
   const deliveryCents = subtotalCents >= 5000000 ? 0 : 180000;
-  const totalCents = subtotalCents + deliveryCents;
+  const totalCents = Math.max(0, subtotalCents - discountCents + deliveryCents);
   const orderId = `ord-${crypto.randomUUID().slice(0, 8)}`;
   const orderNumber = `AM-${Math.floor(1000 + crypto.randomInt(9000))}`;
   const now = new Date().toISOString();
@@ -530,6 +582,7 @@ export function placeOrderRecord(store: StoreData, payload: PlaceOrderPayload): 
     status: 'Confirmed',
     subtotalCents,
     deliveryCents,
+    ...(discountCents > 0 ? { discountCents, couponCode: appliedCouponCode } : {}),
     totalCents,
     notes: (payload.notes || '').trim(),
     createdAt: now,

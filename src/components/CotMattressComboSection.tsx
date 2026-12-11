@@ -412,7 +412,7 @@ export function CotMattressComboSection({
                         }`}
                         aria-hidden="true"
                       />
-                      <p className="text-xs sm:text-[13px] font-bold text-[#18181B] leading-tight truncate">
+                      <p className="text-xs sm:text-[13px] font-bold text-[#18181B] leading-tight line-clamp-1">
                         {shortTitle}
                       </p>
                     </div>
@@ -525,7 +525,7 @@ export function CotMattressComboSection({
 
             {/* White Body Row: Thumbnails + Details + Orange Combo Price + Emerald Button */}
             <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 flex-1 bg-white">
-              <div className="flex items-center gap-3 min-w-0">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3 min-w-0">
                 <div className="flex items-center gap-1.5 shrink-0">
                   <div className="w-16 h-12 rounded-xl border border-[#E6DFD3] bg-white overflow-hidden">
                     <ResilientImage
@@ -550,8 +550,8 @@ export function CotMattressComboSection({
                   </div>
                 </div>
 
-                <div className="min-w-0 text-xs space-y-0.5 sm:pr-4 sm:border-r sm:border-[#E6DFD3]">
-                  <p className="text-[#18181B] truncate">
+                <div className="min-w-0 text-xs space-y-1 sm:pr-4 sm:border-r sm:border-[#E6DFD3]">
+                  <p className="text-[#18181B] break-words leading-snug">
                     <span className="text-[#57534E]">Cot:</span>{' '}
                     <strong className="font-semibold">{activeCot.name}</strong>{' '}
                     {isSolidActiveCot && (
@@ -586,7 +586,7 @@ export function CotMattressComboSection({
                       })}
                     </div>
                   )}
-                  <p className="text-[#18181B] truncate">
+                  <p className="text-[#18181B] break-words leading-snug">
                     <span className="text-[#57534E]">Mattress:</span>{' '}
                     <strong className="font-semibold">{activeMattress.name}</strong>
                   </p>

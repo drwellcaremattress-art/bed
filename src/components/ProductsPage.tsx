@@ -143,23 +143,23 @@ export function ProductsPage({
           </div>
 
           {/* Sort + Species */}
-          <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto sm:ml-auto">
+          <div className="grid grid-cols-2 sm:flex sm:items-center sm:justify-end gap-2 w-full sm:w-auto sm:ml-auto">
             <select
               value={speciesFilter}
               onChange={(e) => setSpeciesFilter(e.target.value)}
-              className="h-9 px-3 rounded-lg border border-[#E6E4DE] text-xs text-[#57534E] bg-white focus:outline-none focus:border-[#1F3A2E] cursor-pointer"
+              className="w-full min-w-0 truncate sm:w-auto sm:max-w-[180px] h-9 px-2.5 sm:px-3 rounded-lg border border-[#E6E4DE] text-xs text-[#57534E] bg-white focus:outline-none focus:border-[#1F3A2E] cursor-pointer"
               aria-label="Filter by wood species"
             >
               {speciesOptions.map((s) => (
                 <option key={s} value={s}>{s === 'All' ? 'All species' : s}</option>
               ))}
             </select>
-            <div className="flex items-center gap-1.5 h-9 px-3 rounded-lg border border-[#E6E4DE] bg-white">
-              <SlidersHorizontal className="w-3 h-3 text-[#57534E]" aria-hidden="true" />
+            <div className="flex items-center gap-1.5 w-full min-w-0 sm:w-auto h-9 px-2.5 sm:px-3 rounded-lg border border-[#E6E4DE] bg-white">
+              <SlidersHorizontal className="w-3 h-3 text-[#57534E] shrink-0" aria-hidden="true" />
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                className="text-xs text-[#57534E] bg-transparent focus:outline-none cursor-pointer"
+                className="w-full min-w-0 text-xs text-[#57534E] bg-transparent focus:outline-none cursor-pointer"
                 aria-label="Sort products"
               >
                 <option value="featured">Featured</option>

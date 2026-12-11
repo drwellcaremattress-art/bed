@@ -182,11 +182,11 @@ export function StorefrontView({
               </h2>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
               <div
                 role="tablist"
                 aria-label="Wood cot collections"
-                className="inline-flex items-center gap-1 p-1 bg-[#F3F2EE] rounded-lg border border-[#E6E4DE]"
+                className="inline-flex items-center gap-1 p-1 bg-[#F3F2EE] rounded-lg border border-[#E6E4DE] max-w-full overflow-x-auto"
               >
                 {COLLECTIONS.map((col) => {
                   const active = activeCollection === col;
@@ -209,7 +209,7 @@ export function StorefrontView({
                 })}
               </div>
 
-              <div className="relative">
+              <div className="relative w-full sm:w-auto">
                 <Search
                   className="w-3.5 h-3.5 text-[#57534E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                   aria-hidden="true"
@@ -220,7 +220,7 @@ export function StorefrontView({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search teak, rosewood, vengai..."
                   aria-label="Search wood cots"
-                  className="h-9 pl-8 pr-3 rounded-lg border border-[#E6E4DE] bg-[#FAFAF8] text-xs text-[#18181B] placeholder:text-[#57534E] focus:outline-none focus:border-[#1F3A2E] w-52"
+                  className="h-9 pl-8 pr-3 rounded-lg border border-[#E6E4DE] bg-[#FAFAF8] text-xs text-[#18181B] placeholder:text-[#57534E] focus:outline-none focus:border-[#1F3A2E] w-full sm:w-52"
                 />
               </div>
 
@@ -228,7 +228,7 @@ export function StorefrontView({
                 value={speciesFilter}
                 onChange={(e) => setSpeciesFilter(e.target.value)}
                 aria-label="Filter by wood species"
-                className="h-9 px-3 rounded-lg border border-[#E6E4DE] bg-[#FAFAF8] text-xs font-medium text-[#18181B] focus:outline-none focus:border-[#1F3A2E] cursor-pointer"
+                className="h-9 px-3 rounded-lg border border-[#E6E4DE] bg-[#FAFAF8] text-xs font-medium text-[#18181B] focus:outline-none focus:border-[#1F3A2E] cursor-pointer w-full sm:w-auto sm:max-w-[200px] truncate"
               >
                 {speciesOptions.map((sp) => (
                   <option key={sp} value={sp}>

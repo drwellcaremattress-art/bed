@@ -453,11 +453,12 @@ export function AdminMattressesPanel({ mattresses, onRefresh }: AdminMattressesP
                 <p className="font-bold text-[#143326]">Size Prices (Single · Double · Queen · King)</p>
                 <div className="space-y-2">
                   {variants.map((v, idx) => (
-                    <div key={v.size} className="grid grid-cols-12 gap-2 items-center bg-[#FAF6EE]/60 p-2 rounded-lg">
-                      <span className="col-span-3 font-semibold text-[#143326]">
+                    <div key={v.size} className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-center bg-[#FAF6EE]/60 p-2.5 sm:p-2 rounded-lg">
+                      <span className="col-span-2 sm:col-span-4 font-semibold text-[#143326]">
                         {v.size} <span className="font-normal text-[#57534E]">({v.dimensions})</span>
                       </span>
-                      <div className="col-span-3">
+                      <div className="col-span-1 sm:col-span-3">
+                        <span className="block sm:hidden text-[10px] text-[#57534E] mb-0.5">Price (₹)</span>
                         <input
                           type="number"
                           min={100}
@@ -475,7 +476,8 @@ export function AdminMattressesPanel({ mattresses, onRefresh }: AdminMattressesP
                           className="w-full h-8 px-2 rounded border border-[#E2CFA8] bg-white font-mono"
                         />
                       </div>
-                      <div className="col-span-3">
+                      <div className="col-span-1 sm:col-span-3">
+                        <span className="block sm:hidden text-[10px] text-[#57534E] mb-0.5">MRP (₹)</span>
                         <input
                           type="number"
                           min={100}
@@ -493,7 +495,8 @@ export function AdminMattressesPanel({ mattresses, onRefresh }: AdminMattressesP
                           className="w-full h-8 px-2 rounded border border-[#E6DFD3] bg-white font-mono"
                         />
                       </div>
-                      <div className="col-span-3">
+                      <div className="col-span-2 sm:col-span-2">
+                        <span className="block sm:hidden text-[10px] text-[#57534E] mb-0.5">SKU</span>
                         <input
                           type="text"
                           value={v.sku}

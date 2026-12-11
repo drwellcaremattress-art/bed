@@ -258,7 +258,7 @@ export function OrderReceiptModal({ order, onClose }: OrderReceiptModalProps) {
             </div>
             {Boolean(order.discountCents && order.discountCents > 0) && (
               <div className="flex justify-between text-[#15803D]">
-                <span>Discount</span>
+                <span>Discount{order.couponCode ? ` (${order.couponCode})` : ''}</span>
                 <span className="tabular-nums">− {formatCurrency(order.discountCents || 0)}</span>
               </div>
             )}

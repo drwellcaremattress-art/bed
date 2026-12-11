@@ -856,6 +856,120 @@ test('Hybrid 4x4 vs 4x3 leg image resolver and Admin POST/PUT/DELETE product per
       headers: { Cookie: cookie, 'X-Requested-With': 'XMLHttpRequest' },
     });
     assert.equal(solidDel.status, 200);
+
+    // Verify Admin Hero Offer Card & Coupon Code management + validation + order discount
+    const putOffersRes = await fetch(`${base}/api/offers`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookie,
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({
+        festiveBadgeText: 'Guild Festive Sale',
+        couponCode: 'FESTIVE5K',
+        discountPercent: 15,
+        heroHeadline: 'Royal Teak Collection',
+        heroVideoUrl: '',
+        bannerActive: true,
+        heroOfferTopLabel: 'FLAT',
+        heroOfferPercentText: '25%',
+        heroOfferBottomLabel: 'OFF',
+        heroOfferExtraPrefix: '+ EXTRA',
+        heroOfferExtraAmountText: '₹5,000 OFF',
+        heroOfferSubtitle: 'On Solid Teak Cots',
+        heroOfferShowCoupon: true,
+        coupons: [
+          {
+            code: 'FESTIVE5K',
+            discountType: 'flat',
+            discountValue: 5000,
+            minOrderRupees: 20000,
+            label: 'Flat ₹5,000 off bedroom sets',
+            active: true,
+          },
+          {
+            code: 'PAUSED10',
+            discountType: 'percent',
+            discountValue: 10,
+            active: false,
+          },
+        ],
+      }),
+    });
+    assert.equal(putOffersRes.status, 200);
+    const savedOffers = (await putOffersRes.json()) as {
+      couponCode: string;
+      heroOfferPercentText: string;
+      coupons: Array<{ code: string }>;
+    };
+    assert.equal(savedOffers.couponCode, 'FESTIVE5K');
+    assert.equal(savedOffers.heroOfferPercentText, '25%');
+    assert.equal(savedOffers.coupons.length, 2);
+
+    const validCouponRes = await fetch(`${base}/api/coupons/validate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: 'festive5k', subtotalCents: 2400000 }),
+    });
+    assert.equal(validCouponRes.status, 200);
+    const validCouponData = (await validCouponRes.json()) as {
+      discountCents: number;
+      coupon: { code: string };
+    };
+    assert.equal(validCouponData.coupon.code, 'FESTIVE5K');
+    assert.equal(validCouponData.discountCents, 500000);
+
+    const pausedCouponRes = await fetch(`${base}/api/coupons/validate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: 'PAUSED10', subtotalCents: 2400000 }),
+    });
+    assert.equal(pausedCouponRes.status, 400);
+
+    const productsAfter = (await (await fetch(`${base}/api/products`)).json()) as Array<{
+      id: string;
+      collection: string;
+      variants: Array<{ id: string; stockQuantity: number; priceCents: number }>;
+    }>;
+    const sampleCot = productsAfter.find(
+      (p) =>
+        p.collection === 'Solid' &&
+        p.variants.some((v) => v.stockQuantity > 0 && v.priceCents >= 2000000)
+    );
+    const sampleVar = sampleCot?.variants.find(
+      (v) => v.stockQuantity > 0 && v.priceCents >= 2000000
+    );
+    assert.ok(sampleVar, 'expected at least one in-stock Solid cot variant');
+    const couponOrderRes = await fetch(`${base}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customerName: 'Coupon Test Buyer',
+        customerEmail: 'coupon@test.com',
+        customerPhone: '+91 98400 11111',
+        shippingAddress: '12 Guild Rd',
+        postalCode: '642001',
+        paymentMethod: 'Card',
+        couponCode: 'FESTIVE5K',
+        items: [{ variantId: sampleVar.id, quantity: 1 }],
+      }),
+    });
+    assert.equal(couponOrderRes.status, 201);
+    const couponOrder = (await couponOrderRes.json()) as {
+      id: string;
+      couponCode?: string;
+      discountCents?: number;
+      subtotalCents: number;
+      deliveryCents: number;
+      totalCents: number;
+    };
+    assert.equal(couponOrder.couponCode, 'FESTIVE5K');
+    assert.equal(couponOrder.discountCents, 500000);
+    assert.equal(
+      couponOrder.totalCents,
+      Math.max(0, couponOrder.subtotalCents - 500000 + couponOrder.deliveryCents)
+    );
   } finally {
     server.close();
     delete process.env.STORE_PATH;

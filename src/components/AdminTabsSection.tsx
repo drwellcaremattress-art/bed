@@ -1,13 +1,16 @@
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import {
+  Check,
   Copy,
   FileText,
   Megaphone,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
   Share2,
   Store,
+  Tag,
   Trash2,
   Truck,
   UserCheck,
@@ -15,6 +18,8 @@ import {
 } from 'lucide-react';
 import type {
   AppUser,
+  CouponDiscountType,
+  CouponRule,
   MattressProduct,
   Order,
   OrderStatus,
@@ -23,6 +28,8 @@ import type {
 } from '../types/inventory.ts';
 import { formatCurrency, formatDateTime, storeApi } from '../lib/storeApi.ts';
 import { resolveOrderItemImage } from '../lib/mattresses.ts';
+import { formatCouponBenefit, normalizeCouponCode } from '../lib/coupons.ts';
+import { HeroOfferCard } from './HeroOfferCard.tsx';
 import { OrderReceiptModal } from './OrderReceiptModal.tsx';
 import { ResilientImage } from './ResilientImage.tsx';
 
@@ -141,9 +148,8 @@ export function AdminOrdersPanel({
             key={st}
             type="button"
             onClick={() => setStatusFilter(st)}
-            className={`px-3 py-1 rounded-full text-xs font-medium cursor-pointer ${
-              statusFilter === st ? 'bg-[#1F3A2E] text-white' : 'bg-white border border-[#E6E4DE] text-[#57534E]'
-            }`}
+            className={`px-3 py-1 rounded-full text-xs font-medium cursor-pointer ${statusFilter === st ? 'bg-[#1F3A2E] text-white' : 'bg-white border border-[#E6E4DE] text-[#57534E]'
+              }`}
           >
             {st}
           </button>
@@ -159,9 +165,8 @@ export function AdminOrdersPanel({
             key={key}
             type="button"
             onClick={() => setCreatorFilter(key)}
-            className={`px-3 py-1 rounded-full text-xs font-medium cursor-pointer ${
-              creatorFilter === key ? 'bg-[#C9924A] text-white' : 'bg-white border border-[#E6E4DE] text-[#57534E]'
-            }`}
+            className={`px-3 py-1 rounded-full text-xs font-medium cursor-pointer ${creatorFilter === key ? 'bg-[#C9924A] text-white' : 'bg-white border border-[#E6E4DE] text-[#57534E]'
+              }`}
           >
             {label}
           </button>
@@ -658,95 +663,611 @@ export function StaffDirectoryPanel({ role, orders }: StaffDirectoryPanelProps) 
   );
 }
 
-/* ── 3. OFFERS & HERO MEDIA TAB ────────────────────────────────────────────── */
+/* ── 3. OFFERS, HERO CARD & COUPON MANAGEMENT TAB ───────────────────────────── */
 
 export function OffersMediaPanel() {
   const [offers, setOffers] = useState<SiteOffersConfig>({
-    festiveBadgeText: '',
-    couponCode: '',
-    discountPercent: 0,
-    heroHeadline: '',
+    festiveBadgeText: 'Tamil Nadu Heritage Guild · Free Delivery Over ₹50,000',
+    couponCode: 'TEAK5000',
+    discountPercent: 10,
+    heroHeadline: 'Tamil Nadu Solid Wood Cots — Pure Timber. Built to Last.',
     heroVideoUrl: '',
     bannerActive: true,
+    heroOfferTopLabel: 'UP TO',
+    heroOfferPercentText: '30%',
+    heroOfferBottomLabel: 'OFF',
+    heroOfferExtraPrefix: '+ EXTRA',
+    heroOfferExtraAmountText: '₹5,000 OFF',
+    heroOfferSubtitle: 'On Bedroom Sets',
+    heroOfferShowCoupon: true,
+    coupons: [],
   });
-  const [saved, setSaved] = useState(false);
+  const [previewEmerald, setPreviewEmerald] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [statusMsg, setStatusMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  // Coupon form state
+  const [editingCode, setEditingCode] = useState<string | null>(null);
+  const [cCode, setCCode] = useState('');
+  const [cType, setCType] = useState<CouponDiscountType>('flat');
+  const [cValue, setCValue] = useState('5000');
+  const [cMinOrder, setCMinOrder] = useState('25000');
+  const [cLabel, setCLabel] = useState('');
+  const [cActive, setCActive] = useState(true);
 
   useEffect(() => {
-    storeApi.getOffers().then(setOffers);
+    void storeApi.getOffers().then((data) => {
+      setOffers({
+        ...data,
+        heroOfferTopLabel: data.heroOfferTopLabel || 'UP TO',
+        heroOfferPercentText: data.heroOfferPercentText || '30%',
+        heroOfferBottomLabel: data.heroOfferBottomLabel || 'OFF',
+        heroOfferExtraPrefix: data.heroOfferExtraPrefix || '+ EXTRA',
+        heroOfferExtraAmountText: data.heroOfferExtraAmountText || '₹5,000 OFF',
+        heroOfferSubtitle: data.heroOfferSubtitle ?? 'On Bedroom Sets',
+        heroOfferShowCoupon: data.heroOfferShowCoupon !== false,
+        coupons: Array.isArray(data.coupons) ? data.coupons : [],
+      });
+    });
   }, []);
 
-  const handleSave = async (e: FormEvent) => {
-    e.preventDefault();
-    await storeApi.saveOffers(offers);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
+  const persistOffers = async (nextOffers: SiteOffersConfig, message: string) => {
+    setSaving(true);
+    setErrorMsg('');
+    try {
+      const updated = await storeApi.saveOffers(nextOffers);
+      setOffers(updated);
+      setStatusMsg(message);
+      window.setTimeout(() => setStatusMsg(''), 3000);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to save offers.');
+    } finally {
+      setSaving(false);
+    }
   };
 
+  const handleSaveSettings = async (e: FormEvent) => {
+    e.preventDefault();
+    await persistOffers(offers, 'Hero Offer Card & banner settings saved.');
+  };
+
+  const resetCouponForm = () => {
+    setEditingCode(null);
+    setCCode('');
+    setCType('flat');
+    setCValue('5000');
+    setCMinOrder('25000');
+    setCLabel('');
+    setCActive(true);
+  };
+
+  const startEditCoupon = (coupon: CouponRule) => {
+    setEditingCode(coupon.code);
+    setCCode(coupon.code);
+    setCType(coupon.discountType);
+    setCValue(String(coupon.discountValue));
+    setCMinOrder(String(coupon.minOrderRupees || 0));
+    setCLabel(coupon.label || '');
+    setCActive(coupon.active);
+  };
+
+  const handleSaveCoupon = async (e: FormEvent) => {
+    e.preventDefault();
+    const cleanCode = normalizeCouponCode(cCode);
+    if (!cleanCode) {
+      setErrorMsg('Coupon code cannot be empty.');
+      return;
+    }
+    const existingList = offers.coupons || [];
+    const existingMatch = existingList.find(
+      (c) => c.code === (editingCode || cleanCode)
+    );
+    const nextCoupon: CouponRule = {
+      code: cleanCode,
+      discountType: cType,
+      discountValue: Math.max(1, Math.round(Number(cValue) || 10)),
+      ...(Number(cMinOrder) > 0 ? { minOrderRupees: Math.round(Number(cMinOrder)) } : {}),
+      ...(cLabel.trim() ? { label: cLabel.trim() } : {}),
+      active: cActive,
+      usedCount: existingMatch?.usedCount || 0,
+    };
+
+    let nextCoupons: CouponRule[];
+    if (editingCode) {
+      nextCoupons = existingList.map((c) => (c.code === editingCode ? nextCoupon : c));
+    } else if (existingList.some((c) => c.code === cleanCode)) {
+      nextCoupons = existingList.map((c) => (c.code === cleanCode ? nextCoupon : c));
+    } else {
+      nextCoupons = [nextCoupon, ...existingList];
+    }
+
+    await persistOffers(
+      { ...offers, coupons: nextCoupons },
+      editingCode ? `Coupon "${cleanCode}" updated.` : `Coupon "${cleanCode}" created.`
+    );
+    resetCouponForm();
+  };
+
+  const handleToggleCoupon = async (code: string) => {
+    const nextCoupons = (offers.coupons || []).map((c) =>
+      c.code === code ? { ...c, active: !c.active } : c
+    );
+    await persistOffers({ ...offers, coupons: nextCoupons }, `Coupon "${code}" status updated.`);
+  };
+
+  const handleDeleteCoupon = async (code: string) => {
+    const nextCoupons = (offers.coupons || []).filter((c) => c.code !== code);
+    const nextHeroCoupon =
+      offers.couponCode === code ? (nextCoupons[0]?.code || '') : offers.couponCode;
+    await persistOffers(
+      { ...offers, coupons: nextCoupons, couponCode: nextHeroCoupon },
+      `Coupon "${code}" deleted.`
+    );
+  };
+
+  const handlePinToHero = async (code: string) => {
+    await persistOffers(
+      { ...offers, couponCode: code, heroOfferShowCoupon: true },
+      `Coupon "${code}" pinned onto Hero Offer Card.`
+    );
+  };
+
+  const coupons = offers.coupons || [];
+
   return (
-    <form onSubmit={handleSave} className="bg-white border border-[#E6E4DE] rounded-xl p-6 space-y-4 max-w-2xl">
-      <h3 className="font-serif text-2xl font-semibold text-[#18181B] flex items-center gap-2">
-        <Megaphone className="w-5 h-5 text-[#1F3A2E]" />
-        Offers &amp; Hero Media
-      </h3>
-      {saved && <p className="text-xs font-semibold text-[#15803D]">Offers &amp; hero settings saved.</p>}
-      <div className="space-y-3">
-        <div>
-          <label className="block text-xs font-semibold mb-1">Festive Sale / Announcement Badge</label>
-          <input
-            type="text"
-            value={offers.festiveBadgeText}
-            onChange={(e) => setOffers({ ...offers, festiveBadgeText: e.target.value })}
-            className="w-full h-9 px-3 rounded-lg border border-[#E6E4DE] text-xs"
-          />
+    <div className="space-y-6">
+      {statusMsg && (
+        <div className="p-3 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-xs font-semibold text-[#065F46]">
+          {statusMsg}
         </div>
-        <div className="grid grid-cols-2 gap-3">
+      )}
+      {errorMsg && (
+        <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#B91C1C]">
+          {errorMsg}
+        </div>
+      )}
+
+      {/* 1. HERO FLOATING OFFER CARD EDITOR + LIVE PREVIEW */}
+      <form
+        onSubmit={handleSaveSettings}
+        className="bg-white border border-[#E6E4DE] rounded-2xl p-4 sm:p-6 space-y-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#F3ECE1]">
           <div>
-            <label className="block text-xs font-semibold mb-1">Coupon Code</label>
-            <input
-              type="text"
-              value={offers.couponCode}
-              onChange={(e) => setOffers({ ...offers, couponCode: e.target.value.toUpperCase() })}
-              className="w-full h-9 px-3 rounded-lg border border-[#E6E4DE] font-mono text-xs"
-            />
+            <h3 className="font-serif text-xl sm:text-2xl font-semibold text-[#18181B] flex items-center gap-2">
+              <Megaphone className="w-5 h-5 text-[#1F3A2E]" aria-hidden="true" />
+              Hero Floating Offer Card &amp; Banner
+            </h3>
+            <p className="text-xs text-[#57534E] mt-0.5">
+              Customize every label, discount highlight, and coupon code shown on the Home hero card.
+            </p>
           </div>
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#143326] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={offers.bannerActive}
+              onChange={(e) => setOffers({ ...offers, bannerActive: e.target.checked })}
+              className="rounded border-[#E2CFA8] accent-[#143326]"
+            />
+            <span>Show Card on Home Hero</span>
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-7 space-y-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-[#57534E] mb-1">
+                  Top Label
+                </label>
+                <input
+                  type="text"
+                  value={offers.heroOfferTopLabel || ''}
+                  onChange={(e) => setOffers({ ...offers, heroOfferTopLabel: e.target.value })}
+                  placeholder="UP TO"
+                  className="w-full h-9 px-3 rounded-lg border border-[#E6E4DE] text-xs uppercase font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#57534E] mb-1">
+                  Big Headline (e.g. 30%)
+                </label>
+                <input
+                  type="text"
+                  value={offers.heroOfferPercentText || ''}
+                  onChange={(e) => setOffers({ ...offers, heroOfferPercentText: e.target.value })}
+                  placeholder="30%"
+                  className="w-full h-9 px-3 rounded-lg border border-[#E6E4DE] text-xs font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#57534E] mb-1">
+                  Bottom Label
+                </label>
+                <input
+                  type="text"
+                  value={offers.heroOfferBottomLabel || ''}
+                  onChange={(e) => setOffers({ ...offers, heroOfferBottomLabel: e.target.value })}
+                  placeholder="OFF"
+                  className="w-full h-9 px-3 rounded-lg border border-[#E6E4DE] text-xs uppercase font-semibold"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-[#57534E] mb-1">
+                  Gold Tray Prefix
+                </label>
+                <input
+                  type="text"
+                  value={offers.heroOfferExtraPrefix || ''}
+                  onChange={(e) => setOffers({ ...offers, heroOfferExtraPrefix: e.target.value })}
+                  placeholder="+ EXTRA"
+                  className="w-full h-9 px-3 rounded-lg border border-[#E6E4DE] text-xs uppercase font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#57534E] mb-1">
+                  Extra Amount Highlight
+                </label>
+                <input
+                  type="text"
+                  value={offers.heroOfferExtraAmountText || ''}
+                  onChange={(e) => setOffers({ ...offers, heroOfferExtraAmountText: e.target.value })}
+                  placeholder="₹5,000 OFF"
+                  className="w-full h-9 px-3 rounded-lg border border-[#E6E4DE] text-xs font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#57534E] mb-1">
+                  Offer Subtitle
+                </label>
+                <input
+                  type="text"
+                  value={offers.heroOfferSubtitle || ''}
+                  onChange={(e) => setOffers({ ...offers, heroOfferSubtitle: e.target.value })}
+                  placeholder="On Bedroom Sets"
+                  className="w-full h-9 px-3 rounded-lg border border-[#E6E4DE] text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-[#FAF6EE] border border-[#E2CFA8] p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-bold text-[#143326] flex items-center gap-1.5">
+                  <Tag className="w-3.5 h-3.5 text-[#EA580C]" aria-hidden="true" />
+                  <span>Featured Coupon Code on Offer Card</span>
+                </label>
+                <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#143326] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={offers.heroOfferShowCoupon !== false}
+                    onChange={(e) => setOffers({ ...offers, heroOfferShowCoupon: e.target.checked })}
+                    className="rounded border-[#E2CFA8] accent-[#143326]"
+                  />
+                  <span>Display Code Inside Card</span>
+                </label>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input
+                  type="text"
+                  value={offers.couponCode}
+                  onChange={(e) =>
+                    setOffers({ ...offers, couponCode: normalizeCouponCode(e.target.value) })
+                  }
+                  placeholder="e.g. TEAK5000"
+                  className="w-full h-9 px-3 rounded-lg border border-[#E2CFA8] bg-white font-mono text-xs font-bold uppercase"
+                />
+                <select
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) setOffers({ ...offers, couponCode: e.target.value });
+                  }}
+                  aria-label="Pick active coupon for card"
+                  className="w-full h-9 px-3 rounded-lg border border-[#E2CFA8] bg-white text-xs text-[#57534E]"
+                >
+                  <option value="">Pick from active coupons...</option>
+                  {coupons.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.code} — {formatCouponBenefit(c)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div>
+                <label className="block text-[11px] font-semibold text-[#57534E] mb-1">
+                  Announcement Badge Text
+                </label>
+                <input
+                  type="text"
+                  value={offers.festiveBadgeText}
+                  onChange={(e) => setOffers({ ...offers, festiveBadgeText: e.target.value })}
+                  className="w-full h-9 px-3 rounded-lg border border-[#E6E4DE] text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[#57534E] mb-1">
+                  Hero Headline
+                </label>
+                <input
+                  type="text"
+                  value={offers.heroHeadline}
+                  onChange={(e) => setOffers({ ...offers, heroHeadline: e.target.value })}
+                  className="w-full h-9 px-3 rounded-lg border border-[#E6E4DE] text-xs"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-[#57534E] mb-1">
+                Showcase Video URL (Optional)
+              </label>
+              <input
+                type="url"
+                value={offers.heroVideoUrl}
+                onChange={(e) => setOffers({ ...offers, heroVideoUrl: e.target.value })}
+                placeholder="https://..."
+                className="w-full h-9 px-3 rounded-lg border border-[#E6E4DE] text-xs"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-6 py-2.5 rounded-lg bg-[#1F3A2E] text-white text-xs font-semibold hover:bg-[#162920] cursor-pointer disabled:opacity-60"
+            >
+              {saving ? 'Saving...' : 'Save Hero Offer Card & Settings'}
+            </button>
+          </div>
+
+          {/* Live Offer Card Visual Preview */}
+          <div className="lg:col-span-5 rounded-2xl bg-[#19110C] p-5 flex flex-col items-center justify-center gap-3 border border-[#3F2A1A]">
+            <div className="w-full flex items-center justify-between text-[11px] text-white/75">
+              <span className="font-mono uppercase tracking-wider">Live Home Card Preview</span>
+              <button
+                type="button"
+                onClick={() => setPreviewEmerald((p) => !p)}
+                className="px-2.5 py-0.5 rounded-full border border-white/25 text-[10px] hover:bg-white/10 cursor-pointer"
+              >
+                Theme: {previewEmerald ? 'Emerald' : 'Mahogany'}
+              </button>
+            </div>
+            {offers.bannerActive ? (
+              <HeroOfferCard
+                isEmerald={previewEmerald}
+                offerSub={offers.heroOfferSubtitle || 'On Bedroom Sets'}
+                offers={offers}
+                reducedMotion
+              />
+            ) : (
+              <div className="h-[260px] flex items-center justify-center text-xs text-white/50 text-center px-4">
+                Offer card is hidden (`Show Card on Home Hero` is unchecked).
+              </div>
+            )}
+          </div>
+        </div>
+      </form>
+
+      {/* 2. FULL COUPON CODE MANAGEMENT */}
+      <div className="bg-white border border-[#E6E4DE] rounded-2xl p-4 sm:p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#F3ECE1]">
           <div>
-            <label className="block text-xs font-semibold mb-1">Discount (%)</label>
-            <input
-              type="number"
-              min={0}
-              max={80}
-              value={offers.discountPercent}
-              onChange={(e) => setOffers({ ...offers, discountPercent: Number(e.target.value) || 0 })}
-              className="w-full h-9 px-3 rounded-lg border border-[#E6E4DE] text-xs"
-            />
+            <h3 className="font-serif text-xl sm:text-2xl font-semibold text-[#18181B] flex items-center gap-2">
+              <Tag className="w-5 h-5 text-[#EA580C]" aria-hidden="true" />
+              Coupon Code Management ({coupons.length})
+            </h3>
+            <p className="text-xs text-[#57534E] mt-0.5">
+              Create, edit, activate/pause, or delete discount codes usable in Checkout &amp; Hero Card.
+            </p>
           </div>
         </div>
-        <div>
-          <label className="block text-xs font-semibold mb-1">Hero Headline</label>
-          <input
-            type="text"
-            value={offers.heroHeadline}
-            onChange={(e) => setOffers({ ...offers, heroHeadline: e.target.value })}
-            className="w-full h-9 px-3 rounded-lg border border-[#E6E4DE] text-xs"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-semibold mb-1">Showcase Video URL (optional)</label>
-          <input
-            type="url"
-            value={offers.heroVideoUrl}
-            onChange={(e) => setOffers({ ...offers, heroVideoUrl: e.target.value })}
-            placeholder="https://..."
-            className="w-full h-9 px-3 rounded-lg border border-[#E6E4DE] text-xs"
-          />
+
+        <form
+          onSubmit={handleSaveCoupon}
+          className="rounded-xl bg-[#FAF6EE] border border-[#E2CFA8] p-3.5 sm:p-4 space-y-3"
+        >
+          <p className="text-xs font-bold text-[#143326]">
+            {editingCode ? `Edit Coupon: ${editingCode}` : 'Create New Coupon Code'}
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end">
+            <div>
+              <label className="block text-[10px] font-semibold text-[#57534E] mb-1">Code *</label>
+              <input
+                type="text"
+                required
+                value={cCode}
+                onChange={(e) => setCCode(normalizeCouponCode(e.target.value))}
+                placeholder="TEAK5000"
+                className="w-full h-9 px-2.5 rounded-lg border border-[#E2CFA8] bg-white font-mono text-xs font-bold uppercase"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-semibold text-[#57534E] mb-1">Type</label>
+              <select
+                value={cType}
+                onChange={(e) => setCType(e.target.value as CouponDiscountType)}
+                className="w-full h-9 px-2.5 rounded-lg border border-[#E2CFA8] bg-white text-xs"
+              >
+                <option value="flat">Flat ₹ OFF</option>
+                <option value="percent">% Percentage OFF</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[10px] font-semibold text-[#57534E] mb-1">
+                {cType === 'flat' ? 'Amount (₹) *' : 'Percent (%) *'}
+              </label>
+              <input
+                type="number"
+                required
+                min={1}
+                max={cType === 'percent' ? 80 : 200000}
+                value={cValue}
+                onChange={(e) => setCValue(e.target.value)}
+                className="w-full h-9 px-2.5 rounded-lg border border-[#E2CFA8] bg-white font-mono text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-semibold text-[#57534E] mb-1">
+                Min Order (₹)
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={cMinOrder}
+                onChange={(e) => setCMinOrder(e.target.value)}
+                placeholder="0"
+                className="w-full h-9 px-2.5 rounded-lg border border-[#E2CFA8] bg-white font-mono text-xs"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-[10px] font-semibold text-[#57534E] mb-1">
+                Offer Note / Label
+              </label>
+              <input
+                type="text"
+                value={cLabel}
+                onChange={(e) => setCLabel(e.target.value)}
+                placeholder="₹5,000 OFF on Bedroom Sets"
+                className="w-full h-9 px-2.5 rounded-lg border border-[#E2CFA8] bg-white text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#143326] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={cActive}
+                onChange={(e) => setCActive(e.target.checked)}
+                className="rounded border-[#E2CFA8] accent-[#143326]"
+              />
+              <span>Coupon Active</span>
+            </label>
+            <div className="flex items-center gap-2">
+              {editingCode && (
+                <button
+                  type="button"
+                  onClick={resetCouponForm}
+                  className="h-9 px-3.5 rounded-lg border border-[#E2CFA8] bg-white text-xs font-semibold cursor-pointer"
+                >
+                  Cancel Edit
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{editingCode ? 'Update Coupon' : 'Add Coupon'}</span>
+              </button>
+            </div>
+          </div>
+        </form>
+
+        {/* Saved Coupons Table / List */}
+        <div className="border border-[#E6E4DE] rounded-xl overflow-x-auto">
+          <table className="w-full text-xs text-left">
+            <thead className="bg-[#FAFAF8] border-b border-[#E6E4DE] text-[#57534E]">
+              <tr>
+                <th className="py-2.5 px-3.5">Coupon Code</th>
+                <th className="py-2.5 px-3.5">Discount</th>
+                <th className="py-2.5 px-3.5">Min Order</th>
+                <th className="py-2.5 px-3.5">Uses</th>
+                <th className="py-2.5 px-3.5">Status</th>
+                <th className="py-2.5 px-3.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#F3F2EE]">
+              {coupons.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-[#57534E]">
+                    No coupon codes configured yet. Create your first coupon above.
+                  </td>
+                </tr>
+              ) : (
+                coupons.map((c) => {
+                  const isPinned = offers.couponCode === c.code;
+                  return (
+                    <tr key={c.code} className="hover:bg-[#FAFAF8]">
+                      <td className="py-2.5 px-3.5">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono font-bold text-[#143326] px-2 py-0.5 rounded bg-[#FAF6EE] border border-[#E2CFA8]">
+                            {c.code}
+                          </span>
+                          {isPinned && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-[#EA580C]/10 text-[#EA580C] text-[10px] font-bold">
+                              Hero Card
+                            </span>
+                          )}
+                        </div>
+                        {c.label && (
+                          <p className="text-[11px] text-[#57534E] mt-0.5">{c.label}</p>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3.5 font-semibold text-[#15803D] tabular-nums">
+                        {formatCouponBenefit(c)}
+                      </td>
+                      <td className="py-2.5 px-3.5 font-mono text-[#57534E] tabular-nums">
+                        {c.minOrderRupees ? `₹${c.minOrderRupees.toLocaleString('en-IN')}` : 'None'}
+                      </td>
+                      <td className="py-2.5 px-3.5 font-mono tabular-nums text-[#57534E]">
+                        {c.usedCount || 0}
+                      </td>
+                      <td className="py-2.5 px-3.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleCoupon(c.code)}
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer ${c.active
+                            ? 'bg-[#ECFDF5] text-[#15803D] border border-[#BBF7D0]'
+                            : 'bg-[#F3F2EE] text-[#78716C] border border-[#E6E4DE]'
+                            }`}
+                        >
+                          {c.active ? 'Active' : 'Paused'}
+                        </button>
+                      </td>
+                      <td className="py-2.5 px-3.5 text-right whitespace-nowrap space-x-1.5">
+                        {!isPinned && (
+                          <button
+                            type="button"
+                            onClick={() => void handlePinToHero(c.code)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#E2CFA8] bg-white text-[10px] font-semibold text-[#143326] hover:bg-[#FAF6EE] cursor-pointer"
+                          >
+                            <Check className="w-3 h-3" aria-hidden="true" />
+                            <span>Pin to Card</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => startEditCoupon(c)}
+                          aria-label={`Edit coupon ${c.code}`}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#E6E4DE] bg-white text-[10px] font-semibold text-[#18181B] hover:bg-[#F3F2EE] cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" aria-hidden="true" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteCoupon(c.code)}
+                          aria-label={`Delete coupon ${c.code}`}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#FECACA] bg-white text-[10px] font-semibold text-[#B91C1C] hover:bg-[#FEF2F2] cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" aria-hidden="true" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
-      <button
-        type="submit"
-        className="px-6 py-2.5 rounded-lg bg-[#1F3A2E] text-white text-xs font-semibold cursor-pointer"
-      >
-        Save Offers &amp; Media
-      </button>
-    </form>
+    </div>
   );
 }

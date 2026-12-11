@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Armchair,
@@ -14,6 +14,7 @@ import {
   Truck,
   Wrench,
 } from 'lucide-react';
+import { HeroOfferCard } from './HeroOfferCard.tsx';
 import { ResilientImage } from './ResilientImage.tsx';
 import { CotMattressComboSection } from './CotMattressComboSection.tsx';
 import { OrangeRibbonBackdrop } from './OrangeRibbonBackdrop.tsx';
@@ -21,11 +22,13 @@ import { ReclinerSection } from './ReclinerSection.tsx';
 import { WoodTypeAccordionSection } from './WoodTypeAccordionSection.tsx';
 import { ProductCard } from './ProductCard.tsx';
 import { getHighlightReviews } from '../lib/reviews.ts';
+import { storeApi } from '../lib/storeApi.ts';
 import type {
   BedSize,
   BedVariant,
   MattressProduct,
   MattressVariant,
+  SiteOffersConfig,
   WoodBedProduct,
 } from '../types/inventory.ts';
 
@@ -148,146 +151,6 @@ function SlideFeatureIcon({ name }: { name: HeroSlide['features'][number]['icon'
   }
 }
 
-function HeroOfferCard({
-  isEmerald,
-  offerSub,
-  compact = false,
-  onClick,
-  reducedMotion,
-}: {
-  isEmerald: boolean;
-  offerSub: string;
-  compact?: boolean;
-  onClick: () => void;
-  reducedMotion: boolean;
-}) {
-  const uid = useId().replace(/:/g, '');
-  const mahId = `offerMahogany-${uid}`;
-  const emId = `offerEmerald-${uid}`;
-  const goldId = `offerGoldTray-${uid}`;
-  const rimId = `rimHighlight-${uid}`;
-
-  return (
-    <motion.button
-      type="button"
-      initial={reducedMotion ? false : { opacity: 0, y: -10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.45, delay: 0.1, ease: 'easeOut' as import('motion/react').Easing }}
-      onClick={onClick}
-      className={`relative drop-shadow-[0_18px_36px_rgba(0,0,0,0.62)] hover:scale-[1.03] transition-transform cursor-pointer shrink-0 flex flex-col justify-between text-center ${
-        compact ? 'w-[122px] h-[160px]' : 'w-[238px] h-[312px]'
-      }`}
-    >
-      <svg
-        viewBox="0 0 210 280"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 w-full h-full"
-      >
-        <defs>
-          <linearGradient id={mahId} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#9D3511" />
-            <stop offset="48%" stopColor="#661904" />
-            <stop offset="100%" stopColor="#350901" />
-          </linearGradient>
-          <linearGradient id={emId} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#1D563F" />
-            <stop offset="48%" stopColor="#0E3022" />
-            <stop offset="100%" stopColor="#04150E" />
-          </linearGradient>
-          <linearGradient id={goldId} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#FFF7DC" />
-            <stop offset="55%" stopColor="#F5D383" />
-            <stop offset="100%" stopColor="#DCA244" />
-          </linearGradient>
-          <linearGradient id={rimId} x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor="#FFFDF5" />
-            <stop offset="45%" stopColor="#FCD34D" />
-            <stop offset="100%" stopColor="#D97706" stopOpacity="0.45" />
-          </linearGradient>
-        </defs>
-        <path
-          d="M 2,58 Q 2,42 26,34 L 176,4 Q 208,-1 208,30 L 208,248 Q 208,278 178,278 L 56,278 Q 2,278 2,222 Z"
-          fill={isEmerald ? `url(#${emId})` : `url(#${mahId})`}
-        />
-        <path
-          d="M 2,222 C 8,192 26,176 58,176 L 208,176 L 208,248 Q 208,278 178,278 L 56,278 Q 2,278 2,222 Z"
-          fill={`url(#${goldId})`}
-        />
-        <path
-          d="M 3,218 C 9,191 27,176 58,176 L 208,176"
-          fill="none"
-          stroke="#FFF7D6"
-          strokeWidth="2.2"
-          opacity="0.95"
-        />
-        <path
-          d="M 2,220 L 2,58 Q 2,42 26,34 L 176,4"
-          fill="none"
-          stroke={`url(#${rimId})`}
-          strokeWidth="2.8"
-        />
-      </svg>
-
-      <div
-        className={`relative z-10 flex-1 flex flex-col items-center justify-center ${
-          compact ? 'pt-4 pb-1 px-2' : 'pt-8 pb-2 px-4'
-        }`}
-      >
-        <p
-          className={`font-semibold tracking-[0.2em] text-[#FDF5E6] uppercase ${
-            compact ? 'text-[8px]' : 'text-xs sm:text-sm'
-          }`}
-        >
-          Up To
-        </p>
-        <p
-          className={`font-['Playfair_Display',Georgia,serif] lining-nums font-bold text-[#FDF5E6] leading-[0.98] tracking-tight ${
-            compact ? 'text-[2.1rem] my-0.5' : 'text-[4.15rem] my-1'
-          }`}
-        >
-          30%
-        </p>
-        <p
-          className={`font-semibold tracking-[0.2em] text-[#FDF5E6] uppercase ${
-            compact ? 'text-[10px]' : 'text-xl'
-          }`}
-        >
-          Off
-        </p>
-      </div>
-
-      <div
-        className={`relative z-10 flex flex-col items-center justify-center ${
-          compact ? 'h-[58px] px-2 pb-1' : 'h-[112px] px-4 pb-2'
-        }`}
-      >
-        <p
-          className={`font-extrabold tracking-[0.14em] uppercase ${
-            compact ? 'text-[7px]' : 'text-xs'
-          } ${isEmerald ? 'text-[#0B2E20]' : 'text-[#5A2006]'}`}
-        >
-          + Extra
-        </p>
-        <p
-          className={`font-sans font-extrabold leading-tight tabular-nums ${
-            compact ? 'text-[13px]' : 'text-[1.6rem] mt-0.5'
-          } ${isEmerald ? 'text-[#0B2E20]' : 'text-[#6E1F05]'}`}
-        >
-          ₹5,000 OFF
-        </p>
-        <p
-          className={`font-semibold leading-tight truncate max-w-full ${
-            compact ? 'text-[8px]' : 'text-xs mt-0.5'
-          } ${isEmerald ? 'text-[#183C2D]' : 'text-[#4E2A12]'}`}
-        >
-          {offerSub}
-        </p>
-      </div>
-    </motion.button>
-  );
-}
-
 interface HomePageProps {
   products: WoodBedProduct[];
   mattresses?: MattressProduct[];
@@ -355,6 +218,11 @@ export function HomePage({
   const showcaseProducts = products;
   const [heroIdx, setHeroIdx] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
+  const [offers, setOffers] = useState<SiteOffersConfig | null>(null);
+
+  useEffect(() => {
+    void storeApi.getOffers().then(setOffers);
+  }, []);
 
   useEffect(() => {
     if (shouldReduceMotion || heroPaused) return;
@@ -530,16 +398,19 @@ export function HomePage({
           </AnimatePresence>
 
           {/* DESKTOP TOP-RIGHT SCULPTED FLOATING OFFER CARD */}
-          <div className="hidden lg:block self-start mt-2 shrink-0">
-            <HeroOfferCard
-              isEmerald={isEmeraldSlide}
-              offerSub={activeSlide.offerSub}
-              reducedMotion={Boolean(shouldReduceMotion)}
-              onClick={() =>
-                document.getElementById('combo-builder')?.scrollIntoView({ behavior: 'smooth' })
-              }
-            />
-          </div>
+          {offers?.bannerActive !== false && (
+            <div className="hidden lg:block self-start mt-2 shrink-0">
+              <HeroOfferCard
+                isEmerald={isEmeraldSlide}
+                offerSub={activeSlide.offerSub}
+                offers={offers}
+                reducedMotion={Boolean(shouldReduceMotion)}
+                onClick={() =>
+                  document.getElementById('combo-builder')?.scrollIntoView({ behavior: 'smooth' })
+                }
+              />
+            </div>
+          )}
         </div>
 
         {/* MOBILE DEDICATED IMAGE STAGE + COMPACT RIGHT OFFER BADGE + LEFT/RIGHT ARROWS */}
@@ -570,17 +441,20 @@ export function HomePage({
             />
 
             {/* Compact Sculpted Floating Offer Card on Top-Right above Bed */}
-            <div className="absolute right-3 top-1 z-20">
-              <HeroOfferCard
-                compact
-                isEmerald={isEmeraldSlide}
-                offerSub={activeSlide.offerSub}
-                reducedMotion={Boolean(shouldReduceMotion)}
-                onClick={() =>
-                  document.getElementById('combo-builder')?.scrollIntoView({ behavior: 'smooth' })
-                }
-              />
-            </div>
+            {offers?.bannerActive !== false && (
+              <div className="absolute right-3 top-1 z-20">
+                <HeroOfferCard
+                  compact
+                  isEmerald={isEmeraldSlide}
+                  offerSub={activeSlide.offerSub}
+                  offers={offers}
+                  reducedMotion={Boolean(shouldReduceMotion)}
+                  onClick={() =>
+                    document.getElementById('combo-builder')?.scrollIntoView({ behavior: 'smooth' })
+                  }
+                />
+              </div>
+            )}
 
             {/* Mobile Left / Right Circular Slider Arrows */}
             <button

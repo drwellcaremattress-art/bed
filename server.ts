@@ -47,6 +47,7 @@ import {
   saveMediaInMongo,
   saveStoreAsync,
 } from './server/mongo.ts';
+import { computeCouponDiscountCents, normalizeCouponCode, sanitizeCouponList } from './src/lib/coupons.ts';
 import type {
   BedCollection,
   BedSize,
@@ -819,6 +820,7 @@ export function createApp() {
       const shippingAddress = asSafeString(req.body?.shippingAddress, 300);
       const postalCode = asSafeString(req.body?.postalCode, 20);
       const paymentMethod = asSafeString(req.body?.paymentMethod, 40) as PaymentMethod;
+      const couponCode = asSafeString(req.body?.couponCode, 40).toUpperCase();
       const notes = asSafeString(req.body?.notes, 500);
       const items = Array.isArray(req.body?.items) ? req.body.items : [];
       const rawMattressItems = Array.isArray(req.body?.mattressItems) ? req.body.mattressItems : [];
@@ -873,6 +875,7 @@ export function createApp() {
         shippingAddress,
         postalCode,
         paymentMethod,
+        ...(couponCode ? { couponCode } : {}),
         notes,
         items: items.map((i: Record<string, unknown>) => ({
           variantId: asSafeString(i?.variantId, 100),
@@ -892,7 +895,12 @@ export function createApp() {
         })),
         ...(customItems.length > 0 ? { customItems } : {}),
       });
-      await saveStoreAsync(store, ['products', 'orders', 'movements']);
+      await saveStoreAsync(
+        store,
+        order.couponCode
+          ? ['products', 'orders', 'movements', 'offers']
+          : ['products', 'orders', 'movements']
+      );
       res.status(201).json(order);
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to place order.' });
@@ -1219,22 +1227,50 @@ export function createApp() {
   app.get('/api/offers', async (_req, res) => {
     try {
       const store = await loadStoreAsync();
-      res.json(store.offers || DEFAULT_OFFERS);
+      res.json({ ...DEFAULT_OFFERS, ...(store.offers || {}) });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to load offers.' });
+    }
+  });
+
+  app.post('/api/coupons/validate', async (req, res) => {
+    try {
+      const code = normalizeCouponCode(asSafeString(req.body?.code, 40));
+      const subtotalCents = Math.max(0, Math.round(Number(req.body?.subtotalCents) || 0));
+      const store = await loadStoreAsync();
+      const offers = { ...DEFAULT_OFFERS, ...(store.offers || {}) };
+      const check = computeCouponDiscountCents(offers, code, subtotalCents);
+      if (check.error || !check.coupon) {
+        res.status(400).json({ error: check.error || 'Coupon code not found.' });
+        return;
+      }
+      res.json({ ok: true, coupon: check.coupon, discountCents: check.discountCents });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to validate coupon.' });
     }
   });
 
   app.put('/api/offers', requireAdmin, async (req, res) => {
     try {
       const store = await loadStoreAsync();
+      const prev = { ...DEFAULT_OFFERS, ...(store.offers || {}) };
       store.offers = {
-        festiveBadgeText: asSafeString(req.body?.festiveBadgeText, 160) || DEFAULT_OFFERS.festiveBadgeText,
-        couponCode: asSafeString(req.body?.couponCode, 40).toUpperCase(),
+        festiveBadgeText: asSafeString(req.body?.festiveBadgeText, 160) || prev.festiveBadgeText,
+        couponCode: normalizeCouponCode(asSafeString(req.body?.couponCode, 40)),
         discountPercent: asSafeNumber(req.body?.discountPercent, 0, 0, 80),
-        heroHeadline: asSafeString(req.body?.heroHeadline, 200) || DEFAULT_OFFERS.heroHeadline,
+        heroHeadline: asSafeString(req.body?.heroHeadline, 200) || prev.heroHeadline,
         heroVideoUrl: sanitizeUrl(req.body?.heroVideoUrl),
         bannerActive: Boolean(req.body?.bannerActive),
+        heroOfferTopLabel: asSafeString(req.body?.heroOfferTopLabel, 30) || 'UP TO',
+        heroOfferPercentText: asSafeString(req.body?.heroOfferPercentText, 24) || '30%',
+        heroOfferBottomLabel: asSafeString(req.body?.heroOfferBottomLabel, 24) || 'OFF',
+        heroOfferExtraPrefix: asSafeString(req.body?.heroOfferExtraPrefix, 30) || '+ EXTRA',
+        heroOfferExtraAmountText: asSafeString(req.body?.heroOfferExtraAmountText, 40) || '₹5,000 OFF',
+        heroOfferSubtitle: asSafeString(req.body?.heroOfferSubtitle, 60),
+        heroOfferShowCoupon: req.body?.heroOfferShowCoupon !== false,
+        coupons: Array.isArray(req.body?.coupons)
+          ? sanitizeCouponList(req.body.coupons)
+          : prev.coupons || [],
       };
       await saveStoreAsync(store, ['offers']);
       res.json(store.offers);

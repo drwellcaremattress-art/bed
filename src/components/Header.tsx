@@ -142,13 +142,13 @@ export function Header({
             <img
               src="/logo-mark.png"
               alt="Teak-In-Furniture"
-              className="w-8 h-8 sm:w-11 sm:h-11 object-contain shrink-0 drop-shadow-[0_2px_8px_rgba(249,115,22,0.35)]"
+              className="w-7 h-7 sm:w-11 sm:h-11 object-contain shrink-0 drop-shadow-[0_2px_8px_rgba(249,115,22,0.35)]"
             />
             <div className="min-w-0">
-              <p className="font-sans text-sm sm:text-base lg:text-[18px] font-extrabold tracking-[0.04em] text-white leading-none uppercase truncate">
+              <p className="font-sans text-[11px] sm:text-base lg:text-[18px] font-extrabold tracking-[0.02em] sm:tracking-[0.04em] text-white leading-none uppercase whitespace-nowrap">
                 TEAK-IN-FURNITURE
               </p>
-              <p className="text-[7px] sm:text-[9px] font-medium tracking-[0.14em] text-[#D4D4D8] uppercase mt-1 leading-none truncate">
+              <p className="text-[6px] sm:text-[9px] font-medium tracking-[0.04em] sm:tracking-[0.14em] text-[#D4D4D8] uppercase mt-1 leading-none whitespace-nowrap">
                 FURNISH YOUR HOME | FURNISH YOUR LIFE
               </p>
             </div>
@@ -226,7 +226,7 @@ export function Header({
         </nav>
 
         {/* ZONE 3: Vertical Divider + Circular Icon Actions */}
-        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           <span
             aria-hidden="true"
             className="hidden lg:block h-7 w-px bg-white/20 mr-1 shrink-0"
@@ -238,7 +238,7 @@ export function Header({
             onClick={() => handleNavClick('profile')}
             aria-label={currentUserName ? `Profile (${currentUserName})` : 'Sign in to profile'}
             title={currentUserName ? `Signed in as ${currentUserName}` : 'Profile / Sign In'}
-            className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${activePage === 'profile'
+            className={`relative w-7 h-7 sm:w-9 sm:h-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${activePage === 'profile'
                 ? 'border-[#F97316] bg-[#EA580C]/20 text-white'
                 : 'border-white/25 bg-white/[0.03] text-white hover:border-[#F97316]'
               }`}
@@ -257,7 +257,7 @@ export function Header({
             type="button"
             onClick={() => handleNavClick('wishlist')}
             aria-label={`Open wishlist (${wishlistCount} saved)`}
-            className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${activePage === 'wishlist'
+            className={`relative w-7 h-7 sm:w-9 sm:h-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${activePage === 'wishlist'
                 ? 'border-[#F97316] bg-[#EA580C]/20 text-white'
                 : 'border-white/25 bg-white/[0.03] text-white hover:border-[#F97316]'
               }`}
@@ -279,7 +279,7 @@ export function Header({
               onOpenCart();
             }}
             aria-label={`Open bag (${cartCount} items)`}
-            className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-white/25 bg-white/[0.03] hover:border-[#F97316] text-white flex items-center justify-center transition-colors cursor-pointer"
+            className="relative w-7 h-7 sm:w-9 sm:h-9 rounded-full border border-white/25 bg-white/[0.03] hover:border-[#F97316] text-white flex items-center justify-center transition-colors cursor-pointer"
           >
             <ShoppingCart className="w-4 h-4" aria-hidden="true" />
             <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#EA580C] text-white text-[10px] font-bold tabular-nums flex items-center justify-center border border-[#121212]">
@@ -295,7 +295,7 @@ export function Header({
               setMobileOpen((prev) => !prev);
             }}
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className="lg:hidden w-8 h-8 rounded-full border border-white/25 bg-white/[0.03] text-white flex items-center justify-center hover:border-[#F97316] cursor-pointer"
+            className="lg:hidden w-7 h-7 sm:w-8 sm:h-8 rounded-full border border-white/25 bg-white/[0.03] text-white flex items-center justify-center hover:border-[#F97316] cursor-pointer"
           >
             {mobileOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
           </button>

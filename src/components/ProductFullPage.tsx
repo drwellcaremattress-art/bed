@@ -923,9 +923,9 @@ export function ProductFullPage({
                         </div>
 
                         {/* Title + Size Tag + MRP / Price Row */}
-                        <div className="flex items-start justify-between gap-3">
+                        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-3">
                           <div className="min-w-0">
-                            <h3 className="text-xl font-bold text-[#0077D7] leading-tight truncate">
+                            <h3 className="text-lg sm:text-xl font-bold text-[#0077D7] leading-tight">
                               {mattress.name}
                             </h3>
                             <p className="text-[11px] font-semibold text-[#0369A1] mt-1">
@@ -933,7 +933,7 @@ export function ProductFullPage({
                             </p>
                             <div className="w-8 h-[2px] bg-[#0077D7] mt-1.5 rounded-full" />
                           </div>
-                          <div className="text-right shrink-0">
+                          <div className="text-left sm:text-right shrink-0">
                             <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#0284C7] text-[10px] font-bold uppercase tracking-wider mb-1">
                               {recMattressDim.size} · {recMattressDim.label}
                             </span>

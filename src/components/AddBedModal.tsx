@@ -1034,7 +1034,7 @@ export function AddBedModal({
           {/* Step 3: Pricing & Sizes */}
           <div className="rounded-2xl bg-white border border-[#E2CFA8] overflow-hidden shadow-2xs">
             {isSolidCollection && (
-            <div className="p-3 bg-[#FAF6EE] border-b border-[#E2CFA8] grid grid-cols-2 gap-2.5">
+            <div className="p-3 bg-[#FAF6EE] border-b border-[#E2CFA8] grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {(['Teak Wood', 'Mahogany Wood'] as WoodChoice[]).map((wc) => {
                 const active = activeWoodTab === wc;
                 const b = wc === 'Teak Wood' ? teak : mahogany;

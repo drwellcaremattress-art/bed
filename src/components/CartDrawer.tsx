@@ -28,6 +28,7 @@ import {
   recommendedMattressDimension,
   resolveSuggestedMattresses,
 } from '../lib/mattresses.ts';
+import { CouponApplyBox, type AppliedCouponState } from './CouponApplyBox.tsx';
 import { ResilientImage } from './ResilientImage.tsx';
 
 interface CartDrawerProps {
@@ -75,6 +76,7 @@ export function CartDrawer({
   const [errorMsg, setErrorMsg] = useState('');
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
   const [editingAddress, setEditingAddress] = useState(false);
+  const [appliedCoupon, setAppliedCoupon] = useState<AppliedCouponState | null>(null);
 
   const hasSavedDelivery = Boolean(
     currentUser?.name &&
@@ -126,9 +128,10 @@ export function CartDrawer({
       : [];
 
   const subtotalCents = cart.reduce((sum, item) => sum + item.unitPriceCents * item.quantity, 0);
+  const discountCents = appliedCoupon?.discountCents || 0;
   // Complimentary across Tamil Nadu for orders >= ₹50,000 (5,000,000 paise), else ₹1,800
   const deliveryCents = subtotalCents === 0 || subtotalCents >= 5000000 ? 0 : 180000;
-  const totalCents = subtotalCents + deliveryCents;
+  const totalCents = Math.max(0, subtotalCents - discountCents + deliveryCents);
 
   const handleClose = () => {
     if (step === 'confirmed') {
@@ -160,6 +163,7 @@ export function CartDrawer({
         shippingAddress,
         postalCode,
         paymentMethod,
+        ...(appliedCoupon ? { couponCode: appliedCoupon.code } : {}),
         notes: paymentNote,
         items: cotCart.map((c) => ({
           variantId: c.variantId,
@@ -188,6 +192,7 @@ export function CartDrawer({
       setShippingAddress('');
       setPostalCode('');
       setNotes('');
+      setAppliedCoupon(null);
       onOrderCompleted(order);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to complete order.');
@@ -324,9 +329,9 @@ export function CartDrawer({
                 return (
                   <div
                     key={item.variantId}
-                    className="p-3.5 bg-white border border-[#E6E4DE] rounded-xl flex gap-4"
+                    className="p-3 sm:p-3.5 bg-white border border-[#E6E4DE] rounded-xl flex gap-3 sm:gap-4"
                   >
-                    <div className="w-24 h-20 rounded-lg overflow-hidden bg-[#F3F2EE] shrink-0 border border-[#E6E4DE]">
+                    <div className="w-20 h-16 sm:w-24 sm:h-20 rounded-lg overflow-hidden bg-[#F3F2EE] shrink-0 border border-[#E6E4DE]">
                       <ResilientImage
                         src={item.imageUrl}
                         alt={item.productName}
@@ -337,7 +342,7 @@ export function CartDrawer({
                     <div className="flex-1 min-w-0 flex flex-col justify-between">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <h3 className="text-sm font-semibold text-[#18181B] truncate">
+                          <h3 className="text-sm font-semibold text-[#18181B] line-clamp-2 leading-snug">
                             {item.productName}
                           </h3>
                           <p className="text-xs text-[#57534E] mt-0.5">
@@ -420,7 +425,7 @@ export function CartDrawer({
                             />
                           )}
                           <div className="min-w-0 flex-1">
-                            <p className="text-xs font-semibold text-[#18181B] truncate">{m.name}</p>
+                            <p className="text-xs font-semibold text-[#18181B] line-clamp-2 leading-tight">{m.name}</p>
                             <p className="text-[11px] font-mono text-[#143326] font-bold">
                               {formatCurrency(Math.round(v.priceRupees * 100))} · {v.size} ({recommendedMattressDimension(firstCotItem.sizeLabel).label})
                             </p>
@@ -563,15 +568,15 @@ export function CartDrawer({
                 <span className="block text-xs font-semibold text-[#18181B] mb-1.5">
                   Payment Method
                 </span>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {(['UPI', 'Card', 'Cash on Delivery'] as PaymentMethod[]).map((method) => (
                     <button
                       key={method}
                       type="button"
                       onClick={() => setPaymentMethod(method)}
-                      className={`h-10 px-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${paymentMethod === method
-                          ? 'border-[#1F3A2E] bg-[#1F3A2E]/5 text-[#18181B]'
-                          : 'border-[#E6E4DE] bg-white text-[#57534E] hover:text-[#18181B]'
+                      className={`h-10 px-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${paymentMethod === method
+                        ? 'border-[#1F3A2E] bg-[#1F3A2E]/5 text-[#18181B]'
+                        : 'border-[#E6E4DE] bg-white text-[#57534E] hover:text-[#18181B]'
                         }`}
                     >
                       {method}
@@ -598,6 +603,11 @@ export function CartDrawer({
 
         {step !== 'confirmed' && cart.length > 0 && (
           <div className="px-6 py-5 border-t border-[#E6E4DE] bg-white space-y-4">
+            <CouponApplyBox
+              subtotalCents={subtotalCents}
+              applied={appliedCoupon}
+              onChange={setAppliedCoupon}
+            />
             <div className="space-y-1.5 text-xs">
               <div className="flex justify-between text-[#57534E]">
                 <span>Subtotal</span>
@@ -605,6 +615,14 @@ export function CartDrawer({
                   {formatCurrency(subtotalCents)}
                 </span>
               </div>
+              {discountCents > 0 && appliedCoupon && (
+                <div className="flex justify-between text-[#15803D] font-semibold">
+                  <span>Coupon ({appliedCoupon.code})</span>
+                  <span className="font-mono tabular-nums">
+                    −{formatCurrency(discountCents)}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between text-[#57534E]">
                 <span>TN Carpenter Delivery (Free over ₹50,000)</span>
                 <span className="font-mono tabular-nums text-[#18181B]">

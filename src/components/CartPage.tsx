@@ -29,6 +29,7 @@ import {
 } from '../lib/mattresses.ts';
 import { collectRazorpayPaymentNote } from '../lib/payment.ts';
 import { saveCustomerOrder, type CustomerUser } from '../lib/customerAuth.ts';
+import { CouponApplyBox, type AppliedCouponState } from './CouponApplyBox.tsx';
 import { OrderInvoiceModal } from './OrderInvoiceModal.tsx';
 import { ResilientImage } from './ResilientImage.tsx';
 
@@ -74,6 +75,7 @@ export function CartPage({
   const [errorMsg, setErrorMsg] = useState('');
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
   const [invoiceOpen, setInvoiceOpen] = useState(false);
+  const [appliedCoupon, setAppliedCoupon] = useState<AppliedCouponState | null>(null);
 
   useEffect(() => {
     if (!currentUser) return;
@@ -109,9 +111,10 @@ export function CartPage({
       : [];
 
   const subtotalCents = cart.reduce((sum, item) => sum + item.unitPriceCents * item.quantity, 0);
+  const discountCents = appliedCoupon?.discountCents || 0;
   const deliveryCents =
     subtotalCents === 0 || subtotalCents >= FREE_DELIVERY_THRESHOLD_CENTS ? 0 : 180000;
-  const totalCents = subtotalCents + deliveryCents;
+  const totalCents = Math.max(0, subtotalCents - discountCents + deliveryCents);
   const remainingForFree = Math.max(0, FREE_DELIVERY_THRESHOLD_CENTS - subtotalCents);
   const progressPct = Math.min(100, Math.round((subtotalCents / FREE_DELIVERY_THRESHOLD_CENTS) * 100));
 
@@ -136,6 +139,7 @@ export function CartPage({
         shippingAddress,
         postalCode,
         paymentMethod,
+        ...(appliedCoupon ? { couponCode: appliedCoupon.code } : {}),
         notes: paymentNote,
         items: cotCart.map((c) => ({
           variantId: c.variantId,
@@ -158,6 +162,7 @@ export function CartPage({
       });
       saveCustomerOrder(order);
       setConfirmedOrder(order);
+      setAppliedCoupon(null);
       onOrderCompleted(order);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to place order.');
@@ -408,6 +413,12 @@ export function CartPage({
                 Order Summary &amp; Checkout
               </h2>
 
+              <CouponApplyBox
+                subtotalCents={subtotalCents}
+                applied={appliedCoupon}
+                onChange={setAppliedCoupon}
+              />
+
               <div className="space-y-2 text-xs">
                 <div className="flex justify-between text-[#57534E]">
                   <span>Subtotal</span>
@@ -415,6 +426,14 @@ export function CartPage({
                     {formatCurrency(subtotalCents)}
                   </span>
                 </div>
+                {discountCents > 0 && appliedCoupon && (
+                  <div className="flex justify-between text-[#15803D] font-semibold">
+                    <span>Coupon ({appliedCoupon.code})</span>
+                    <span className="font-mono tabular-nums">
+                      −{formatCurrency(discountCents)}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between text-[#57534E]">
                   <span>Guild Carpenter Delivery</span>
                   <span className="font-semibold text-[#15803D] tabular-nums">

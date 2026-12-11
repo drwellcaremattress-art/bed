@@ -650,11 +650,19 @@ export const storeApi = {
     } catch {
       return {
         festiveBadgeText: 'Tamil Nadu Heritage Guild · Free Delivery Over ₹50,000',
-        couponCode: 'TEAKGUILD',
-        discountPercent: 0,
+        couponCode: 'TEAK5000',
+        discountPercent: 10,
         heroHeadline: 'Tamil Nadu Solid Wood Cots — Pure Timber. Built to Last.',
         heroVideoUrl: '',
         bannerActive: true,
+        heroOfferTopLabel: 'UP TO',
+        heroOfferPercentText: '30%',
+        heroOfferBottomLabel: 'OFF',
+        heroOfferExtraPrefix: '+ EXTRA',
+        heroOfferExtraAmountText: '₹5,000 OFF',
+        heroOfferSubtitle: 'On Bedroom Sets',
+        heroOfferShowCoupon: true,
+        coupons: [],
       };
     }
   },
@@ -663,6 +671,16 @@ export const storeApi = {
     return apiJson<SiteOffersConfig>('/api/offers', {
       method: 'PUT',
       body: JSON.stringify(offers),
+    });
+  },
+
+  async validateCoupon(
+    code: string,
+    subtotalCents: number
+  ): Promise<{ ok: boolean; coupon: import('../types/inventory.ts').CouponRule; discountCents: number }> {
+    return apiJson('/api/coupons/validate', {
+      method: 'POST',
+      body: JSON.stringify({ code, subtotalCents }),
     });
   },
 

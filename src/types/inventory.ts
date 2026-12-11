@@ -76,6 +76,18 @@ export interface AppUser {
   createdAt: string;
 }
 
+export type CouponDiscountType = 'percent' | 'flat';
+
+export interface CouponRule {
+  code: string;
+  discountType: CouponDiscountType;
+  discountValue: number;
+  minOrderRupees?: number;
+  label?: string;
+  active: boolean;
+  usedCount?: number;
+}
+
 export interface SiteOffersConfig {
   festiveBadgeText: string;
   couponCode: string;
@@ -83,6 +95,14 @@ export interface SiteOffersConfig {
   heroHeadline: string;
   heroVideoUrl: string;
   bannerActive: boolean;
+  heroOfferTopLabel?: string;
+  heroOfferPercentText?: string;
+  heroOfferBottomLabel?: string;
+  heroOfferExtraPrefix?: string;
+  heroOfferExtraAmountText?: string;
+  heroOfferSubtitle?: string;
+  heroOfferShowCoupon?: boolean;
+  coupons?: CouponRule[];
 }
 
 export interface BedVariant {
@@ -202,6 +222,7 @@ export interface Order {
   subtotalCents: number;
   deliveryCents: number;
   discountCents?: number;
+  couponCode?: string;
   advanceCents?: number;
   balanceCents?: number;
   isPaid?: boolean;
@@ -308,6 +329,7 @@ export interface PlaceOrderPayload {
   shippingAddress: string;
   postalCode: string;
   paymentMethod: PaymentMethod;
+  couponCode?: string;
   notes?: string;
   items: Array<{
     variantId: string;

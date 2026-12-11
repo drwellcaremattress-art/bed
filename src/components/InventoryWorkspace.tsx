@@ -378,7 +378,7 @@ export function InventoryWorkspace({
     { id: 'admins', label: 'Admin Users', icon: Shield },
     { id: 'dealers', label: 'Authorized Dealers', icon: Store },
     { id: 'employees', label: 'Staff & Employees', icon: UserCheck },
-    { id: 'offers', label: 'Offers & Hero Media', icon: Megaphone },
+    { id: 'offers', label: 'Offers & Coupons', icon: Megaphone },
     { id: 'ledger', label: 'Stock Ledger', icon: History },
   ];
 
@@ -391,7 +391,7 @@ export function InventoryWorkspace({
     admins: 'Admin Users',
     dealers: 'Authorized Dealers',
     employees: 'Staff & Employees',
-    offers: 'Offers & Hero Media',
+    offers: 'Hero Offer Card & Coupon Management',
     ledger: 'Stock Ledger',
   };
 
@@ -414,8 +414,8 @@ export function InventoryWorkspace({
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
                     className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${active
-                        ? 'bg-[#1F3A2E] text-white font-semibold'
-                        : 'text-[#57534E] hover:bg-[#F3F2EE] hover:text-[#18181B]'
+                      ? 'bg-[#1F3A2E] text-white font-semibold'
+                      : 'text-[#57534E] hover:bg-[#F3F2EE] hover:text-[#18181B]'
                       }`}
                   >
                     <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -466,7 +466,7 @@ export function InventoryWorkspace({
         {/* Main Inventory Viewport */}
         <div className="flex-1 min-w-0 flex flex-col">
           {/* Top Workspace Header */}
-          <div className="px-6 py-4 border-b border-[#E6E4DE] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="px-4 sm:px-6 py-4 border-b border-[#E6E4DE] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <p className="text-xs text-[#57534E]">
                 Inventory <span aria-hidden="true">/</span> {tabTitles[activeTab]}
@@ -476,8 +476,8 @@ export function InventoryWorkspace({
               </h1>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="relative">
+            <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+              <div className="relative w-full sm:w-auto">
                 <Search
                   className="w-3.5 h-3.5 text-[#57534E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                   aria-hidden="true"
@@ -488,7 +488,7 @@ export function InventoryWorkspace({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Filter SKU, bed, order..."
                   aria-label="Filter inventory records"
-                  className="h-9 pl-8 pr-3 rounded-lg border border-[#E6E4DE] bg-[#FAFAF8] text-xs w-48 focus:outline-none focus:border-[#1F3A2E]"
+                  className="h-9 pl-8 pr-3 rounded-lg border border-[#E6E4DE] bg-[#FAFAF8] text-xs w-full sm:w-48 focus:outline-none focus:border-[#1F3A2E]"
                 />
               </div>
 
@@ -607,8 +607,8 @@ export function InventoryWorkspace({
                         type="button"
                         onClick={() => setStockFilter(f.id)}
                         className={`px-3 py-1 rounded-md text-xs font-medium whitespace-nowrap cursor-pointer ${stockFilter === f.id
-                            ? 'bg-white text-[#18181B] shadow-xs'
-                            : 'text-[#57534E] hover:text-[#18181B]'
+                          ? 'bg-white text-[#18181B] shadow-xs'
+                          : 'text-[#57534E] hover:text-[#18181B]'
                           }`}
                       >
                         {f.label}
@@ -667,10 +667,10 @@ export function InventoryWorkspace({
                               <tr
                                 key={key}
                                 className={`transition-colors ${isOut
-                                    ? 'bg-[#FEF2F2]/75 hover:bg-[#FEE2E2]/65'
-                                    : isBelowFive
-                                      ? 'bg-[#FFFBEB]/85 hover:bg-[#FEF3C7]/65'
-                                      : 'hover:bg-[#FAFAF8]'
+                                  ? 'bg-[#FEF2F2]/75 hover:bg-[#FEE2E2]/65'
+                                  : isBelowFive
+                                    ? 'bg-[#FFFBEB]/85 hover:bg-[#FEF3C7]/65'
+                                    : 'hover:bg-[#FAFAF8]'
                                   }`}
                               >
                                 <td className="py-2.5 px-4 font-mono text-[#18181B] whitespace-nowrap">
@@ -715,10 +715,10 @@ export function InventoryWorkspace({
                                 <td className="py-2.5 px-4 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
                                   <span
                                     className={`inline-flex items-center gap-1 ${isOut
-                                        ? 'text-[#B91C1C]'
-                                        : isBelowFive
-                                          ? 'text-[#B45309]'
-                                          : 'text-[#18181B]'
+                                      ? 'text-[#B91C1C]'
+                                      : isBelowFive
+                                        ? 'text-[#B45309]'
+                                        : 'text-[#18181B]'
                                       }`}
                                   >
                                     {isBelowFive && (
@@ -730,10 +730,10 @@ export function InventoryWorkspace({
                                 <td className="py-2.5 px-4 whitespace-nowrap">
                                   <span
                                     className={`font-medium ${isOut
-                                        ? 'text-[#B91C1C]'
-                                        : isBelowFive || isLow
-                                          ? 'text-[#B45309]'
-                                          : 'text-[#1F3A2E]'
+                                      ? 'text-[#B91C1C]'
+                                      : isBelowFive || isLow
+                                        ? 'text-[#B45309]'
+                                        : 'text-[#1F3A2E]'
                                       }`}
                                   >
                                     {isOut
@@ -771,8 +771,8 @@ export function InventoryWorkspace({
                                         setAdjustTarget({ productName: product.name, variant })
                                       }
                                       className={`ml-1 px-2.5 h-7 rounded border text-[11px] font-semibold cursor-pointer ${isBelowFive
-                                          ? 'border-[#F59E0B]/60 bg-[#FEF3C7] text-[#92400E] hover:bg-[#FDE68A]'
-                                          : 'border-[#E6E4DE] bg-white text-[#18181B] hover:bg-[#F3F2EE]'
+                                        ? 'border-[#F59E0B]/60 bg-[#FEF3C7] text-[#92400E] hover:bg-[#FDE68A]'
+                                        : 'border-[#E6E4DE] bg-white text-[#18181B] hover:bg-[#F3F2EE]'
                                         }`}
                                     >
                                       {isBelowFive ? 'Restock' : 'Batch'}
@@ -815,11 +815,10 @@ export function InventoryWorkspace({
                             key={col}
                             type="button"
                             onClick={() => setCatalogCollectionFilter(col)}
-                            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-                              catalogCollectionFilter === col
-                                ? 'bg-[#143326] text-[#F5C56B]'
-                                : 'border border-[#E6E4DE] bg-white text-[#57534E] hover:bg-[#F3F2EE]'
-                            }`}
+                            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${catalogCollectionFilter === col
+                              ? 'bg-[#143326] text-[#F5C56B]'
+                              : 'border border-[#E6E4DE] bg-white text-[#57534E] hover:bg-[#F3F2EE]'
+                              }`}
                           >
                             {col}
                           </button>
@@ -830,8 +829,8 @@ export function InventoryWorkspace({
                       type="button"
                       onClick={() => setCatalogRestockOnly((prev) => !prev)}
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${catalogRestockOnly
-                          ? 'border-[#F59E0B] bg-[#FFFBEB] text-[#92400E]'
-                          : 'border-[#E6E4DE] bg-white text-[#18181B] hover:bg-[#F3F2EE]'
+                        ? 'border-[#F59E0B] bg-[#FFFBEB] text-[#92400E]'
+                        : 'border-[#E6E4DE] bg-white text-[#18181B] hover:bg-[#F3F2EE]'
                         }`}
                     >
                       <AlertTriangle className="w-3.5 h-3.5 text-[#B45309]" aria-hidden="true" />
@@ -894,8 +893,8 @@ export function InventoryWorkspace({
                             <tr
                               key={product.id}
                               className={`transition-colors ${needsRestock
-                                  ? 'bg-[#FFFBEB]/85 hover:bg-[#FEF3C7]/65'
-                                  : 'hover:bg-[#FAFAF8]'
+                                ? 'bg-[#FFFBEB]/85 hover:bg-[#FEF3C7]/65'
+                                : 'hover:bg-[#FAFAF8]'
                                 }`}
                             >
                               <td className="py-3 px-4">
@@ -906,11 +905,10 @@ export function InventoryWorkspace({
                                       return (
                                         <div key={photoUrl} className="flex flex-col items-center gap-0.5">
                                           <div
-                                            className={`relative w-14 h-10 rounded overflow-hidden border bg-[#F3F2EE] ${
-                                              isPrimary
-                                                ? 'border-[#143326] ring-1 ring-[#D4A14A]'
-                                                : 'border-[#E6E4DE]'
-                                            }`}
+                                            className={`relative w-14 h-10 rounded overflow-hidden border bg-[#F3F2EE] ${isPrimary
+                                              ? 'border-[#143326] ring-1 ring-[#D4A14A]'
+                                              : 'border-[#E6E4DE]'
+                                              }`}
                                           >
                                             <ResilientImage
                                               src={photoUrl}
@@ -1011,11 +1009,10 @@ export function InventoryWorkspace({
                                     disabled={busyId === product.id}
                                     onClick={() => void handleDeleteBed(product)}
                                     aria-label={`Delete ${product.name}`}
-                                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded border font-semibold cursor-pointer ${
-                                      confirmDeleteId === product.id
-                                        ? 'border-[#B91C1C] bg-[#B91C1C] text-white'
-                                        : 'border-[#E6E4DE] bg-white text-[#57534E] hover:text-[#B91C1C] hover:border-[#FECACA]'
-                                    }`}
+                                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded border font-semibold cursor-pointer ${confirmDeleteId === product.id
+                                      ? 'border-[#B91C1C] bg-[#B91C1C] text-white'
+                                      : 'border-[#E6E4DE] bg-white text-[#57534E] hover:text-[#B91C1C] hover:border-[#FECACA]'
+                                      }`}
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                     <span>{confirmDeleteId === product.id ? 'Confirm Delete' : 'Remove'}</span>
@@ -1125,11 +1122,10 @@ export function InventoryWorkspace({
                                     type="button"
                                     disabled={busyId === sofa.id}
                                     onClick={() => void handleDeleteBed(sofa)}
-                                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded border font-semibold cursor-pointer ${
-                                      confirmDeleteId === sofa.id
-                                        ? 'border-[#B91C1C] bg-[#B91C1C] text-white'
-                                        : 'border-[#E6E4DE] bg-white text-[#57534E] hover:text-[#B91C1C] hover:border-[#FECACA]'
-                                    }`}
+                                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded border font-semibold cursor-pointer ${confirmDeleteId === sofa.id
+                                      ? 'border-[#B91C1C] bg-[#B91C1C] text-white'
+                                      : 'border-[#E6E4DE] bg-white text-[#57534E] hover:text-[#B91C1C] hover:border-[#FECACA]'
+                                      }`}
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                     <span>
@@ -1211,10 +1207,10 @@ export function InventoryWorkspace({
                           </td>
                           <td
                             className={`py-2.5 px-4 text-right font-mono font-semibold tabular-nums ${mov.delta > 0
-                                ? 'text-[#1F3A2E]'
-                                : mov.delta < 0
-                                  ? 'text-[#B45309]'
-                                  : 'text-[#57534E]'
+                              ? 'text-[#1F3A2E]'
+                              : mov.delta < 0
+                                ? 'text-[#B45309]'
+                                : 'text-[#57534E]'
                               }`}
                           >
                             {mov.delta > 0 ? `+${mov.delta}` : mov.delta}
