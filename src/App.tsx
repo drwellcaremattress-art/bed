@@ -33,15 +33,18 @@ import {
   type BedSize,
   type BedVariant,
   type CartItem,
+  type HybridLegChoice,
   type MattressProduct,
   type MattressVariant,
   type Order,
   type PlatformChoice,
+  type SofaColorChoice,
   type StockMovement,
   type WoodBedProduct,
   type WoodChoice,
 } from './types/inventory.ts';
 import {
+  computeHybridLegPriceCents,
   computeProductVariantPriceCents,
   defaultWoodForProduct,
   resolveWoodImageUrl,
@@ -262,15 +265,25 @@ export default function App() {
     product: WoodBedProduct,
     variant: BedVariant,
     quantity: number,
-    options?: { woodChoice?: WoodChoice; platformChoice?: PlatformChoice }
+    options?: {
+      woodChoice?: WoodChoice;
+      platformChoice?: PlatformChoice;
+      legChoice?: HybridLegChoice;
+      colorChoice?: SofaColorChoice;
+    }
   ) => {
-    const isSolidWood = normalizeBedCollection(product.collection) === 'Solid';
+    const col = normalizeBedCollection(product.collection);
+    const isSolidWood = col === 'Solid';
+    const isHybridWood = col === 'Hybrid';
+    const isSofa = col === 'Upholstery Sofa';
     const woodChoice = isSolidWood
       ? options?.woodChoice ?? defaultWoodForProduct(product.woodSpecies)
       : undefined;
     const platformChoice = isSolidWood
       ? options?.platformChoice ?? 'Plywood Platform'
       : undefined;
+    const legChoice = isHybridWood ? options?.legChoice ?? '4x4 Leg (PH Top)' : undefined;
+    const colorChoice = isSofa ? options?.colorChoice ?? 'White' : undefined;
     const unitPriceCents =
       isSolidWood && woodChoice && platformChoice
         ? computeProductVariantPriceCents(
@@ -279,7 +292,9 @@ export default function App() {
             woodChoice,
             platformChoice
           )
-        : variant.priceCents;
+        : isHybridWood && legChoice
+          ? computeHybridLegPriceCents(variant.sizeLabel, legChoice, variant.priceCents)
+          : variant.priceCents;
     const woodImageUrl =
       isSolidWood && woodChoice
         ? resolveWoodImageUrl(product, woodChoice)
@@ -296,6 +311,8 @@ export default function App() {
               quantity: clamped,
               woodChoice,
               platformChoice,
+              legChoice,
+              colorChoice,
               woodSpecies: displayWoodSpecies,
               imageUrl: woodImageUrl,
               unitPriceCents,
@@ -310,6 +327,8 @@ export default function App() {
         woodSpecies: displayWoodSpecies,
         woodChoice,
         platformChoice,
+        legChoice,
+        colorChoice,
         sizeLabel: variant.sizeLabel,
         sku: variant.sku,
         imageUrl: woodImageUrl,
@@ -450,12 +469,17 @@ export default function App() {
                 size,
                 woodChoice,
                 platformChoice,
+                legChoice,
               }) => {
                 handleAddToCart(
                   product,
                   variant,
                   1,
-                  woodChoice && platformChoice ? { woodChoice, platformChoice } : undefined
+                  woodChoice && platformChoice
+                    ? { woodChoice, platformChoice }
+                    : legChoice
+                      ? { legChoice }
+                      : undefined
                 );
                 handleAddMattressToCart(mattress, mattressVariant, size);
               }}

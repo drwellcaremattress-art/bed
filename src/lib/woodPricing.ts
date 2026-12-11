@@ -2,6 +2,7 @@ import {
   normalizeBedCollection,
   type BedSize,
   type BedVariant,
+  type HybridLegChoice,
   type PlatformChoice,
   type WoodBedProduct,
   type WoodChoice,
@@ -26,11 +27,14 @@ export const WOOD_OPTIONS: Record<WoodChoice, WoodSpecInfo> = {
     grainNote: 'High natural silica & oil content; naturally termite-resistant with warm golden grain.',
     fullWoodExtraCents: 1200000, // +₹12,000 extra
     basePricesCents: {
-      Single: 3200000,
-      Diwan: 3600000,
-      Queen: 4000000,
-      King: 4200000,
-      'Super King': 4600000,
+      Single: 1400000,
+      Diwan: 1900000,
+      Double: 1900000,
+      Triple: 2100000,
+      Queen: 2100000,
+      King: 2400000,
+      'Five Seater': 2400000,
+      'Super King': 2800000,
     },
   },
   'Mahogany Wood': {
@@ -41,14 +45,69 @@ export const WOOD_OPTIONS: Record<WoodChoice, WoodSpecInfo> = {
     grainNote: 'Dense straight-to-interlocked grain with rich reddish-brown sheen and crisp carving hold.',
     fullWoodExtraCents: 1000000, // +₹10,000 extra
     basePricesCents: {
-      Single: 2600000,
-      Diwan: 2900000,
-      Queen: 3300000,
-      King: 3600000,
-      'Super King': 3900000,
+      Single: 1400000,
+      Diwan: 1900000,
+      Double: 1900000,
+      Triple: 2100000,
+      Queen: 2100000,
+      King: 2400000,
+      'Five Seater': 2400000,
+      'Super King': 2800000,
     },
   },
 };
+
+export interface HybridLegOptionInfo {
+  id: HybridLegChoice;
+  label: string;
+  shortSpec: string;
+  warrantyYears: number;
+  pricesCents: Record<'Single' | 'Diwan' | 'Double' | 'Queen' | 'King', number>;
+}
+
+export const HYBRID_LEG_OPTIONS: Record<HybridLegChoice, HybridLegOptionInfo> = {
+  '4x4 Leg (PH Top)': {
+    id: '4x4 Leg (PH Top)',
+    label: '4" × 4" Leg (PH Top)',
+    shortSpec: '5-Yr Warranty · Heavy 4×4 Post with PH Top',
+    warrantyYears: 5,
+    pricesCents: {
+      Single: 1550000,
+      Diwan: 1850000,
+      Double: 1850000,
+      Queen: 1950000,
+      King: 2200000,
+    },
+  },
+  '4x3 Leg': {
+    id: '4x3 Leg',
+    label: '4" × 3" Leg',
+    shortSpec: '5-Yr Warranty · Classic 4×3 Post Frame',
+    warrantyYears: 5,
+    pricesCents: {
+      Single: 1300000,
+      Diwan: 1600000,
+      Double: 1600000,
+      Queen: 1750000,
+      King: 2100000,
+    },
+  },
+};
+
+export function normalizeHybridLegChoice(raw?: string): HybridLegChoice {
+  return raw === '4x3 Leg' ? '4x3 Leg' : '4x4 Leg (PH Top)';
+}
+
+export function computeHybridLegPriceCents(
+  sizeLabel: BedSize,
+  legChoice: HybridLegChoice,
+  fallbackCents = 1300000
+): number {
+  const prices = HYBRID_LEG_OPTIONS[normalizeHybridLegChoice(legChoice)].pricesCents as Partial<
+    Record<BedSize, number>
+  >;
+  return prices[sizeLabel] ?? fallbackCents;
+}
 
 export function defaultWoodForProduct(woodSpecies: string): WoodChoice {
   const lower = (woodSpecies || '').toLowerCase();
@@ -95,14 +154,39 @@ export function getFullWoodExtraCents(
 const SIZE_SORT_ORDER: Record<BedSize, number> = {
   Single: 0,
   Diwan: 1,
+  Double: 1,
   Queen: 2,
+  Triple: 2,
   King: 3,
+  'Five Seater': 3,
   'Super King': 4,
 };
 
-/** Display friendly size name (shows 'Double' for 'Diwan'). */
-export function formatSizeDisplayLabel(size: BedSize): string {
+/** Display friendly size or seating name by collection ('Diwan' -> 'Double', Recliners show seating labels). */
+export function formatSizeDisplayLabel(size: BedSize, collection?: string): string {
+  if (collection && normalizeBedCollection(collection) === 'Recliner') {
+    if (size === 'Single') return 'Single';
+    if (size === 'Diwan' || size === 'Double') return 'Double';
+    if (size === 'Queen' || size === 'Triple') return 'Triple';
+    return 'Five Seater';
+  }
   return size === 'Diwan' ? 'Double' : size;
+}
+
+/** Secondary subtitle shown next to variant option ('1-Seater' for Recliners, cot dims for cots). */
+export function getVariantOptionBadge(size: BedSize, collection?: string): string {
+  const col = collection ? normalizeBedCollection(collection) : undefined;
+  if (col === 'Recliner') {
+    if (size === 'Single') return '1-Seater';
+    if (size === 'Diwan' || size === 'Double') return '2-Seater';
+    if (size === 'Queen' || size === 'Triple') return '3-Seater';
+    return '5-Seater';
+  }
+  if (col === 'Upholstery Sofa') {
+    if (size === 'Diwan' || size === 'Double') return '2-Seater';
+    if (size === 'Queen' || size === 'Triple') return '3-Seater';
+  }
+  return getFeetWidthGroup(size).dimLabel;
 }
 
 export function sortVariantsBySize(variants: BedVariant[]): BedVariant[] {
@@ -215,10 +299,13 @@ export function getFeetWidthGroup(size: BedSize): {
     case 'Single':
       return { feetLabel: '3 ft Bed', dimLabel: '75" × 36"', centerBarsText: 'No Center Bar' };
     case 'Diwan':
+    case 'Double':
       return { feetLabel: '4 ft Bed', dimLabel: '75" × 48"', centerBarsText: 'No Center Bar' };
     case 'Queen':
+    case 'Triple':
       return { feetLabel: '5 ft Bed', dimLabel: '75" × 60"', centerBarsText: '1 Center Bar' };
     case 'King':
+    case 'Five Seater':
     case 'Super King':
     default:
       return {

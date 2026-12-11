@@ -1,23 +1,28 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type {
-  AppUser,
-  BedSize,
-  CreateBedPayload,
-  Order,
-  OrderStatus,
-  PaymentMethod,
-  PlaceOrderPayload,
-  PlatformChoice,
-  SiteOffersConfig,
-  StockMovement,
-  UserRole,
-  WoodBedProduct,
-  WoodChoice,
+import {
+  normalizeBedCollection,
+  type AppUser,
+  type BedSize,
+  type CreateBedPayload,
+  type HybridLegChoice,
+  type Order,
+  type OrderStatus,
+  type PaymentMethod,
+  type PlaceOrderPayload,
+  type PlatformChoice,
+  type SiteOffersConfig,
+  type SofaColorChoice,
+  type StockMovement,
+  type UserRole,
+  type WoodBedProduct,
+  type WoodChoice,
 } from '../src/types/inventory.ts';
 import {
+  computeHybridLegPriceCents,
   computeProductVariantPriceCents,
+  normalizeHybridLegChoice,
   normalizePlatformChoice,
   normalizeWoodChoice,
 } from '../src/lib/woodPricing.ts';
@@ -304,6 +309,8 @@ export function placeOrderRecord(store: StoreData, payload: PlaceOrderPayload): 
     unitPriceCents: number;
     woodChoice?: WoodChoice;
     platformChoice?: PlatformChoice;
+    legChoice?: HybridLegChoice;
+    colorChoice?: SofaColorChoice;
   }> = [];
 
   for (const item of payload.items || []) {
@@ -325,6 +332,7 @@ export function placeOrderRecord(store: StoreData, payload: PlaceOrderPayload): 
         `Insufficient stock for ${found.product.name} (${found.variant.sizeLabel}) — only ${found.variant.stockQuantity} available.`
       );
     }
+    const col = normalizeBedCollection(found.product.collection);
     const hasWoodSelection = Boolean(item.woodChoice || item.platformChoice);
     const woodChoice = hasWoodSelection
       ? normalizeWoodChoice(item.woodChoice, found.product.woodSpecies)
@@ -332,10 +340,21 @@ export function placeOrderRecord(store: StoreData, payload: PlaceOrderPayload): 
     const platformChoice = hasWoodSelection
       ? normalizePlatformChoice(item.platformChoice)
       : undefined;
+    const legChoice =
+      col === 'Hybrid' && item.legChoice
+        ? normalizeHybridLegChoice(item.legChoice)
+        : undefined;
+    const colorChoice =
+      col === 'Upholstery Sofa' &&
+      (item.colorChoice === 'White' || item.colorChoice === 'Blue' || item.colorChoice === 'Grey')
+        ? item.colorChoice
+        : undefined;
     const unitPriceCents =
       woodChoice && platformChoice
         ? computeProductVariantPriceCents(found.product, found.variant, woodChoice, platformChoice)
-        : found.variant.priceCents;
+        : legChoice
+          ? computeHybridLegPriceCents(found.variant.sizeLabel, legChoice, found.variant.priceCents)
+          : found.variant.priceCents;
 
     resolved.push({
       product: found.product,
@@ -344,6 +363,8 @@ export function placeOrderRecord(store: StoreData, payload: PlaceOrderPayload): 
       unitPriceCents,
       woodChoice,
       platformChoice,
+      legChoice,
+      colorChoice,
     });
   }
 
@@ -391,9 +412,15 @@ export function placeOrderRecord(store: StoreData, payload: PlaceOrderPayload): 
         unitPriceCents: r.unitPriceCents,
         ...(r.woodChoice ? { woodChoice: r.woodChoice, woodSpecies: r.woodChoice } : {}),
         ...(r.platformChoice ? { platformChoice: r.platformChoice } : {}),
+        ...(r.legChoice ? { legChoice: r.legChoice } : {}),
+        ...(r.colorChoice ? { colorChoice: r.colorChoice } : {}),
         ...(r.woodChoice && r.platformChoice
           ? { specsLabel: `${r.woodChoice} · ${r.platformChoice}` }
-          : {}),
+          : r.legChoice
+            ? { specsLabel: `${r.legChoice} · 5-Year Warranty` }
+            : r.colorChoice
+              ? { specsLabel: `Colour: ${r.colorChoice}` }
+              : {}),
         imageUrl:
           r.product.imageUrl ||
           r.product.teakImageUrl ||

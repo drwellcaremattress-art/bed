@@ -13,11 +13,23 @@ export function normalizeBedCollection(raw: string | undefined): BedCollection {
   return 'Hybrid';
 }
 
-export type BedSize = 'Single' | 'Diwan' | 'Queen' | 'King' | 'Super King';
+export type BedSize =
+  | 'Single'
+  | 'Diwan'
+  | 'Double'
+  | 'Triple'
+  | 'Five Seater'
+  | 'Queen'
+  | 'King'
+  | 'Super King';
 
 export type WoodChoice = 'Teak Wood' | 'Mahogany Wood';
 
 export type PlatformChoice = 'Plywood Platform' | 'Full Solid Wood';
+
+export type HybridLegChoice = '4x4 Leg (PH Top)' | '4x3 Leg';
+
+export type SofaColorChoice = 'White' | 'Blue' | 'Grey';
 
 export type UserRole = 'user' | 'admin' | 'dealer' | 'employee';
 
@@ -128,6 +140,8 @@ export interface OrderItem {
   woodSpecies?: string;
   woodChoice?: WoodChoice;
   platformChoice?: PlatformChoice;
+  legChoice?: HybridLegChoice;
+  colorChoice?: SofaColorChoice;
   itemType?: 'cot' | 'mattress';
   mattressSlug?: string;
   imageUrl?: string;
@@ -221,6 +235,8 @@ export interface CartItem {
   quantity: number;
   woodChoice?: WoodChoice;
   platformChoice?: PlatformChoice;
+  legChoice?: HybridLegChoice;
+  colorChoice?: SofaColorChoice;
   itemType?: 'cot' | 'mattress';
   mattressSlug?: string;
 }
@@ -274,6 +290,8 @@ export interface PlaceOrderPayload {
     quantity: number;
     woodChoice?: WoodChoice;
     platformChoice?: PlatformChoice;
+    legChoice?: HybridLegChoice;
+    colorChoice?: SofaColorChoice;
   }>;
   mattressItems?: Array<{
     slug: string;

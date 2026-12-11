@@ -10,18 +10,25 @@ function buildDualImageCot(spec: {
   leadTimeDays: number;
   description: string;
   primaryUrl: string;
-  secondaryUrl: string;
+  secondaryUrl?: string;
   teakQueenCents: number;
   teakKingCents: number;
   mahoganyQueenCents: number;
   mahoganyKingCents: number;
   createdAt: string;
 }): WoodBedProduct {
-  const roundTo500 = (cents: number) => Math.round(cents / 50000) * 50000;
-  const teakSingleCents = roundTo500(spec.teakQueenCents * 0.72);
-  const teakDoubleCents = roundTo500(spec.teakQueenCents * 0.85);
-  const mahoganySingleCents = roundTo500(spec.mahoganyQueenCents * 0.72);
-  const mahoganyDoubleCents = roundTo500(spec.mahoganyQueenCents * 0.85);
+  const cotPrices =
+    spec.collection === 'Hybrid'
+      ? { Single: 1300000, Diwan: 1600000, Queen: 1750000, King: 2100000 }
+      : { Single: 1400000, Diwan: 1900000, Queen: 2100000, King: 2400000 };
+  const teakSingleCents = cotPrices.Single;
+  const teakDoubleCents = cotPrices.Diwan;
+  const teakQueenCents = cotPrices.Queen;
+  const teakKingCents = cotPrices.King;
+  const mahoganySingleCents = cotPrices.Single;
+  const mahoganyDoubleCents = cotPrices.Diwan;
+  const mahoganyQueenCents = cotPrices.Queen;
+  const mahoganyKingCents = cotPrices.King;
 
   const makeCotSizeVariants = (
     woodChoice: 'Teak Wood' | 'Mahogany Wood',
@@ -94,12 +101,12 @@ function buildDualImageCot(spec: {
     leadTimeDays: spec.leadTimeDays,
     description: spec.description,
     imageUrl: spec.primaryUrl,
-    galleryImages: [spec.secondaryUrl],
+    galleryImages: spec.secondaryUrl ? [spec.secondaryUrl] : [],
     teakImageUrl: spec.primaryUrl,
-    teakGalleryImages: [spec.secondaryUrl],
+    teakGalleryImages: spec.secondaryUrl ? [spec.secondaryUrl] : [],
     teakFullWoodExtraCents: 1200000,
     mahoganyImageUrl: spec.primaryUrl,
-    mahoganyGalleryImages: [spec.secondaryUrl],
+    mahoganyGalleryImages: spec.secondaryUrl ? [spec.secondaryUrl] : [],
     mahoganyFullWoodExtraCents: 1000000,
     suggestedMattressSlugs: ['pocket-spring-6', 'natural-latex-6', 'ortho-8', 'foam-6'],
     isFeatured: true,
@@ -108,22 +115,25 @@ function buildDualImageCot(spec: {
       headSideHeightIn: '40"',
       legSideHeightIn: '20"',
       sideBarSize: '5" × 2"',
-      legThickness: '4" × 4"',
-      baseSpec: 'Plywood Platform (Full Wood +₹12000 Teak / +₹10000 Mahogany)',
+      legThickness: spec.collection === 'Hybrid' ? '4" × 4" (PH Top) / 4" × 3"' : '4" × 4"',
+      baseSpec:
+        spec.collection === 'Hybrid'
+          ? '18 mm Plywood Top · 5-Year Warranty (4×4 PH Top / 4×3 Leg)'
+          : 'Plywood Platform (Full Wood +₹12000 Teak / +₹10000 Mahogany)',
       crossBarsCount: 4,
     },
     variants: [
       ...makeCotSizeVariants('Teak Wood', 'TEK', {
         Single: teakSingleCents,
         Diwan: teakDoubleCents,
-        Queen: spec.teakQueenCents,
-        King: spec.teakKingCents,
+        Queen: teakQueenCents,
+        King: teakKingCents,
       }),
       ...makeCotSizeVariants('Mahogany Wood', 'MHG', {
         Single: mahoganySingleCents,
         Diwan: mahoganyDoubleCents,
-        Queen: spec.mahoganyQueenCents,
-        King: spec.mahoganyKingCents,
+        Queen: mahoganyQueenCents,
+        King: mahoganyKingCents,
       }),
     ],
   };
@@ -244,42 +254,29 @@ export const UPHOLSTERY_PRODUCTS: WoodBedProduct[] = [
   },
 ];
 
-function makeReclinerProduct(spec: {
-  id: string;
-  slug: string;
-  sku: string;
-  name: string;
-  sizeLabel: 'Single' | 'Diwan' | 'Queen';
-  dimensionsIn: string;
-  weightLbs: number;
-  teakPriceCents: number;
-  mahoganyPriceCents: number;
-  description: string;
-  imageUrl: string;
-  galleryImages: string[];
-  createdAt: string;
-}): WoodBedProduct {
-  return {
-    id: spec.id,
-    slug: spec.slug,
-    name: spec.name,
+export const RECLINER_PRODUCTS: WoodBedProduct[] = [
+  {
+    id: 'prod-recliner-signature',
+    slug: 'signature-power-recliner',
+    name: 'Signature Power Recliner',
     collection: 'Recliner',
     woodSpecies: 'Saddle-Stitched Leatherette & Solid Hardwood Base',
     timberOrigin: 'Pollachi & Chennai Studio, Tamil Nadu',
     joineryMethod: 'Kiln-dried solid timber rail + steel recline gear',
     finishType: 'Saddle-brown breathable leatherette',
     leadTimeDays: 10,
-    description: spec.description,
-    imageUrl: spec.imageUrl,
-    galleryImages: spec.galleryImages,
-    teakImageUrl: spec.imageUrl,
-    teakGalleryImages: spec.galleryImages,
+    description:
+      'Motorized 90°–160° zero-gravity power lounge recliner crafted over seasoned hardwood frames, available in Single, Double, Triple, and Five Seater seating configurations.',
+    imageUrl: ORIGINAL_COT_PHOTOS[26].url,
+    galleryImages: [ORIGINAL_COT_PHOTOS[27].url, ORIGINAL_COT_PHOTOS[28].url],
+    teakImageUrl: ORIGINAL_COT_PHOTOS[26].url,
+    teakGalleryImages: [ORIGINAL_COT_PHOTOS[27].url, ORIGINAL_COT_PHOTOS[28].url],
     teakFullWoodExtraCents: 600000,
-    mahoganyImageUrl: spec.imageUrl,
-    mahoganyGalleryImages: spec.galleryImages,
+    mahoganyImageUrl: ORIGINAL_COT_PHOTOS[26].url,
+    mahoganyGalleryImages: [ORIGINAL_COT_PHOTOS[27].url, ORIGINAL_COT_PHOTOS[28].url],
     mahoganyFullWoodExtraCents: 450000,
     isFeatured: true,
-    createdAt: spec.createdAt,
+    createdAt: '2026-12-09T06:00:00.000Z',
     specs: {
       headSideHeightIn: '41" Back',
       legSideHeightIn: '19" Seat',
@@ -290,82 +287,51 @@ function makeReclinerProduct(spec: {
     },
     variants: [
       {
-        id: `${spec.id}-tek`,
-        productId: spec.id,
-        sku: `${spec.sku}-TEK`,
-        sizeLabel: spec.sizeLabel,
-        woodChoice: 'Teak Wood',
-        dimensionsIn: spec.dimensionsIn,
-        weightLbs: spec.weightLbs,
-        priceCents: spec.teakPriceCents,
+        id: 'var-recliner-single',
+        productId: 'prod-recliner-signature',
+        sku: 'TN-REC-1S',
+        sizeLabel: 'Single',
+        dimensionsIn: '38" W × 37" D × 41" H (1-Seater)',
+        weightLbs: 98,
+        priceCents: 2150000,
         stockQuantity: 6,
         reorderThreshold: 2,
       },
       {
-        id: `${spec.id}-mhg`,
-        productId: spec.id,
-        sku: `${spec.sku}-MHG`,
-        sizeLabel: spec.sizeLabel,
-        woodChoice: 'Mahogany Wood',
-        dimensionsIn: spec.dimensionsIn,
-        weightLbs: spec.weightLbs - 5,
-        priceCents: spec.mahoganyPriceCents,
+        id: 'var-recliner-double',
+        productId: 'prod-recliner-signature',
+        sku: 'TN-REC-2S',
+        sizeLabel: 'Double',
+        dimensionsIn: '64" W × 37" D × 41" H (2-Seater)',
+        weightLbs: 155,
+        priceCents: 3750000,
         stockQuantity: 6,
         reorderThreshold: 2,
       },
+      {
+        id: 'var-recliner-triple',
+        productId: 'prod-recliner-signature',
+        sku: 'TN-REC-3S',
+        sizeLabel: 'Triple',
+        dimensionsIn: '84" W × 37" D × 41" H (3-Seater)',
+        weightLbs: 210,
+        priceCents: 5200000,
+        stockQuantity: 6,
+        reorderThreshold: 2,
+      },
+      {
+        id: 'var-recliner-fiveseater',
+        productId: 'prod-recliner-signature',
+        sku: 'TN-REC-5S',
+        sizeLabel: 'Five Seater',
+        dimensionsIn: '122" W × 37" D × 41" H (5-Seater)',
+        weightLbs: 325,
+        priceCents: 7850000,
+        stockQuantity: 4,
+        reorderThreshold: 2,
+      },
     ],
-  };
-}
-
-export const RECLINER_PRODUCTS: WoodBedProduct[] = [
-  makeReclinerProduct({
-    id: 'prod-recliner-single',
-    slug: 'signature-single-power-recliner',
-    sku: 'TN-REC-SG',
-    name: 'Signature Single Power Recliner',
-    sizeLabel: 'Single',
-    dimensionsIn: '38" W × 37" D × 41" H (1-Seater)',
-    weightLbs: 98,
-    teakPriceCents: 2450000,
-    mahoganyPriceCents: 2150000,
-    description:
-      'Solo motorized power lounge chair featuring segmented lumbar support, track armrests, and smooth 90°–160° footrest recline.',
-    imageUrl: ORIGINAL_COT_PHOTOS[26].url,
-    galleryImages: [ORIGINAL_COT_PHOTOS[27].url, ORIGINAL_COT_PHOTOS[28].url],
-    createdAt: '2026-12-09T06:00:00.000Z',
-  }),
-  makeReclinerProduct({
-    id: 'prod-recliner-double',
-    slug: 'signature-double-dual-recliner',
-    sku: 'TN-REC-DB',
-    name: 'Signature Double Dual Recliner',
-    sizeLabel: 'Diwan',
-    dimensionsIn: '64" W × 37" D × 41" H (2-Seater)',
-    weightLbs: 155,
-    teakPriceCents: 4200000,
-    mahoganyPriceCents: 3750000,
-    description:
-      'Two-seater twin power recliner engineered with independent side-arm touch controls and deep saddle-stitched pocket cushioning.',
-    imageUrl: ORIGINAL_COT_PHOTOS[27].url,
-    galleryImages: [ORIGINAL_COT_PHOTOS[26].url, ORIGINAL_COT_PHOTOS[28].url],
-    createdAt: '2026-12-09T07:00:00.000Z',
-  }),
-  makeReclinerProduct({
-    id: 'prod-recliner-triple',
-    slug: 'signature-triple-seater-recliner',
-    sku: 'TN-REC-TR',
-    name: 'Signature Triple 3-Seater Recliner',
-    sizeLabel: 'Queen',
-    dimensionsIn: '84" W × 37" D × 41" H (3-Seater)',
-    weightLbs: 210,
-    teakPriceCents: 5800000,
-    mahoganyPriceCents: 5200000,
-    description:
-      'Full 3-seater living room and home-theater power recliner combining dual outer motorized lounge seats with a plush center sofa seat.',
-    imageUrl: ORIGINAL_COT_PHOTOS[28].url,
-    galleryImages: [ORIGINAL_COT_PHOTOS[27].url, ORIGINAL_COT_PHOTOS[26].url],
-    createdAt: '2026-12-09T08:00:00.000Z',
-  }),
+  },
 ];
 
 export const EXTRA_ORIGINAL_COT_PRODUCTS: WoodBedProduct[] = [
@@ -490,6 +456,124 @@ export const EXTRA_ORIGINAL_COT_PRODUCTS: WoodBedProduct[] = [
   }),
 ];
 
+export const HYBRID_SHOWCASE_PRODUCTS: WoodBedProduct[] = [
+  buildDualImageCot({
+    id: 'prod-hybrid-walnut-grid',
+    slug: 'walnut-grid-studded-shelf-cot',
+    skuCode: 'WLNGRD',
+    name: 'Walnut Grid Studded Shelf Cot',
+    collection: 'Hybrid',
+    leadTimeDays: 7,
+    description:
+      'Dark walnut hybrid wood cot featuring a three-compartment headboard shelf, geometric square studded headboard and footboard reliefs, and a reinforced 18 mm plywood support deck with 4" × 4" (PH Top) or 4" × 3" leg options.',
+    primaryUrl: '/images/hybrid/walnut-grid-shelf-cot.jpg',
+    teakQueenCents: 1750000,
+    teakKingCents: 2100000,
+    mahoganyQueenCents: 1750000,
+    mahoganyKingCents: 2100000,
+    createdAt: '2026-12-11T06:50:00.000Z',
+  }),
+  buildDualImageCot({
+    id: 'prod-hybrid-espresso-diamond',
+    slug: 'espresso-diamond-studded-shelf-cot',
+    skuCode: 'ESPDMD',
+    name: 'Espresso Diamond Studded Shelf Cot',
+    collection: 'Hybrid',
+    leadTimeDays: 7,
+    description:
+      'Rich espresso hybrid wood cot pairing a three-bay storage headboard with diamond-tufted studded panels and a matching dark-finished plywood top deck, backed by a 5-year warranty.',
+    primaryUrl: '/images/hybrid/espresso-diamond-shelf-cot.jpg',
+    teakQueenCents: 1750000,
+    teakKingCents: 2100000,
+    mahoganyQueenCents: 1750000,
+    mahoganyKingCents: 2100000,
+    createdAt: '2026-12-11T06:55:00.000Z',
+  }),
+];
+
+export const SOLID_ORIGINAL_COT_PRODUCTS: WoodBedProduct[] = [
+  buildDualImageCot({
+    id: 'prod-solid-velvet-inlay',
+    slug: 'maroon-velvet-inlay-solid-cot',
+    skuCode: 'SLDVLV',
+    name: 'Maroon Velvet Inlay Solid Cot',
+    collection: 'Solid',
+    leadTimeDays: 9,
+    description:
+      'Solid hardwood cot featuring a deep burgundy button-tufted headboard panel, three upper storage shelves, and a checkerboard block footboard.',
+    primaryUrl: ORIGINAL_COT_PHOTOS[15].url,
+    teakQueenCents: 2100000,
+    teakKingCents: 2400000,
+    mahoganyQueenCents: 2100000,
+    mahoganyKingCents: 2400000,
+    createdAt: '2026-12-11T07:00:00.000Z',
+  }),
+  buildDualImageCot({
+    id: 'prod-solid-turned-pillar',
+    slug: 'chettinad-turned-pillar-diwan-solid-cot',
+    skuCode: 'SLDPLR',
+    name: 'Chettinad Turned Pillar Diwan Solid Cot',
+    collection: 'Solid',
+    leadTimeDays: 10,
+    description:
+      'Heritage diwan solid wood cot with four hand-turned corner finials, interlocking geometric relief panels, and an open central display alcove.',
+    primaryUrl: ORIGINAL_COT_PHOTOS[16].url,
+    teakQueenCents: 2100000,
+    teakKingCents: 2400000,
+    mahoganyQueenCents: 2100000,
+    mahoganyKingCents: 2400000,
+    createdAt: '2026-12-11T07:05:00.000Z',
+  }),
+  buildDualImageCot({
+    id: 'prod-solid-vertical-spindle',
+    slug: 'pollachi-vertical-spindle-solid-cot',
+    skuCode: 'SLDSPD',
+    name: 'Pollachi Vertical Spindle Solid Cot',
+    collection: 'Solid',
+    leadTimeDays: 7,
+    description:
+      'Clean vertical-slat solid timber cot frame offering airy headroom circulation, heavy square corner posts, and rigid tenon joinery.',
+    primaryUrl: ORIGINAL_COT_PHOTOS[17].url,
+    teakQueenCents: 2100000,
+    teakKingCents: 2400000,
+    mahoganyQueenCents: 2100000,
+    mahoganyKingCents: 2400000,
+    createdAt: '2026-12-11T07:10:00.000Z',
+  }),
+  buildDualImageCot({
+    id: 'prod-solid-baluster-gallery',
+    slug: 'madurai-baluster-gallery-solid-cot',
+    skuCode: 'SLDBLS',
+    name: 'Madurai Baluster Gallery Solid Cot',
+    collection: 'Solid',
+    leadTimeDays: 11,
+    description:
+      'Signature Tamil Nadu solid wood cot combining turned upper gallery spindles with raised center cube-weave relief blocks on both ends.',
+    primaryUrl: ORIGINAL_COT_PHOTOS[18].url,
+    teakQueenCents: 2100000,
+    teakKingCents: 2400000,
+    mahoganyQueenCents: 2100000,
+    mahoganyKingCents: 2400000,
+    createdAt: '2026-12-11T07:15:00.000Z',
+  }),
+  buildDualImageCot({
+    id: 'prod-solid-triple-slat',
+    slug: 'coimbatore-triple-slat-solid-cot',
+    skuCode: 'SLDSLT',
+    name: 'Coimbatore Triple Slat Solid Cot',
+    collection: 'Solid',
+    leadTimeDays: 8,
+    description:
+      'Minimalist solid wood cot built with three wide horizontal headboard planks, rich natural grain polish, and sturdy 4" × 4" solid posts.',
+    primaryUrl: ORIGINAL_COT_PHOTOS[19].url,
+    teakQueenCents: 2100000,
+    teakKingCents: 2400000,
+    mahoganyQueenCents: 2100000,
+    mahoganyKingCents: 2400000,
+    createdAt: '2026-12-11T07:20:00.000Z',
+  }),
+];
+
 export const SEED_PRODUCTS: WoodBedProduct[] = [
   {
     id: 'prod-chettinad-teak',
@@ -510,8 +594,8 @@ export const SEED_PRODUCTS: WoodBedProduct[] = [
       headSideHeightIn: '44"',
       legSideHeightIn: '20"',
       sideBarSize: '5" × 2"',
-      legThickness: '4" × 4"',
-      baseSpec: '18 mm Solid Teak Slats / Deck Base',
+      legThickness: '4" × 4" (PH Top) / 4" × 3"',
+      baseSpec: '18 mm Plywood Top · 5-Year Warranty (4×4 PH Top / 4×3 Leg)',
       crossBarsCount: 4,
     },
     variants: [
@@ -522,7 +606,7 @@ export const SEED_PRODUCTS: WoodBedProduct[] = [
         sizeLabel: 'Single',
         dimensionsIn: '36" W × 75" L × 44" H',
         weightLbs: 128,
-        priceCents: 5250000,
+        priceCents: 1300000,
         stockQuantity: 6,
         reorderThreshold: 3,
       },
@@ -533,7 +617,7 @@ export const SEED_PRODUCTS: WoodBedProduct[] = [
         sizeLabel: 'Diwan',
         dimensionsIn: '48" W × 75" L × 44" H',
         weightLbs: 158,
-        priceCents: 6450000,
+        priceCents: 1600000,
         stockQuantity: 5,
         reorderThreshold: 3,
       },
@@ -544,7 +628,7 @@ export const SEED_PRODUCTS: WoodBedProduct[] = [
         sizeLabel: 'Queen',
         dimensionsIn: '60" W × 75" L × 44" H',
         weightLbs: 196,
-        priceCents: 7850000,
+        priceCents: 1750000,
         stockQuantity: 8,
         reorderThreshold: 4,
       },
@@ -555,7 +639,7 @@ export const SEED_PRODUCTS: WoodBedProduct[] = [
         sizeLabel: 'King',
         dimensionsIn: '72" W × 75" L × 44" H',
         weightLbs: 228,
-        priceCents: 9200000,
+        priceCents: 2100000,
         stockQuantity: 2,
         reorderThreshold: 3,
       },
@@ -572,6 +656,8 @@ export const SEED_PRODUCTS: WoodBedProduct[] = [
       },
     ],
   },
+  ...HYBRID_SHOWCASE_PRODUCTS,
+  ...SOLID_ORIGINAL_COT_PRODUCTS,
   ...EXTRA_ORIGINAL_COT_PRODUCTS,
   ...UPHOLSTERY_PRODUCTS,
   ...RECLINER_PRODUCTS,

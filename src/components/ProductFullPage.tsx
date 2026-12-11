@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Armchair,
   ArrowLeft,
   ArrowRight,
   BedDouble,
@@ -12,7 +13,6 @@ import {
   MoveDiagonal2,
   Play,
   Plus,
-  Ruler,
   ShieldCheck,
   ShoppingCart,
   Sparkles,
@@ -23,9 +23,11 @@ import {
   normalizeBedCollection,
   type BedSize,
   type BedVariant,
+  type HybridLegChoice,
   type MattressProduct,
   type MattressVariant,
   type PlatformChoice,
+  type SofaColorChoice,
   type WoodBedProduct,
   type WoodChoice,
 } from '../types/inventory.ts';
@@ -37,12 +39,15 @@ import {
 } from '../lib/mattresses.ts';
 import { getProductRatingStats } from '../lib/reviews.ts';
 import {
+  computeHybridLegPriceCents,
   computeProductVariantPriceCents,
   defaultWoodForProduct,
   formatSizeDisplayLabel,
   getFeetWidthGroup,
   getFullWoodExtraCents,
+  getVariantOptionBadge,
   getVariantsForWood,
+  HYBRID_LEG_OPTIONS,
   resolveWoodMedia,
   WOOD_OPTIONS,
 } from '../lib/woodPricing.ts';
@@ -66,7 +71,12 @@ interface ProductFullPageProps {
     product: WoodBedProduct,
     variant: BedVariant,
     quantity: number,
-    options?: { woodChoice: WoodChoice; platformChoice: PlatformChoice }
+    options?: {
+      woodChoice?: WoodChoice;
+      platformChoice?: PlatformChoice;
+      legChoice?: HybridLegChoice;
+      colorChoice?: SofaColorChoice;
+    }
   ) => void;
   onAddMattressToCart?: (
     mattress: MattressProduct,
@@ -96,6 +106,8 @@ export function ProductFullPage({
     defaultWoodForProduct(product.woodSpecies)
   );
   const [selectedPlatform, setSelectedPlatform] = useState<PlatformChoice>('Plywood Platform');
+  const [selectedLeg, setSelectedLeg] = useState<HybridLegChoice>('4x4 Leg (PH Top)');
+  const [selectedSofaColor, setSelectedSofaColor] = useState<SofaColorChoice>('White');
 
   useEffect(() => {
     const initialWood = defaultWoodForProduct(product.woodSpecies);
@@ -108,6 +120,8 @@ export function ProductFullPage({
     setActiveImage(resolveWoodMedia(product, initialWood).mainImage);
     setLightboxOpen(false);
     setSelectedPlatform('Plywood Platform');
+    setSelectedLeg('4x4 Leg (PH Top)');
+    setSelectedSofaColor('White');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [product]);
 
@@ -142,6 +156,10 @@ export function ProductFullPage({
   );
   const colNormalized = normalizeBedCollection(product.collection);
   const isSolidWood = colNormalized === 'Solid';
+  const isHybridWood = colNormalized === 'Hybrid';
+  const isReclinerModel = colNormalized === 'Recliner';
+  const isSofaModel = colNormalized === 'Upholstery Sofa';
+  const isSeatingModel = isReclinerModel || isSofaModel;
   const isCotModel =
     colNormalized === 'Solid' ||
     colNormalized === 'Hybrid' ||
@@ -155,7 +173,13 @@ export function ProductFullPage({
         selectedWood,
         selectedPlatform
       )
-    : selectedVariant.priceCents;
+    : isHybridWood
+      ? computeHybridLegPriceCents(
+          selectedVariant.sizeLabel,
+          selectedLeg,
+          selectedVariant.priceCents
+        )
+      : selectedVariant.priceCents;
   const ratingStats = getProductRatingStats(product.id);
 
   // Subtle compare-at workshop MRP (+12% rounded to nearest 1000 rupees)
@@ -199,7 +223,15 @@ export function ProductFullPage({
             woodChoice: selectedWood,
             platformChoice: selectedPlatform,
           }
-        : undefined
+        : isHybridWood
+          ? {
+              legChoice: selectedLeg,
+            }
+          : isSofaModel
+            ? {
+                colorChoice: selectedSofaColor,
+              }
+            : undefined
     );
   };
 
@@ -341,17 +373,6 @@ export function ProductFullPage({
                 })}
               </div>
             )}
-
-            {/* Overall Dimensions Bar (in place of Full Bed Base banner) */}
-            <div className="rounded-2xl bg-white border border-[#E2CFA8] px-5 py-3.5 flex items-center justify-between gap-4 text-xs sm:text-sm shadow-2xs">
-              <span className="inline-flex items-center gap-2.5 text-[#57534E] font-medium">
-                <Ruler className="w-4 h-4 text-[#143326]" aria-hidden="true" />
-                <span>Overall Dimensions</span>
-              </span>
-              <span className="font-mono font-bold text-[#143326] text-right">
-                {selectedVariant.dimensionsIn}
-              </span>
-            </div>
           </div>
 
           {/* RIGHT COLUMN: Royal Luxury Buy Box */}
@@ -359,7 +380,15 @@ export function ProductFullPage({
             {/* Gold Pill Badge */}
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-r from-[#F9E7BA] via-[#F2D794] to-[#E9C46A]/85 border border-[#D4A14A]/70 text-[11px] font-bold text-[#4A3310] shadow-2xs">
               <Crown className="w-3.5 h-3.5 text-[#8A5A14]" aria-hidden="true" />
-              <span>Premium {isTeak ? 'Teak' : 'Mahogany'} Collection</span>
+              <span>
+                {isReclinerModel
+                  ? 'Signature Recliner Collection'
+                  : isSofaModel
+                    ? 'Upholstery Sofa Collection'
+                    : isHybridWood
+                      ? 'Hybrid Wood · 5-Year Warranty'
+                      : `Premium ${isTeak ? 'Teak' : 'Mahogany'} Collection`}
+              </span>
             </div>
 
             <div>
@@ -525,22 +554,90 @@ export function ProductFullPage({
               </>
             )}
 
-            {/* Step 3: Select Cot Size */}
+            {isHybridWood && (
+              <div className="rounded-2xl border border-[#E2CFA8] bg-white p-3.5 space-y-2.5 shadow-2xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#143326] uppercase tracking-wider">
+                    <Layers className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
+                    1. Select Leg &amp; Build
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#143326] text-[#F5C56B] text-[10px] font-semibold">
+                    5-Year Warranty
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {(['4x4 Leg (PH Top)', '4x3 Leg'] as HybridLegChoice[]).map((leg) => {
+                    const opt = HYBRID_LEG_OPTIONS[leg];
+                    const active = selectedLeg === leg;
+                    const rangeText =
+                      leg === '4x4 Leg (PH Top)' ? '₹15,500 – ₹22,000' : '₹13,000 – ₹21,000';
+                    return (
+                      <button
+                        key={leg}
+                        type="button"
+                        onClick={() => setSelectedLeg(leg)}
+                        className={`relative text-left px-3.5 py-2.5 rounded-xl border-2 transition-all cursor-pointer flex items-center gap-2.5 ${active
+                          ? 'border-[#143326] bg-gradient-to-r from-[#0F2A1F] to-[#1A4332] text-white shadow-md'
+                          : 'border-[#E2CFA8] bg-[#FAF6EE] text-[#18181B] hover:border-[#C9924A]'
+                          }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-bold leading-tight truncate">{opt.label}</p>
+                          <p
+                            className={`text-[10px] font-semibold mt-0.5 ${active ? 'text-[#F5C56B]' : 'text-[#57534E]'
+                              }`}
+                          >
+                            {rangeText} · 5-Yr Warranty
+                          </p>
+                        </div>
+                        {active && (
+                          <span className="w-4 h-4 rounded-full bg-[#D4A14A] text-[#143326] flex items-center justify-center shrink-0">
+                            <Check className="w-2.5 h-2.5" aria-hidden="true" />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Step 3: Select Cot Size / Seating */}
             <div className="rounded-2xl border border-[#E2CFA8] bg-white p-3.5 space-y-2.5 shadow-2xs">
               <div className="flex items-center justify-between text-xs">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#143326] uppercase tracking-wider">
-                  <BedDouble className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
-                  {isSolidWood ? '3. Select Cot Size' : 'Select Size'}
+                  {isSeatingModel ? (
+                    <Armchair className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
+                  ) : (
+                    <BedDouble className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
+                  )}
+                  {isSolidWood
+                    ? '3. Select Cot Size'
+                    : isHybridWood
+                      ? '2. Select Cot Size'
+                      : isSeatingModel
+                        ? 'Select Seating'
+                        : 'Select Size'}
                 </span>
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FAF6EE] border border-[#E2CFA8] text-[10px] font-semibold text-[#5A421C]">
-                  <BedDouble className="w-3 h-3" aria-hidden="true" />
-                  {isCotModel ? `${widthRule.dimLabel} · ${widthRule.feetLabel}` : widthRule.feetLabel}
+                  {isSeatingModel ? (
+                    <Armchair className="w-3 h-3" aria-hidden="true" />
+                  ) : (
+                    <BedDouble className="w-3 h-3" aria-hidden="true" />
+                  )}
+                  {isCotModel
+                    ? `${widthRule.dimLabel} · ${widthRule.feetLabel}`
+                    : getVariantOptionBadge(selectedVariant.sizeLabel, colNormalized)}
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 {woodVariants.map((variant) => {
                   const selected = variant.id === selectedVariant.id;
                   const vSizeRule = getFeetWidthGroup(variant.sizeLabel);
+                  const optionSubLabel = isCotModel
+                    ? vSizeRule.dimLabel
+                    : getVariantOptionBadge(variant.sizeLabel, colNormalized);
                   const variantDynamicPrice = isSolidWood
                     ? computeProductVariantPriceCents(
                         product,
@@ -548,7 +645,13 @@ export function ProductFullPage({
                         selectedWood,
                         selectedPlatform
                       )
-                    : variant.priceCents;
+                    : isHybridWood
+                      ? computeHybridLegPriceCents(
+                          variant.sizeLabel,
+                          selectedLeg,
+                          variant.priceCents
+                        )
+                      : variant.priceCents;
                   return (
                     <button
                       key={variant.id}
@@ -562,15 +665,22 @@ export function ProductFullPage({
                         : 'border-[#E2CFA8] bg-[#FAF6EE] text-[#18181B] hover:border-[#C9924A]'
                         }`}
                     >
-                      <BedDouble
-                        className={`w-5 h-5 shrink-0 ${selected ? 'text-[#F5C56B]' : 'text-[#143326]'}`}
-                        aria-hidden="true"
-                      />
+                      {isSeatingModel ? (
+                        <Armchair
+                          className={`w-5 h-5 shrink-0 ${selected ? 'text-[#F5C56B]' : 'text-[#143326]'}`}
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <BedDouble
+                          className={`w-5 h-5 shrink-0 ${selected ? 'text-[#F5C56B]' : 'text-[#143326]'}`}
+                          aria-hidden="true"
+                        />
+                      )}
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-bold leading-tight">
-                          {formatSizeDisplayLabel(variant.sizeLabel)}{' '}
+                          {formatSizeDisplayLabel(variant.sizeLabel, colNormalized)}{' '}
                           <span className={`font-normal ${selected ? 'text-white/75' : 'text-[#57534E]'}`}>
-                            {isCotModel ? vSizeRule.dimLabel : vSizeRule.feetLabel}
+                            {optionSubLabel}
                           </span>
                         </p>
                         <p
@@ -593,6 +703,51 @@ export function ProductFullPage({
                 })}
               </div>
             </div>
+
+            {isSofaModel && (
+              <div className="rounded-2xl border border-[#E2CFA8] bg-white p-3.5 space-y-2.5 shadow-2xs">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#143326] uppercase tracking-wider">
+                    Select Colour
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#143326] text-[#F5C56B] text-[10px] font-semibold">
+                    {selectedSofaColor}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2.5">
+                  {([
+                    { id: 'White', dotClass: 'bg-white border-[#CBD5E1]' },
+                    { id: 'Blue', dotClass: 'bg-[#2563EB] border-[#93C5FD]' },
+                    { id: 'Grey', dotClass: 'bg-[#64748B] border-[#CBD5E1]' },
+                  ] as const).map((clr) => {
+                    const active = selectedSofaColor === clr.id;
+                    return (
+                      <button
+                        key={clr.id}
+                        type="button"
+                        onClick={() => setSelectedSofaColor(clr.id)}
+                        className={`relative text-left px-3 py-2.5 rounded-xl border-2 transition-all cursor-pointer flex items-center gap-2 ${
+                          active
+                            ? 'border-[#143326] bg-gradient-to-r from-[#0F2A1F] to-[#1A4332] text-white shadow-md'
+                            : 'border-[#E2CFA8] bg-[#FAF6EE] text-[#18181B] hover:border-[#C9924A]'
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`w-4 h-4 rounded-full shrink-0 border ${clr.dotClass}`}
+                        />
+                        <span className="text-xs font-bold flex-1 truncate">{clr.id}</span>
+                        {active && (
+                          <span className="w-4 h-4 rounded-full bg-[#D4A14A] text-[#143326] flex items-center justify-center shrink-0">
+                            <Check className="w-2.5 h-2.5" aria-hidden="true" />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Primary Action Row: Quantity + Pill ADD TO CART + SAVE */}
             <div className="flex flex-wrap items-center gap-2.5 pt-1">
@@ -647,8 +802,12 @@ export function ProductFullPage({
           </div>
         </div>
 
-        {/* 10-Year Structural Warranty Interactive 3D Motion Graphic */}
-        <Warranty10Year3D productName={product.name} woodSpecies={isSolidWood ? selectedWood : product.woodSpecies} />
+        {/* Structural Warranty Interactive 3D Motion Graphic */}
+        <Warranty10Year3D
+          productName={product.name}
+          woodSpecies={isSolidWood ? selectedWood : product.woodSpecies}
+          warrantyYears={isHybridWood ? 5 : 10}
+        />
 
         {/* Recommended Paired Mattresses (hidden for Sofa / Recliner) */}
         {normalizeBedCollection(product.collection) !== 'Upholstery Sofa' &&

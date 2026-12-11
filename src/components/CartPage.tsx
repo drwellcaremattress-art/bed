@@ -11,14 +11,15 @@ import {
   Trash2,
   Truck,
 } from 'lucide-react';
-import type {
-  BedSize,
-  CartItem,
-  MattressProduct,
-  MattressVariant,
-  Order,
-  PaymentMethod,
-  WoodBedProduct,
+import {
+  normalizeBedCollection,
+  type BedSize,
+  type CartItem,
+  type MattressProduct,
+  type MattressVariant,
+  type Order,
+  type PaymentMethod,
+  type WoodBedProduct,
 } from '../types/inventory.ts';
 import { formatCurrency, storeApi } from '../lib/storeApi.ts';
 import {
@@ -92,7 +93,12 @@ export function CartPage({
     return 10;
   };
 
-  const firstCotItem = cart.find((c) => c.itemType !== 'mattress');
+  const firstCotItem = cart.find((c) => {
+    if (c.itemType === 'mattress') return false;
+    const prod = products.find((p) => p.id === c.productId);
+    const col = prod ? normalizeBedCollection(prod.collection) : undefined;
+    return col !== 'Recliner' && col !== 'Upholstery Sofa';
+  });
   const hasMattressInCart = cart.some((c) => c.itemType === 'mattress');
   const firstCotProduct = firstCotItem
     ? products.find((p) => p.id === firstCotItem.productId)
@@ -136,16 +142,18 @@ export function CartPage({
           quantity: c.quantity,
           ...(c.woodChoice ? { woodChoice: c.woodChoice } : {}),
           ...(c.platformChoice ? { platformChoice: c.platformChoice } : {}),
+          ...(c.legChoice ? { legChoice: c.legChoice } : {}),
+          ...(c.colorChoice ? { colorChoice: c.colorChoice } : {}),
         })),
         ...(mattressCart.length > 0
           ? {
-              mattressItems: mattressCart.map((m) => ({
-                slug: m.mattressSlug || m.productId.replace(/^dwc-/, ''),
-                variantSku: m.sku,
-                sizeLabel: m.sizeLabel,
-                quantity: m.quantity,
-              })),
-            }
+            mattressItems: mattressCart.map((m) => ({
+              slug: m.mattressSlug || m.productId.replace(/^dwc-/, ''),
+              variantSku: m.sku,
+              sizeLabel: m.sizeLabel,
+              quantity: m.quantity,
+            })),
+          }
           : {}),
       });
       saveCustomerOrder(order);
@@ -295,6 +303,8 @@ export function CartPage({
                         <p className="text-[11px] font-mono text-[#7A6348] uppercase">
                           {item.woodChoice || item.woodSpecies} · {item.sizeLabel}
                           {item.platformChoice ? ` · ${item.platformChoice}` : ''}
+                          {item.legChoice ? ` · ${item.legChoice} (5-Yr)` : ''}
+                          {item.colorChoice ? ` · ${item.colorChoice} Colour` : ''}
                         </p>
                         <h3 className="font-serif text-xl font-semibold text-[#18181B]">
                           {item.productName}

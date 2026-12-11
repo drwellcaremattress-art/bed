@@ -1,19 +1,23 @@
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Copy, FileText, Plus, RefreshCw, Share2, Trash2, X } from 'lucide-react';
-import type {
-  Order,
-  OrderStatus,
-  PaymentMethod,
-  PlatformChoice,
-  WoodBedProduct,
-  WoodChoice,
+import {
+  normalizeBedCollection,
+  type HybridLegChoice,
+  type Order,
+  type OrderStatus,
+  type PaymentMethod,
+  type PlatformChoice,
+  type WoodBedProduct,
+  type WoodChoice,
 } from '../types/inventory.ts';
 import { formatCurrency, storeApi } from '../lib/storeApi.ts';
 import {
+  computeHybridLegPriceCents,
   computeProductVariantPriceCents,
   defaultWoodForProduct,
   getFullWoodExtraCents,
   getVariantsForWood,
+  HYBRID_LEG_OPTIONS,
 } from '../lib/woodPricing.ts';
 import { OrderReceiptModal } from './OrderReceiptModal.tsx';
 
@@ -36,8 +40,9 @@ interface CatalogLineDraft {
   productName: string;
   variantId: string;
   sizeLabel: string;
-  woodChoice: WoodChoice;
-  platformChoice: PlatformChoice;
+  woodChoice?: WoodChoice;
+  platformChoice?: PlatformChoice;
+  legChoice?: HybridLegChoice;
   unitPriceCents: number;
   quantity: number;
 }
@@ -67,6 +72,7 @@ export function AdminCreateUserOrderModal({
   const [selectedVariantId, setSelectedVariantId] = useState('');
   const [selectedWood, setSelectedWood] = useState<WoodChoice>('Teak Wood');
   const [selectedPlatform, setSelectedPlatform] = useState<PlatformChoice>('Plywood Platform');
+  const [selectedLeg, setSelectedLeg] = useState<HybridLegChoice>('4x4 Leg (PH Top)');
   const [catalogQty, setCatalogQty] = useState(1);
   const [catalogLines, setCatalogLines] = useState<CatalogLineDraft[]>([]);
 
@@ -143,9 +149,17 @@ export function AdminCreateUserOrderModal({
     }
   };
 
+  const activeCol = activeModel ? normalizeBedCollection(activeModel.collection) : 'Hybrid';
+  const isSolidActive = activeCol === 'Solid';
+  const isHybridActive = activeCol === 'Hybrid';
+
   const activeCatalogUnitCents =
     activeModel && activeVariant
-      ? computeProductVariantPriceCents(activeModel, activeVariant, selectedWood, selectedPlatform)
+      ? isSolidActive
+        ? computeProductVariantPriceCents(activeModel, activeVariant, selectedWood, selectedPlatform)
+        : isHybridActive
+          ? computeHybridLegPriceCents(activeVariant.sizeLabel, selectedLeg, activeVariant.priceCents)
+          : activeVariant.priceCents
       : 0;
 
   const handleAddCatalogLine = () => {
@@ -158,8 +172,8 @@ export function AdminCreateUserOrderModal({
         productName: activeModel.name,
         variantId: activeVariant.id,
         sizeLabel: activeVariant.sizeLabel,
-        woodChoice: selectedWood,
-        platformChoice: selectedPlatform,
+        ...(isSolidActive ? { woodChoice: selectedWood, platformChoice: selectedPlatform } : {}),
+        ...(isHybridActive ? { legChoice: selectedLeg } : {}),
         unitPriceCents: activeCatalogUnitCents,
         quantity: Math.max(1, catalogQty),
       },
@@ -263,8 +277,9 @@ export function AdminCreateUserOrderModal({
         items: catalogLines.map((l) => ({
           variantId: l.variantId,
           quantity: l.quantity,
-          woodChoice: l.woodChoice,
-          platformChoice: l.platformChoice,
+          ...(l.woodChoice ? { woodChoice: l.woodChoice } : {}),
+          ...(l.platformChoice ? { platformChoice: l.platformChoice } : {}),
+          ...(l.legChoice ? { legChoice: l.legChoice } : {}),
         })),
         customItems: finalCustom.map((c) => ({
           name: c.name,
@@ -524,12 +539,20 @@ export function AdminCreateUserOrderModal({
                           {v.sizeLabel} ·{' '}
                           {activeModel
                             ? formatCurrency(
-                                computeProductVariantPriceCents(
-                                  activeModel,
-                                  v,
-                                  selectedWood,
-                                  selectedPlatform
-                                )
+                                isSolidActive
+                                  ? computeProductVariantPriceCents(
+                                      activeModel,
+                                      v,
+                                      selectedWood,
+                                      selectedPlatform
+                                    )
+                                  : isHybridActive
+                                    ? computeHybridLegPriceCents(
+                                        v.sizeLabel,
+                                        selectedLeg,
+                                        v.priceCents
+                                      )
+                                    : v.priceCents
                               )
                             : formatCurrency(v.priceCents)}{' '}
                           ({v.stockQuantity} left)
@@ -560,53 +583,80 @@ export function AdminCreateUserOrderModal({
                   </div>
                 </div>
 
-                <div className="grid sm:grid-cols-2 gap-2.5">
+                {isHybridActive && (
                   <div>
                     <label className="block text-[11px] font-semibold text-[#57534E] mb-1">
-                      Wood Type
+                      Hybrid Leg Option (5-Year Warranty)
                     </label>
                     <select
-                      value={selectedWood}
-                      onChange={(e) => {
-                        const nextWood = e.target.value as WoodChoice;
-                        setSelectedWood(nextWood);
-                        if (activeModel) {
-                          const nextVars = getVariantsForWood(activeModel, nextWood);
-                          if (nextVars[0]) setSelectedVariantId(nextVars[0].id);
-                        }
-                      }}
+                      value={selectedLeg}
+                      onChange={(e) => setSelectedLeg(e.target.value as HybridLegChoice)}
                       className="w-full h-9 px-2.5 rounded-lg border border-[#E6E4DE] bg-white text-xs font-medium"
                     >
-                      <option value="Teak Wood">Teak Wood</option>
-                      <option value="Mahogany Wood">Mahogany Wood</option>
+                      {(['4x4 Leg (PH Top)', '4x3 Leg'] as HybridLegChoice[]).map((leg) => (
+                        <option key={leg} value={leg}>
+                          {HYBRID_LEG_OPTIONS[leg].label} (5-Yr Warranty)
+                        </option>
+                      ))}
                     </select>
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-[#57534E] mb-1">
-                      Platform Base
-                    </label>
-                    <select
-                      value={selectedPlatform}
-                      onChange={(e) => setSelectedPlatform(e.target.value as PlatformChoice)}
-                      className="w-full h-9 px-2.5 rounded-lg border border-[#E6E4DE] bg-white text-xs font-medium"
-                    >
-                      <option value="Plywood Platform">Plywood Platform (Standard)</option>
-                      <option value="Full Solid Wood">
-                        Full Solid Wood (+
-                        {activeModel
-                          ? formatCurrency(getFullWoodExtraCents(activeModel, selectedWood))
-                          : selectedWood === 'Teak Wood'
-                            ? '₹12,000'
-                            : '₹10,000'}
-                        )
-                      </option>
-                    </select>
+                )}
+
+                {isSolidActive && (
+                  <div className="grid sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#57534E] mb-1">
+                        Wood Type
+                      </label>
+                      <select
+                        value={selectedWood}
+                        onChange={(e) => {
+                          const nextWood = e.target.value as WoodChoice;
+                          setSelectedWood(nextWood);
+                          if (activeModel) {
+                            const nextVars = getVariantsForWood(activeModel, nextWood);
+                            if (nextVars[0]) setSelectedVariantId(nextVars[0].id);
+                          }
+                        }}
+                        className="w-full h-9 px-2.5 rounded-lg border border-[#E6E4DE] bg-white text-xs font-medium"
+                      >
+                        <option value="Teak Wood">Teak Wood</option>
+                        <option value="Mahogany Wood">Mahogany Wood</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#57534E] mb-1">
+                        Platform Base
+                      </label>
+                      <select
+                        value={selectedPlatform}
+                        onChange={(e) => setSelectedPlatform(e.target.value as PlatformChoice)}
+                        className="w-full h-9 px-2.5 rounded-lg border border-[#E6E4DE] bg-white text-xs font-medium"
+                      >
+                        <option value="Plywood Platform">Plywood Platform (Standard)</option>
+                        <option value="Full Solid Wood">
+                          Full Solid Wood (+
+                          {activeModel
+                            ? formatCurrency(getFullWoodExtraCents(activeModel, selectedWood))
+                            : selectedWood === 'Teak Wood'
+                              ? '₹12,000'
+                              : '₹10,000'}
+                          )
+                        </option>
+                      </select>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {activeVariant && (
                   <p className="text-[11px] text-[#57534E]">
-                    Preview: {activeVariant.dimensionsIn} · {selectedWood} · {selectedPlatform} ·{' '}
+                    Preview: {activeVariant.dimensionsIn} ·{' '}
+                    {isSolidActive
+                      ? `${selectedWood} · ${selectedPlatform}`
+                      : isHybridActive
+                        ? `${HYBRID_LEG_OPTIONS[selectedLeg].label} · 5-Yr Warranty`
+                        : activeCol}{' '}
+                    ·{' '}
                     <strong className="text-[#143326]">
                       {formatCurrency(activeCatalogUnitCents * catalogQty)}
                     </strong>

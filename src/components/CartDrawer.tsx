@@ -10,14 +10,15 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type {
-  BedSize,
-  CartItem,
-  MattressProduct,
-  MattressVariant,
-  Order,
-  PaymentMethod,
-  WoodBedProduct,
+import {
+  normalizeBedCollection,
+  type BedSize,
+  type CartItem,
+  type MattressProduct,
+  type MattressVariant,
+  type Order,
+  type PaymentMethod,
+  type WoodBedProduct,
 } from '../types/inventory.ts';
 import { formatCurrency, storeApi } from '../lib/storeApi.ts';
 import type { CustomerUser } from '../lib/customerAuth.ts';
@@ -77,17 +78,17 @@ export function CartDrawer({
 
   const hasSavedDelivery = Boolean(
     currentUser?.name &&
-      currentUser?.phone &&
-      currentUser?.address &&
-      currentUser?.postalCode
+    currentUser?.phone &&
+    currentUser?.address &&
+    currentUser?.postalCode
   );
 
   useEffect(() => {
     if (!isOpen || !currentUser) return;
     const fullAddress =
       currentUser.address &&
-      currentUser.city &&
-      !currentUser.address.toLowerCase().includes(currentUser.city.toLowerCase())
+        currentUser.city &&
+        !currentUser.address.toLowerCase().includes(currentUser.city.toLowerCase())
         ? `${currentUser.address}, ${currentUser.city}`
         : currentUser.address || '';
     setCustomerName((prev) => prev || currentUser.name || '');
@@ -109,7 +110,12 @@ export function CartDrawer({
     return 0;
   };
 
-  const firstCotItem = cart.find((c) => c.itemType !== 'mattress');
+  const firstCotItem = cart.find((c) => {
+    if (c.itemType === 'mattress') return false;
+    const prod = products.find((p) => p.id === c.productId);
+    const col = prod ? normalizeBedCollection(prod.collection) : undefined;
+    return col !== 'Recliner' && col !== 'Upholstery Sofa';
+  });
   const hasMattressInCart = cart.some((c) => c.itemType === 'mattress');
   const firstCotProduct = firstCotItem
     ? products.find((p) => p.id === firstCotItem.productId)
@@ -160,16 +166,18 @@ export function CartDrawer({
           quantity: c.quantity,
           ...(c.woodChoice ? { woodChoice: c.woodChoice } : {}),
           ...(c.platformChoice ? { platformChoice: c.platformChoice } : {}),
+          ...(c.legChoice ? { legChoice: c.legChoice } : {}),
+          ...(c.colorChoice ? { colorChoice: c.colorChoice } : {}),
         })),
         ...(mattressCart.length > 0
           ? {
-              mattressItems: mattressCart.map((m) => ({
-                slug: m.mattressSlug || m.productId.replace(/^dwc-/, ''),
-                variantSku: m.sku,
-                sizeLabel: m.sizeLabel,
-                quantity: m.quantity,
-              })),
-            }
+            mattressItems: mattressCart.map((m) => ({
+              slug: m.mattressSlug || m.productId.replace(/^dwc-/, ''),
+              variantSku: m.sku,
+              sizeLabel: m.sizeLabel,
+              quantity: m.quantity,
+            })),
+          }
           : {}),
       });
       setConfirmedOrder(order);
@@ -335,6 +343,8 @@ export function CartDrawer({
                           <p className="text-xs text-[#57534E] mt-0.5">
                             {item.sizeLabel} · {item.woodChoice || item.woodSpecies}
                             {item.platformChoice ? ` · ${item.platformChoice}` : ''}
+                            {item.legChoice ? ` · ${item.legChoice} (5-Yr Warranty)` : ''}
+                            {item.colorChoice ? ` · ${item.colorChoice} Colour` : ''}
                           </p>
                           <p className="font-mono text-[11px] text-[#57534E] mt-0.5">
                             {isMattress
@@ -559,11 +569,10 @@ export function CartDrawer({
                       key={method}
                       type="button"
                       onClick={() => setPaymentMethod(method)}
-                      className={`h-10 px-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                        paymentMethod === method
+                      className={`h-10 px-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${paymentMethod === method
                           ? 'border-[#1F3A2E] bg-[#1F3A2E]/5 text-[#18181B]'
                           : 'border-[#E6E4DE] bg-white text-[#57534E] hover:text-[#18181B]'
-                      }`}
+                        }`}
                     >
                       {method}
                     </button>

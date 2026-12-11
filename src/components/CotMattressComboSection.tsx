@@ -4,15 +4,17 @@ import {
   ArrowRight,
   BedDouble,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Crown,
   Hammer,
   Layers,
   Leaf,
+  Maximize2,
   Ruler,
   ShieldCheck,
   ShoppingCart,
-  Sparkles,
   Star,
   Tag,
   Waves,
@@ -28,6 +30,7 @@ import { getProductRatingStats } from '../lib/reviews.ts';
 import { formatCurrency } from '../lib/storeApi.ts';
 import {
   collectProductPhotos,
+  computeHybridLegPriceCents,
   computeProductVariantPriceCents,
   computeWoodPlatformPriceCents,
   defaultWoodForProduct,
@@ -35,6 +38,7 @@ import {
   getFeetWidthGroup,
   getFullWoodExtraCents,
   getVariantsForWood,
+  HYBRID_LEG_OPTIONS,
   WOOD_OPTIONS,
 } from '../lib/woodPricing.ts';
 import {
@@ -42,6 +46,7 @@ import {
   type BedCollection,
   type BedSize,
   type BedVariant,
+  type HybridLegChoice,
   type MattressProduct,
   type MattressVariant,
   type PlatformChoice,
@@ -66,6 +71,7 @@ interface CotMattressComboSectionProps {
     size: BedSize;
     woodChoice?: WoodChoice;
     platformChoice?: PlatformChoice;
+    legChoice?: HybridLegChoice;
   }) => void;
 }
 
@@ -93,8 +99,6 @@ function getMattressCategoryIcon(cat: MattressCategory) {
     case 'Spring Mattress':
     case 'Pocket Spring':
       return Layers;
-    case 'Coir Mattress':
-      return Sparkles;
     case 'Natural Latex Mattress':
       return Leaf;
     case 'Ortho Mattress':
@@ -133,6 +137,7 @@ export function CotMattressComboSection({
   const [selectedCotId, setSelectedCotId] = useState<string>('');
   const [selectedWood, setSelectedWood] = useState<WoodChoice | null>(null);
   const [selectedPlatform, setSelectedPlatform] = useState<PlatformChoice>('Plywood Platform');
+  const [selectedLeg, setSelectedLeg] = useState<HybridLegChoice>('4x4 Leg (PH Top)');
   const [selectedMattressSlug, setSelectedMattressSlug] = useState<string>('foam-5');
   const [selectedSize, setSelectedSize] = useState<BedSize>('King');
   const [cotModalCollection, setCotModalCollection] = useState<BedCollection | null>(null);
@@ -140,8 +145,24 @@ export function CotMattressComboSection({
   const [inspectedPhotoIdx, setInspectedPhotoIdx] = useState(0);
   const [draftWood, setDraftWood] = useState<WoodChoice>('Teak Wood');
   const [draftPlatform, setDraftPlatform] = useState<PlatformChoice>('Plywood Platform');
+  const [draftLeg, setDraftLeg] = useState<HybridLegChoice>('4x4 Leg (PH Top)');
   const [draftVariantId, setDraftVariantId] = useState<string>('');
   const [mattressModalCategory, setMattressModalCategory] = useState<MattressCategory | null>(null);
+  const [draftMattressSlug, setDraftMattressSlug] = useState<string>('');
+  const [draftMattressSize, setDraftMattressSize] = useState<BedSize>('King');
+  const [draftFabricColor, setDraftFabricColor] = useState<'Pure White' | 'Royal Blue' | 'Slate Gray'>('Pure White');
+  const [mattressZoomLens, setMattressZoomLens] = useState<{ xPct: number; yPct: number; px: number; py: number } | null>(null);
+
+  const openMattressInspector = (category: MattressCategory) => {
+    const models = catalogMattresses.filter((m) => m.category === category);
+    const activeInCat = models.find((m) => m.slug === selectedMattressSlug);
+    const initial = activeInCat || models.find((m) => m.imageUrl.includes('/dwc-')) || models[0];
+    setDraftMattressSlug(initial?.slug || '');
+    setDraftMattressSize(selectedSize);
+    setDraftFabricColor('Pure White');
+    setMattressZoomLens(null);
+    setMattressModalCategory(category);
+  };
 
   useEffect(() => {
     if (!selectedCotId && products.length > 0) {
@@ -162,6 +183,7 @@ export function CotMattressComboSection({
 
   const activeCotCollection = normalizeBedCollection(activeCot.collection);
   const isSolidActiveCot = activeCotCollection === 'Solid';
+  const isHybridActiveCot = activeCotCollection === 'Hybrid';
   const preferredWood = selectedWood ?? defaultWoodForProduct(activeCot.woodSpecies);
 
   const openCotInspector = (cot: WoodBedProduct) => {
@@ -177,6 +199,7 @@ export function CotMattressComboSection({
     setInspectedPhotoIdx(0);
     setDraftWood(initWood);
     setDraftPlatform(cot.id === activeCot.id ? selectedPlatform : 'Plywood Platform');
+    setDraftLeg(cot.id === activeCot.id ? selectedLeg : '4x4 Leg (PH Top)');
     setDraftVariantId(matchedVar?.id || '');
   };
   const exactCotVariantMatch =
@@ -187,16 +210,18 @@ export function CotMattressComboSection({
       : undefined) || activeCot.variants.find((v) => v.sizeLabel === selectedSize);
   const matchingCotVariant = exactCotVariantMatch || activeCot.variants[0];
 
-  const cotPriceCents = exactCotVariantMatch
-    ? isSolidActiveCot
-      ? computeProductVariantPriceCents(
-          activeCot,
-          exactCotVariantMatch,
-          preferredWood,
-          selectedPlatform
-        )
-      : exactCotVariantMatch.priceCents
-    : computeWoodPlatformPriceCents(selectedSize, preferredWood, selectedPlatform);
+  const cotPriceCents = isHybridActiveCot
+    ? computeHybridLegPriceCents(selectedSize, selectedLeg, exactCotVariantMatch?.priceCents)
+    : exactCotVariantMatch
+      ? isSolidActiveCot
+        ? computeProductVariantPriceCents(
+            activeCot,
+            exactCotVariantMatch,
+            preferredWood,
+            selectedPlatform
+          )
+        : exactCotVariantMatch.priceCents
+      : computeWoodPlatformPriceCents(selectedSize, preferredWood, selectedPlatform);
 
   const mattressVariant =
     matchMattressVariant(activeMattress, selectedSize) || activeMattress.variants[0];
@@ -316,7 +341,7 @@ export function CotMattressComboSection({
             </div>
           </div>
 
-          <div className="relative mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 items-stretch">
+          <div className="relative mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 items-stretch">
             {MATTRESS_CATEGORIES.map((category) => {
               const models = catalogMattresses.filter((m) => m.category === category);
               const leadModel = models.find((m) => m.imageUrl.includes('/dwc-')) || models[0];
@@ -331,7 +356,7 @@ export function CotMattressComboSection({
                 <button
                   key={category}
                   type="button"
-                  onClick={() => setMattressModalCategory(category)}
+                  onClick={() => openMattressInspector(category)}
                   className={`group relative rounded-2xl border p-2.5 text-left transition-all cursor-pointer flex flex-col justify-between ${
                     isSelectedCategory
                       ? 'border-[#EA580C] ring-2 ring-[#EA580C]/20 bg-[#FFFBF6] shadow-[0_10px_24px_-10px_rgba(234,88,12,0.3)]'
@@ -516,7 +541,33 @@ export function CotMattressComboSection({
                         ({preferredWood} · {selectedPlatform})
                       </span>
                     )}
+                    {isHybridActiveCot && (
+                      <span className="text-[11px] text-[#57534E]">
+                        ({HYBRID_LEG_OPTIONS[selectedLeg].label} · 5-Yr Warranty)
+                      </span>
+                    )}
                   </p>
+                  {isHybridActiveCot && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      {(['4x4 Leg (PH Top)', '4x3 Leg'] as HybridLegChoice[]).map((leg) => {
+                        const active = selectedLeg === leg;
+                        return (
+                          <button
+                            key={leg}
+                            type="button"
+                            onClick={() => setSelectedLeg(leg)}
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-[#143326] text-[#F5C56B] border-[#143326]'
+                                : 'bg-[#FAF6EE] text-[#57534E] border-[#E2CFA8] hover:border-[#EA580C]'
+                            }`}
+                          >
+                            {HYBRID_LEG_OPTIONS[leg].label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                   <p className="text-[#18181B] truncate">
                     <span className="text-[#57534E]">Mattress:</span>{' '}
                     <strong className="font-semibold">{activeMattress.name}</strong>
@@ -562,7 +613,9 @@ export function CotMattressComboSection({
                         size: selectedSize,
                         ...(isSolidActiveCot
                           ? { woodChoice: preferredWood, platformChoice: selectedPlatform }
-                          : {}),
+                          : isHybridActiveCot
+                            ? { legChoice: selectedLeg }
+                            : {}),
                       })
                     }
                     className="h-11 px-5 rounded-xl bg-[#143326] hover:bg-[#1E4735] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 shadow-sm cursor-pointer transition-colors whitespace-nowrap"
@@ -645,7 +698,9 @@ export function CotMattressComboSection({
                   baseSpec: '18 mm Solid Timber Slats / Deck Base',
                   crossBarsCount: 4,
                 };
-                const isDraftSolid = normalizeBedCollection(inspectedCot.collection) === 'Solid';
+                const inspectedCol = normalizeBedCollection(inspectedCot.collection);
+                const isDraftSolid = inspectedCol === 'Solid';
+                const isDraftHybrid = inspectedCol === 'Hybrid';
                 const woodVariantsRaw = getVariantsForWood(inspectedCot, draftWood);
                 const draftVariants =
                   woodVariantsRaw.length > 0 ? woodVariantsRaw : inspectedCot.variants;
@@ -653,16 +708,22 @@ export function CotMattressComboSection({
                   draftVariants.find((v) => v.id === draftVariantId) || draftVariants[0];
                 const draftWoodSpec = WOOD_OPTIONS[draftWood];
                 const fullWoodExtraCents = getFullWoodExtraCents(inspectedCot, draftWood);
-                const draftPriceCents = draftVariant
-                  ? isDraftSolid
-                    ? computeProductVariantPriceCents(
-                        inspectedCot,
-                        draftVariant,
-                        draftWood,
-                        draftPlatform
-                      )
-                    : draftVariant.priceCents
-                  : computeWoodPlatformPriceCents(selectedSize, draftWood, draftPlatform);
+                const draftPriceCents = isDraftHybrid
+                  ? computeHybridLegPriceCents(
+                      draftVariant?.sizeLabel || selectedSize,
+                      draftLeg,
+                      draftVariant?.priceCents
+                    )
+                  : draftVariant
+                    ? isDraftSolid
+                      ? computeProductVariantPriceCents(
+                          inspectedCot,
+                          draftVariant,
+                          draftWood,
+                          draftPlatform
+                        )
+                      : draftVariant.priceCents
+                    : computeWoodPlatformPriceCents(selectedSize, draftWood, draftPlatform);
                 const compareAtCents = Math.round((draftPriceCents * 1.125) / 100000) * 100000;
                 const draftSavingsCents = Math.max(0, compareAtCents - draftPriceCents);
                 const ratingStats = getProductRatingStats(inspectedCot.id);
@@ -914,12 +975,67 @@ export function CotMattressComboSection({
                           </>
                         )}
 
+                        {isDraftHybrid && (
+                          <div className="rounded-2xl border border-[#E2CFA8] bg-white p-3.5 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#143326] uppercase tracking-wider">
+                                <Layers className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
+                                1. Select Leg &amp; Build
+                              </span>
+                              <span className="px-2.5 py-0.5 rounded-full bg-[#143326] text-[#F5C56B] text-[10px] font-semibold">
+                                5-Year Warranty
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              {(['4x4 Leg (PH Top)', '4x3 Leg'] as HybridLegChoice[]).map((leg) => {
+                                const active = draftLeg === leg;
+                                return (
+                                  <button
+                                    key={leg}
+                                    type="button"
+                                    onClick={() => setDraftLeg(leg)}
+                                    className={`relative text-left px-3 py-2 rounded-xl border-2 transition-all cursor-pointer flex items-center gap-2 ${
+                                      active
+                                        ? 'border-[#143326] bg-gradient-to-r from-[#0F2A1F] to-[#1A4332] text-white shadow-sm'
+                                        : 'border-[#E2CFA8] bg-[#FAF6EE] text-[#18181B] hover:border-[#C9924A]'
+                                    }`}
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <p className="text-xs font-bold leading-tight truncate">
+                                        {HYBRID_LEG_OPTIONS[leg].label}
+                                      </p>
+                                      <p
+                                        className={`text-[10px] font-semibold mt-0.5 ${
+                                          active ? 'text-[#F5C56B]' : 'text-[#57534E]'
+                                        }`}
+                                      >
+                                        {leg === '4x4 Leg (PH Top)'
+                                          ? '₹15,500 – ₹22,000'
+                                          : '₹13,000 – ₹21,000'}
+                                      </p>
+                                    </div>
+                                    {active && (
+                                      <span className="w-4 h-4 rounded-full bg-[#D4A14A] text-[#143326] flex items-center justify-center shrink-0">
+                                        <Check className="w-2.5 h-2.5" aria-hidden="true" />
+                                      </span>
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+
                         {/* Step 3: Select Cot Size */}
                         <div className="rounded-2xl border border-[#E2CFA8] bg-white p-3.5 space-y-2">
                           <div className="flex items-center justify-between text-xs">
                             <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#143326] uppercase tracking-wider">
                               <BedDouble className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
-                              {isDraftSolid ? '3. Select Cot Size' : 'Select Size'}
+                              {isDraftSolid
+                                ? '3. Select Cot Size'
+                                : isDraftHybrid
+                                  ? '2. Select Cot Size'
+                                  : 'Select Size'}
                             </span>
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FAF6EE] border border-[#E2CFA8] text-[10px] font-semibold text-[#5A421C]">
                               <BedDouble className="w-3 h-3" aria-hidden="true" />
@@ -930,14 +1046,20 @@ export function CotMattressComboSection({
                             {draftVariants.map((variant) => {
                               const selected = variant.id === draftVariant?.id;
                               const vSizeRule = getFeetWidthGroup(variant.sizeLabel);
-                              const variantDynamicPrice = isDraftSolid
-                                ? computeProductVariantPriceCents(
-                                    inspectedCot,
-                                    variant,
-                                    draftWood,
-                                    draftPlatform
+                              const variantDynamicPrice = isDraftHybrid
+                                ? computeHybridLegPriceCents(
+                                    variant.sizeLabel,
+                                    draftLeg,
+                                    variant.priceCents
                                   )
-                                : variant.priceCents;
+                                : isDraftSolid
+                                  ? computeProductVariantPriceCents(
+                                      inspectedCot,
+                                      variant,
+                                      draftWood,
+                                      draftPlatform
+                                    )
+                                  : variant.priceCents;
                               return (
                                 <button
                                   key={variant.id}
@@ -1002,6 +1124,9 @@ export function CotMattressComboSection({
                                 setSelectedWood(draftWood);
                                 setSelectedPlatform(draftPlatform);
                               }
+                              if (isDraftHybrid) {
+                                setSelectedLeg(draftLeg);
+                              }
                               if (
                                 draftVariant &&
                                 (draftVariant.sizeLabel === 'Single' ||
@@ -1022,7 +1147,9 @@ export function CotMattressComboSection({
                                 ? 'Currently Out of Stock'
                                 : isDraftSolid
                                   ? `Select ${draftWood} · ${draftPlatform} for Combo`
-                                  : `Select ${inspectedCot.name} for Combo`}
+                                  : isDraftHybrid
+                                    ? `Select ${HYBRID_LEG_OPTIONS[draftLeg].label} (5-Yr) for Combo`
+                                    : `Select ${inspectedCot.name} for Combo`}
                             </span>
                           </button>
                         </div>
@@ -1081,133 +1208,415 @@ export function CotMattressComboSection({
         </div>
       )}
 
-      {/* MATTRESS THICKNESS PICKER POPUP (4" / 5" / 6" / 8") */}
-      {mattressModalCategory && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Select ${mattressModalCategory} thickness`}
-          onClick={() => setMattressModalCategory(null)}
-        >
+      {/* DR. WELL CARE STYLE FULL MATTRESS CONFIGURATOR POPUP */}
+      {mattressModalCategory && (() => {
+        const draftMattress =
+          mattressModalModels.find((m) => m.slug === draftMattressSlug) || mattressModalModels[0];
+        if (!draftMattress) return null;
+
+        const draftIdx = Math.max(0, mattressModalModels.findIndex((m) => m.slug === draftMattress.slug));
+        const matchedVariant = matchMattressVariant(draftMattress, draftMattressSize) || draftMattress.variants[0];
+        if (!matchedVariant) return null;
+
+        const priceRupees = matchedVariant.priceRupees;
+        const mrpRupees = matchedVariant.mrpRupees || Math.round(priceRupees * 1.25);
+        const saveRupees = Math.max(0, mrpRupees - priceRupees);
+        const savePct = mrpRupees > 0 ? Math.round((saveRupees / mrpRupees) * 100) : 0;
+        const dimNums = matchedVariant.dimensions.match(/\d+/g);
+        const sqFt =
+          dimNums && dimNums.length >= 2
+            ? Math.round((Number(dimNums[0]) * Number(dimNums[1])) / 144)
+            : 18;
+        const ratePerSqFt = sqFt > 0 ? Math.round(priceRupees / sqFt) : priceRupees;
+
+        const cleanTitle = draftMattress.name
+          .replace(/\s*\(Foam\)\s*/i, ' ')
+          .replace(/\s*—\s*\d+["”]\s*$/, '')
+          .trim();
+        const titleWords = cleanTitle.split(/\s+/);
+        const leadWord = titleWords[0] || cleanTitle;
+        const tailWords = titleWords.slice(1).join(' ');
+
+        const cycleModel = (dir: -1 | 1) => {
+          if (mattressModalModels.length <= 1) return;
+          const next = (draftIdx + dir + mattressModalModels.length) % mattressModalModels.length;
+          setDraftMattressSlug(mattressModalModels[next].slug);
+          setMattressZoomLens(null);
+        };
+
+        return (
           <div
-            className={`w-full ${
-              mattressModalModels.length >= 3 ? 'max-w-3xl' : 'max-w-2xl'
-            } max-h-[88vh] rounded-3xl bg-[#FAF6EE] border border-[#D4A14A]/60 shadow-2xl flex flex-col overflow-hidden`}
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-5"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${cleanTitle} details and size configuration`}
+            onClick={() => setMattressModalCategory(null)}
           >
-            <div className="px-5 py-4 bg-[#143326] text-white flex items-center justify-between gap-3">
-              <div>
-                <p className="text-[10px] font-mono uppercase tracking-widest text-[#F5C56B]">
-                  {mattressModalCategory} · {mattressModalModels.map((m) => m.thicknessLabel).join(' / ')}
-                </p>
-                <h3 className="font-serif text-xl sm:text-2xl font-semibold">
-                  Choose Mattress Thickness ({activeSizeMeta.label})
-                </h3>
-              </div>
-              <button
-                type="button"
-                aria-label="Close mattress thickness popup"
-                onClick={() => setMattressModalCategory(null)}
-                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
             <div
-              className={`p-5 overflow-y-auto grid gap-4 ${
-                mattressModalModels.length >= 3
-                  ? 'grid-cols-1 sm:grid-cols-3'
-                  : mattressModalModels.length === 2
-                    ? 'grid-cols-1 sm:grid-cols-2'
-                    : 'grid-cols-1 max-w-sm mx-auto w-full'
-              }`}
+              className="w-full max-w-5xl max-h-[92vh] rounded-3xl bg-white border border-[#E5E7EB] shadow-2xl flex flex-col overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
             >
-              {mattressModalModels.map((m) => {
-                const selected = m.slug === activeMattress.slug;
-                const v = matchMattressVariant(m, selectedSize) || m.variants[0];
-                const priceCents = v ? Math.round(v.priceRupees * 100) : 0;
-                return (
-                  <button
-                    key={m.slug}
-                    type="button"
-                    onClick={() => {
-                      setSelectedMattressSlug(m.slug);
-                      setMattressModalCategory(null);
-                    }}
-                    className={`group rounded-2xl border p-3.5 text-left transition-all cursor-pointer flex flex-col justify-between bg-white ${
-                      selected
-                        ? 'border-[#EA580C] ring-2 ring-[#EA580C]/30 shadow-[0_12px_26px_-12px_rgba(234,88,12,0.35)]'
-                        : 'border-[#E2CFA8] hover:border-[#143326] hover:shadow-md'
-                    }`}
-                  >
-                    <div>
-                      <div
-                        className={`relative aspect-[3/2] w-full rounded-xl overflow-hidden border border-[#E6DFD3] mb-3 ${
-                          m.imageUrl.includes('/dwc-') ? 'bg-white' : 'bg-[#F5EFE4]'
-                        }`}
-                      >
-                        <ResilientImage
-                          src={m.imageUrl}
-                          alt={m.name}
-                          className={`w-full h-full ${
-                            m.imageUrl.includes('/dwc-') ? 'object-contain' : 'object-cover'
-                          } group-hover:scale-[1.03] transition-transform duration-300`}
-                        />
-                        <span className="absolute top-2 left-2 px-2.5 py-0.5 rounded-full bg-[#143326]/90 text-[#F5C56B] font-mono text-[11px] font-bold shadow-xs">
-                          {m.thicknessLabel}
-                        </span>
-                      </div>
+              {/* Crisp Header Bar */}
+              <div className="px-5 py-3.5 bg-[#0B172A] text-white flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#65B32E]/20 border border-[#65B32E]/50 text-[#86EFAC] font-mono text-[10px] font-bold uppercase tracking-wider shrink-0">
+                    Dr. Well Care
+                  </span>
+                  <p className="text-xs sm:text-sm font-medium text-white/90 truncate">
+                    {mattressModalCategory} · {draftMattress.thicknessLabel} Profile
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close mattress configurator"
+                  onClick={() => setMattressModalCategory(null)}
+                  className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
 
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="font-serif text-base font-bold text-[#143326] leading-tight">
-                          {m.name}
-                        </p>
-                        <span className="text-[11px] font-medium text-[#57534E] shrink-0">
-                          {m.warrantyYears}-Yr Warranty
-                        </span>
-                      </div>
+              {/* Main 2-Column Dr. Well Care Product Layout */}
+              <div className="p-4 sm:p-7 overflow-y-auto bg-white">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+                  {/* LEFT COLUMN: Studio Viewport with Zoom Loupe + Arrows + Thumbnails */}
+                  <div className="lg:col-span-6 space-y-3">
+                    <div
+                      onMouseMove={(e) => {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const px = e.clientX - rect.left;
+                        const py = e.clientY - rect.top;
+                        setMattressZoomLens({
+                          xPct: Math.min(100, Math.max(0, (px / rect.width) * 100)),
+                          yPct: Math.min(100, Math.max(0, (py / rect.height) * 100)),
+                          px,
+                          py,
+                        });
+                      }}
+                      onMouseLeave={() => setMattressZoomLens(null)}
+                      className="relative aspect-[4/3] w-full rounded-2xl border border-[#E5E7EB] bg-white overflow-hidden shadow-xs cursor-crosshair"
+                    >
+                      <ResilientImage
+                        src={draftMattress.imageUrl}
+                        alt={draftMattress.name}
+                        className="w-full h-full object-contain p-2"
+                      />
 
-                      <p className="text-[11px] text-[#57534E] mt-1.5 line-clamp-2">{m.description}</p>
-                    </div>
-
-                    <div className="mt-3 pt-3 border-t border-[#EAE2D3] flex items-center justify-between gap-2">
-                      <div>
-                        <p className="text-[10px] uppercase tracking-wider text-[#78716C] font-semibold">
-                          {activeSizeMeta.label} Price
-                        </p>
-                        <p className="text-sm font-extrabold text-[#143326] tabular-nums">
-                          {formatCurrency(priceCents)}
-                        </p>
-                      </div>
-                      <span
-                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1 transition-colors ${
-                          selected
-                            ? 'bg-[#EA580C] text-white'
-                            : 'bg-[#143326] text-white group-hover:bg-[#1E4735]'
-                        }`}
-                      >
-                        {selected ? (
-                          <>
-                            <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>Added</span>
-                          </>
-                        ) : (
-                          <>
-                            <span>Add {m.thicknessLabel}</span>
-                            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                          </>
-                        )}
+                      <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#0F172A]/85 text-white text-[10px] font-bold uppercase tracking-wider">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#65B32E]" />
+                        Luxury
                       </span>
+
+                      <span className="hidden sm:flex absolute top-3 right-3 w-8 h-8 rounded-full bg-white/90 border border-[#E5E7EB] text-[#475569] items-center justify-center shadow-2xs pointer-events-none">
+                        <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </span>
+
+                      {mattressZoomLens && (
+                        <div
+                          aria-hidden="true"
+                          className="hidden sm:block pointer-events-none absolute z-20 w-40 h-40 rounded-2xl border-2 border-white shadow-[0_18px_45px_rgba(0,0,0,0.3)] bg-white bg-no-repeat"
+                          style={{
+                            left: `${mattressZoomLens.px}px`,
+                            top: `${mattressZoomLens.py}px`,
+                            transform: 'translate(-50%, -50%)',
+                            backgroundImage: `url("${draftMattress.imageUrl}")`,
+                            backgroundSize: '230%',
+                            backgroundPosition: `${mattressZoomLens.xPct}% ${mattressZoomLens.yPct}%`,
+                          }}
+                        />
+                      )}
+
+                      {mattressModalModels.length > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              cycleModel(-1);
+                            }}
+                            aria-label="Previous thickness model"
+                            className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/95 border border-[#E2E8F0] text-[#0F172A] shadow-sm flex items-center justify-center hover:bg-white cursor-pointer"
+                          >
+                            <ChevronLeft className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              cycleModel(1);
+                            }}
+                            aria-label="Next thickness model"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/95 border border-[#E2E8F0] text-[#0F172A] shadow-sm flex items-center justify-center hover:bg-white cursor-pointer"
+                          >
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+                        </>
+                      )}
                     </div>
-                  </button>
-                );
-              })}
+
+                    {/* Thickness Photo Thumbnails */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {mattressModalModels.map((m) => {
+                        const activeThumb = m.slug === draftMattress.slug;
+                        return (
+                          <button
+                            key={m.slug}
+                            type="button"
+                            onClick={() => {
+                              setDraftMattressSlug(m.slug);
+                              setMattressZoomLens(null);
+                            }}
+                            className={`relative w-18 h-14 rounded-xl overflow-hidden border-2 bg-white cursor-pointer transition-all ${
+                              activeThumb
+                                ? 'border-[#0284C7] ring-2 ring-[#0284C7]/25'
+                                : 'border-[#E2E8F0] opacity-75 hover:opacity-100'
+                            }`}
+                          >
+                            <ResilientImage
+                              src={m.imageUrl}
+                              alt={m.name}
+                              className="w-full h-full object-contain p-0.5"
+                            />
+                            <span className="absolute bottom-0.5 right-0.5 px-1 py-0.2 rounded bg-[#0B172A]/85 text-white font-mono text-[9px] font-bold">
+                              {m.thicknessLabel}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <p className="text-xs text-[#475569] leading-relaxed">
+                      {draftMattress.description}
+                    </p>
+
+                    {draftMattress.benefits && draftMattress.benefits.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {draftMattress.benefits.map((b) => (
+                          <span
+                            key={b}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F1F5F9] border border-[#E2E8F0] text-[11px] font-medium text-[#0F172A]"
+                          >
+                            <Check className="w-3 h-3 text-[#65B32E]" aria-hidden="true" />
+                            <span>{b}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* RIGHT COLUMN: Dr. Well Care Configurator & Warranty Shield */}
+                  <div className="lg:col-span-6 space-y-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                          <span className="px-2.5 py-0.5 rounded-full bg-[#0F172A] text-white font-bold uppercase tracking-wider text-[10px]">
+                            Best Seller
+                          </span>
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FEF9C3] text-[#854D0E] font-semibold">
+                            <Star className="w-3 h-3 fill-[#EAB308] text-[#EAB308]" aria-hidden="true" />
+                            {(draftMattress.ratingAvg ?? 4.8).toFixed(1)} ({draftMattress.ratingCount ?? 740} reviews)
+                          </span>
+                        </div>
+
+                        <h3 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight text-[#0F172A]">
+                          <span>{leadWord}</span>
+                          {tailWords && (
+                            <>
+                              {' '}
+                              <span className="bg-gradient-to-r from-[#0284C7] to-[#16A34A] bg-clip-text text-transparent">
+                                {tailWords}
+                              </span>
+                            </>
+                          )}{' '}
+                          <span className="text-base sm:text-lg font-bold text-[#64748B]">
+                            ({draftMattress.thicknessLabel})
+                          </span>
+                        </h3>
+
+                        <div className="flex flex-wrap items-baseline gap-2.5 pt-0.5">
+                          <span className="text-2xl sm:text-3xl font-extrabold text-[#16A34A] tabular-nums">
+                            {formatCurrency(Math.round(priceRupees * 100))}
+                          </span>
+                          {mrpRupees > priceRupees && (
+                            <span className="text-sm text-[#94A3B8] line-through tabular-nums">
+                              {formatCurrency(Math.round(mrpRupees * 100))}
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="text-[11px] text-[#475569] font-medium">
+                          Size: <strong className="text-[#0F172A]">{matchedVariant.dimensions}</strong> ({sqFt} sq.ft)
+                        </p>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                          {saveRupees > 0 && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#DCFCE7] border border-[#BBF7D0] text-[#15803D] text-[11px] font-bold">
+                              You save {formatCurrency(Math.round(saveRupees * 100))} ({savePct}% OFF)
+                            </span>
+                          )}
+                          <span className="px-2.5 py-0.5 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[#0369A1] text-[11px] font-semibold">
+                            Rate: ₹{ratePerSqFt}/Sq.Ft
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Vertical Official Warranty Shield Card */}
+                      <div className="rounded-2xl bg-[#0B172A] text-white px-3.5 py-3 text-center shrink-0 border border-[#1E293B] shadow-md min-w-[78px]">
+                        <ShieldCheck className="w-4 h-4 text-[#86EFAC] mx-auto mb-1" aria-hidden="true" />
+                        <p className="text-xl font-extrabold leading-none tabular-nums">
+                          {draftMattress.warrantyYears}
+                        </p>
+                        <p className="text-[9px] font-bold tracking-widest text-white/80 uppercase mt-0.5">
+                          Year
+                        </p>
+                        <span className="inline-block mt-1.5 px-2 py-0.5 rounded bg-[#65B32E] text-[#0B172A] text-[9px] font-extrabold uppercase tracking-wider">
+                          Warranty
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Select Size (Single / Double / Queen / King) */}
+                    <div className="space-y-2 pt-1">
+                      <p className="text-xs font-bold text-[#0F172A]">Select Size</p>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        {SIZE_CHOICES.map((sz) => {
+                          const mv = matchMattressVariant(draftMattress, sz.id) || draftMattress.variants[0];
+                          const isSz = draftMattressSize === sz.id;
+                          return (
+                            <button
+                              key={sz.id}
+                              type="button"
+                              onClick={() => setDraftMattressSize(sz.id)}
+                              className={`relative rounded-xl border p-2.5 text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                                isSz
+                                  ? 'border-2 border-[#0F172A] bg-white shadow-xs'
+                                  : 'border-[#E2E8F0] bg-[#F8FAFC] hover:border-[#94A3B8]'
+                              }`}
+                            >
+                              <div>
+                                <p className="text-xs font-bold text-[#0F172A]">{sz.label}</p>
+                                <p className="text-[11px] font-mono text-[#64748B]">
+                                  {mv?.dimensions || sz.dim}
+                                </p>
+                              </div>
+                              {isSz && (
+                                <Check className="w-4 h-4 text-[#0F172A] shrink-0" aria-hidden="true" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Select Thickness (Dynamic Category Thicknesses) */}
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2">
+                        <p className="text-xs font-bold text-[#0F172A]">Select Thickness</p>
+                        <span className="px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-[10px] font-bold uppercase tracking-wider">
+                          3D Engineered Profile
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                        {mattressModalModels.map((m) => {
+                          const isThick = m.slug === draftMattress.slug;
+                          const inchNum = (m.thicknessLabel || '').replace(/[^0-9.]/g, '') || m.thicknessLabel || '6';
+                          return (
+                            <button
+                              key={m.slug}
+                              type="button"
+                              onClick={() => {
+                                setDraftMattressSlug(m.slug);
+                                setMattressZoomLens(null);
+                              }}
+                              className={`relative rounded-xl border p-3 text-left transition-all cursor-pointer ${
+                                isThick
+                                  ? 'border-[#0284C7] bg-gradient-to-br from-[#0B172A] via-[#0E2439] to-[#0F2A2E] text-white shadow-md'
+                                  : 'border-[#E2E8F0] bg-white text-[#0F172A] hover:border-[#94A3B8]'
+                              }`}
+                            >
+                              {isThick && (
+                                <span className="absolute top-2 right-2 w-4 h-4 rounded-full bg-[#65B32E] text-[#0B172A] flex items-center justify-center">
+                                  <Check className="w-2.5 h-2.5 stroke-[3]" aria-hidden="true" />
+                                </span>
+                              )}
+                              <div className="flex items-baseline gap-1 mt-1">
+                                <span className="text-lg font-extrabold leading-none">{inchNum}</span>
+                                <span
+                                  className={`text-[10px] font-bold uppercase tracking-wider ${
+                                    isThick ? 'text-[#86EFAC]' : 'text-[#64748B]'
+                                  }`}
+                                >
+                                  Inch
+                                </span>
+                              </div>
+                              <p
+                                className={`text-[10px] mt-1 truncate ${
+                                  isThick ? 'text-white/75' : 'text-[#64748B]'
+                                }`}
+                              >
+                                {m.name.replace(/\s*\(Foam\)\s*/i, ' ')}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Select Fabric Color */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-[#475569]">
+                          Select Fabric Color: <strong className="text-[#0F172A]">{draftFabricColor}</strong>
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {([
+                          { id: 'Pure White', dot: 'bg-white border border-[#CBD5E1]' },
+                          { id: 'Royal Blue', dot: 'bg-[#2563EB]' },
+                          { id: 'Slate Gray', dot: 'bg-[#64748B]' },
+                        ] as const).map((fc) => {
+                          const activeColor = draftFabricColor === fc.id;
+                          return (
+                            <button
+                              key={fc.id}
+                              type="button"
+                              onClick={() => setDraftFabricColor(fc.id)}
+                              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-all cursor-pointer ${
+                                activeColor
+                                  ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-xs'
+                                  : 'bg-white text-[#334155] border-[#E2E8F0] hover:border-[#94A3B8]'
+                              }`}
+                            >
+                              <span className={`w-3 h-3 rounded-full ${fc.dot}`} aria-hidden="true" />
+                              <span>{fc.id}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Primary Green Combo Selection CTA */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedMattressSlug(draftMattress.slug);
+                        setSelectedSize(draftMattressSize);
+                        setMattressModalCategory(null);
+                      }}
+                      className="w-full h-12 rounded-xl bg-[#65B32E] hover:bg-[#579E25] text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-md transition-colors cursor-pointer"
+                    >
+                      <Check className="w-4 h-4" aria-hidden="true" />
+                      <span>
+                        Select {cleanTitle} ({draftMattress.thicknessLabel}) — {formatCurrency(Math.round(priceRupees * 100))}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </section>
   );
 }

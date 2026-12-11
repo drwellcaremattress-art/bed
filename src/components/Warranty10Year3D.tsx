@@ -5,9 +5,10 @@ import { motion, useReducedMotion } from 'motion/react';
 interface Warranty10Year3DProps {
   productName: string;
   woodSpecies?: string;
+  warrantyYears?: number;
 }
 
-const COVERAGE_PILLARS = [
+const COVERAGE_PILLARS_10 = [
   {
     icon: TreePine,
     title: 'Kiln-Seasoned Heartwood',
@@ -25,7 +26,32 @@ const COVERAGE_PILLARS = [
   },
 ];
 
-export function Warranty10Year3D({ productName, woodSpecies }: Warranty10Year3DProps) {
+const COVERAGE_PILLARS_5 = [
+  {
+    icon: TreePine,
+    title: '4"×4" PH Top & 4"×3" Legs',
+    detail: 'Heavy corner leg construction protected against structural splitting or loosening for 5 years.',
+  },
+  {
+    icon: Hammer,
+    title: 'PH Top & Joinery Lock',
+    detail: 'Precision-fitted rails and multi-bar support for rigid everyday frame stability.',
+  },
+  {
+    icon: Award,
+    title: '5-Year Guild Support',
+    detail: 'On-site structural inspection and joint servicing across Tamil Nadu for 5 years.',
+  },
+];
+
+export function Warranty10Year3D({
+  productName,
+  woodSpecies,
+  warrantyYears = 10,
+}: Warranty10Year3DProps) {
+  const isFiveYear = warrantyYears === 5;
+  const pillars = isFiveYear ? COVERAGE_PILLARS_5 : COVERAGE_PILLARS_10;
+  const yearLabel = isFiveYear ? '05' : '10';
   const shouldReduceMotion = useReducedMotion();
   const [tilt, setTilt] = useState({ rotateX: 0, rotateY: 0, glowX: 50, glowY: 50 });
 
@@ -133,13 +159,13 @@ export function Warranty10Year3D({ productName, woodSpecies }: Warranty10Year3DP
 
               <ShieldCheck className="w-6 h-6 text-[#F5C56B] mb-0.5 drop-shadow" aria-hidden="true" />
               <span className="font-sans text-6xl sm:text-[4.25rem] font-extrabold tracking-tight tabular-nums lining-nums leading-none bg-gradient-to-b from-[#FFF3C4] via-[#F5C56B] to-[#C2852C] bg-clip-text text-transparent drop-shadow-[0_4px_12px_rgba(212,161,74,0.4)]">
-                10
+                {warrantyYears}
               </span>
               <span className="mt-1 font-sans text-[11px] font-bold tracking-[0.22em] uppercase text-[#F5C56B]">
                 YEAR WARRANTY
               </span>
               <span className="mt-1.5 px-2.5 py-0.5 rounded-full bg-[#F5C56B]/15 border border-[#F5C56B]/40 font-sans text-[9px] font-semibold tracking-wider uppercase text-white/90">
-                Structural Seal
+                {isFiveYear ? 'Hybrid Leg Seal' : 'Structural Seal'}
               </span>
             </div>
 
@@ -175,17 +201,17 @@ export function Warranty10Year3D({ productName, woodSpecies }: Warranty10Year3DP
               Teak-In-Furnitures Heirloom Guarantee
             </p>
             <h2 className="font-serif text-2xl sm:text-3xl lg:text-[2.15rem] font-semibold text-white leading-tight">
-              10-Year Solid Timber Structural Warranty on {productName}
+              {warrantyYears}-Year {isFiveYear ? 'Hybrid Frame' : 'Solid Timber'} Structural Warranty on {productName}
             </h2>
             <p className="mt-2 text-xs sm:text-sm text-white/75 leading-relaxed max-w-2xl">
-              Every {woodSpecies || 'solid hardwood'} cot frame is backed by our written 10-year
-              Tamil Nadu Guild warranty covering timber joints, rails, corner legs, and structural
-              load integrity.
+              {isFiveYear
+                ? `Every ${productName} hybrid cot frame is backed by our written 5-year Tamil Nadu Guild warranty covering 4" × 4" PH top & 4" × 3" leg posts, side rails, and structural integrity.`
+                : `Every ${woodSpecies || 'solid hardwood'} cot frame is backed by our written 10-year Tamil Nadu Guild warranty covering timber joints, rails, corner legs, and structural load integrity.`}
             </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {COVERAGE_PILLARS.map((item) => {
+            {pillars.map((item) => {
               const Icon = item.icon;
               return (
                 <div
@@ -202,11 +228,11 @@ export function Warranty10Year3D({ productName, woodSpecies }: Warranty10Year3DP
             })}
           </div>
 
-          {/* Interactive 10-Year Timeline Bar */}
+          {/* Interactive Warranty Timeline Bar */}
           <div className="pt-1 space-y-1.5">
             <div className="flex items-center justify-between text-[11px] font-mono text-[#F5C56B]">
               <span>YEAR 01 · GUILD DELIVERY</span>
-              <span>YEAR 10 · STRUCTURAL PROMISE</span>
+              <span>YEAR {yearLabel} · STRUCTURAL PROMISE</span>
             </div>
             <div className="h-2 rounded-full bg-white/10 overflow-hidden p-0.5">
               <motion.div

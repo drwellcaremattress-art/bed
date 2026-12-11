@@ -29,8 +29,11 @@ const DEFAULT_COT_PHOTO =
 const DIMENSIONS_BY_SIZE: Record<BedSize, { dimensionsIn: string; weightLbs: number }> = {
   Single: { dimensionsIn: '36" W × 75" L × 40" H', weightLbs: 115 },
   Diwan: { dimensionsIn: '48" W × 75" L × 40" H', weightLbs: 145 },
+  Double: { dimensionsIn: '64" W × 37" D × 41" H (2-Seater)', weightLbs: 155 },
   Queen: { dimensionsIn: '60" W × 75" L × 40" H', weightLbs: 185 },
+  Triple: { dimensionsIn: '84" W × 37" D × 41" H (3-Seater)', weightLbs: 210 },
   King: { dimensionsIn: '72" W × 75" L × 40" H', weightLbs: 215 },
+  'Five Seater': { dimensionsIn: '122" W × 37" D × 41" H (5-Seater)', weightLbs: 325 },
   'Super King': { dimensionsIn: '78" W × 84" L × 44" H', weightLbs: 245 },
 };
 
@@ -695,8 +698,11 @@ export function AddBedModal({ isOpen, editProduct, onClose, onCreate, onUpdate }
                         >
                           <option value="Single">Single</option>
                           <option value="Diwan">Double (Diwan)</option>
+                          <option value="Double">Double (2-Seater)</option>
                           <option value="Queen">Queen</option>
+                          <option value="Triple">Triple (3-Seater)</option>
                           <option value="King">King</option>
+                          <option value="Five Seater">Five Seater (5-Seater)</option>
                           <option value="Super King">Super King</option>
                         </select>
                       </div>

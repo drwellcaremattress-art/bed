@@ -22,9 +22,9 @@ import {
   resolveSuggestedMattresses,
 } from '../src/lib/mattresses.ts';
 import type { MattressProduct } from '../src/types/inventory.ts';
-import { EXTRA_ORIGINAL_COT_PRODUCTS, RECLINER_PRODUCTS, UPHOLSTERY_PRODUCTS } from '../src/data/seedCatalog.ts';
+import { EXTRA_ORIGINAL_COT_PRODUCTS, HYBRID_SHOWCASE_PRODUCTS, RECLINER_PRODUCTS, SEED_PRODUCTS, SOLID_ORIGINAL_COT_PRODUCTS, UPHOLSTERY_PRODUCTS } from '../src/data/seedCatalog.ts';
 import { normalizeBedCollection } from '../src/types/inventory.ts';
-import { collectProductPhotos, promotePrimaryImage } from '../src/lib/woodPricing.ts';
+import { collectProductPhotos, computeHybridLegPriceCents, promotePrimaryImage } from '../src/lib/woodPricing.ts';
 
 test('placeOrderRecord deducts stock, logs movement, and applies delivery threshold', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alder-store-'));
@@ -449,8 +449,8 @@ test('seven original-folder cots each have two distinct images and promotePrimar
   assert.deepEqual(swapped.galleryImages, ['/a.jpg', '/c.jpg']);
 });
 
-test('LOCAL_MATTRESS_CATALOG includes 13 requested thicknesses across 6 categories with Single, Double, Queen & King sizes', () => {
-  assert.equal(LOCAL_MATTRESS_CATALOG.length, 13);
+test('LOCAL_MATTRESS_CATALOG includes 10 thicknesses across 5 categories with Single, Double, Queen & King sizes', () => {
+  assert.equal(LOCAL_MATTRESS_CATALOG.length, 10);
   assert.deepEqual(
     Array.from(new Set(LOCAL_MATTRESS_CATALOG.map((m) => m.category))),
     MATTRESS_CATEGORIES
@@ -467,12 +467,113 @@ test('LOCAL_MATTRESS_CATALOG includes 13 requested thicknesses across 6 categori
 
 test('UPHOLSTERY_PRODUCTS and RECLINER_PRODUCTS wire all collections cleanly', () => {
   assert.equal(UPHOLSTERY_PRODUCTS.length, 3);
-  assert.equal(RECLINER_PRODUCTS.length, 3);
+  assert.equal(RECLINER_PRODUCTS.length, 1);
   assert.equal(normalizeBedCollection('Upholstery Cot'), 'Upholstery Cot');
   assert.equal(normalizeBedCollection('Upholstery Sofa'), 'Upholstery Sofa');
   assert.equal(normalizeBedCollection('Recliner'), 'Recliner');
   assert.equal(normalizeBedCollection('Platform'), 'Solid');
   assert.equal(UPHOLSTERY_PRODUCTS.filter((p) => p.collection === 'Upholstery Cot').length, 2);
   assert.equal(UPHOLSTERY_PRODUCTS.filter((p) => p.collection === 'Upholstery Sofa').length, 1);
-  assert.equal(RECLINER_PRODUCTS.filter((p) => p.collection === 'Recliner').length, 3);
+  assert.equal(RECLINER_PRODUCTS.filter((p) => p.collection === 'Recliner').length, 1);
+  assert.deepEqual(
+    RECLINER_PRODUCTS[0].variants.map((v) => v.sizeLabel),
+    ['Single', 'Double', 'Triple', 'Five Seater']
+  );
+});
+
+test('Hybrid leg pricing (5-Yr warranty) and Solid cot pricing resolve accurately on products & orders', () => {
+  assert.equal(computeHybridLegPriceCents('Single', '4x4 Leg (PH Top)'), 1550000);
+  assert.equal(computeHybridLegPriceCents('Diwan', '4x4 Leg (PH Top)'), 1850000);
+  assert.equal(computeHybridLegPriceCents('Queen', '4x4 Leg (PH Top)'), 1950000);
+  assert.equal(computeHybridLegPriceCents('King', '4x4 Leg (PH Top)'), 2200000);
+  assert.equal(computeHybridLegPriceCents('Single', '4x3 Leg'), 1300000);
+  assert.equal(computeHybridLegPriceCents('Diwan', '4x3 Leg'), 1600000);
+  assert.equal(computeHybridLegPriceCents('Queen', '4x3 Leg'), 1750000);
+  assert.equal(computeHybridLegPriceCents('King', '4x3 Leg'), 2100000);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alder-cot-pricing-'));
+  const store = loadStore(path.join(tmpDir, 'store.json'));
+  const hybridCot = store.products.find((p) => normalizeBedCollection(p.collection) === 'Hybrid');
+  const solidCot = store.products.find((p) => normalizeBedCollection(p.collection) === 'Solid');
+  assert.ok(hybridCot && solidCot, 'Seed store should include Hybrid and Solid cots');
+
+  const hKing = hybridCot.variants.find((v) => v.sizeLabel === 'King');
+  const sQueen = solidCot.variants.find((v) => v.sizeLabel === 'Queen');
+  assert.ok(hKing && sQueen);
+
+  const hybridOrder = placeOrderRecord(store, {
+    customerName: 'Arun Kumar',
+    customerEmail: 'arun@example.com',
+    customerPhone: '9876543210',
+    shippingAddress: 'Surapet, Chennai',
+    postalCode: '600066',
+    paymentMethod: 'UPI',
+    items: [{ variantId: hKing.id, quantity: 1, legChoice: '4x4 Leg (PH Top)' }],
+  });
+  assert.equal(hybridOrder.items[0].unitPriceCents, 2200000);
+  assert.equal(hybridOrder.items[0].legChoice, '4x4 Leg (PH Top)');
+
+  assert.equal(sQueen.priceCents, 2100000);
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+test('HYBRID_SHOWCASE_PRODUCTS wire both uploaded Hybrid cot models cleanly into SEED_PRODUCTS', () => {
+  assert.equal(HYBRID_SHOWCASE_PRODUCTS.length, 2);
+  for (const prod of HYBRID_SHOWCASE_PRODUCTS) {
+    assert.equal(normalizeBedCollection(prod.collection), 'Hybrid');
+    assert.ok(prod.imageUrl.startsWith('/images/hybrid/'));
+    assert.ok(SEED_PRODUCTS.some((s) => s.id === prod.id));
+    const single = prod.variants.find((v) => v.sizeLabel === 'Single');
+    const king = prod.variants.find((v) => v.sizeLabel === 'King');
+    assert.equal(single?.priceCents, 1300000);
+    assert.equal(king?.priceCents, 2100000);
+  }
+});
+
+test('SOLID_ORIGINAL_COT_PRODUCTS cover remaining original folder photos with Solid Wood pricing', () => {
+  assert.equal(SOLID_ORIGINAL_COT_PRODUCTS.length, 5);
+  for (const prod of SOLID_ORIGINAL_COT_PRODUCTS) {
+    assert.equal(normalizeBedCollection(prod.collection), 'Solid');
+    assert.ok(prod.imageUrl.startsWith('/src/assets/images/original/'));
+    assert.ok(SEED_PRODUCTS.some((s) => s.id === prod.id));
+    const single = prod.variants.find((v) => v.sizeLabel === 'Single');
+    const diwan = prod.variants.find((v) => v.sizeLabel === 'Diwan');
+    const queen = prod.variants.find((v) => v.sizeLabel === 'Queen');
+    const king = prod.variants.find((v) => v.sizeLabel === 'King');
+    assert.equal(single?.priceCents, 1400000);
+    assert.equal(diwan?.priceCents, 1900000);
+    assert.equal(queen?.priceCents, 2100000);
+    assert.equal(king?.priceCents, 2400000);
+  }
+  const originalDirFiles = fs.readdirSync(path.resolve(process.cwd(), 'src/assets/images/original'));
+  const usedUrls = new Set(
+    SEED_PRODUCTS.flatMap((p) => [p.imageUrl, ...(p.galleryImages ?? [])]).map((u) =>
+      decodeURIComponent(u)
+    )
+  );
+  for (const file of originalDirFiles) {
+    assert.ok(
+      usedUrls.has(`/src/assets/images/original/${file}`),
+      `Expected original folder image ${file} to be wired into SEED_PRODUCTS`
+    );
+  }
+});
+
+test('Upholstery Sofa orders preserve selected White, Blue, or Grey colour choice', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alder-sofa-color-'));
+  const store = loadStore(path.join(tmpDir, 'store.json'));
+  const sofa = store.products.find((p) => normalizeBedCollection(p.collection) === 'Upholstery Sofa');
+  assert.ok(sofa && sofa.variants[0]);
+  const order = placeOrderRecord(store, {
+    customerName: 'Divya',
+    customerEmail: 'divya@example.com',
+    customerPhone: '9876543210',
+    shippingAddress: 'Anna Nagar, Chennai',
+    postalCode: '600040',
+    paymentMethod: 'UPI',
+    items: [{ variantId: sofa.variants[0].id, quantity: 1, colorChoice: 'Blue' }],
+  });
+  assert.equal(order.items[0].colorChoice, 'Blue');
+  assert.equal(order.items[0].specsLabel, 'Colour: Blue');
+  fs.rmSync(tmpDir, { recursive: true, force: true });
 });

@@ -24,6 +24,7 @@ export function ProductCard({
   const minP = Math.min(...product.variants.map((v) => v.priceCents));
   const collection = normalizeBedCollection(product.collection);
   const isRecliner = collection === 'Recliner';
+  const isHybrid = collection === 'Hybrid';
   const isUpholstery = collection === 'Upholstery Cot' || collection === 'Upholstery Sofa';
   const isTeak = product.woodSpecies.toLowerCase().includes('teak');
   const eyebrowLabel = isRecliner
@@ -32,9 +33,11 @@ export function ProductCard({
       ? 'Upholstery Sofa'
       : collection === 'Upholstery Cot'
         ? 'Upholstery Cot'
-        : isTeak
-          ? 'Solid Teak Wood'
-          : 'Solid Mahogany Wood';
+        : isHybrid
+          ? 'Hybrid Wood'
+          : isTeak
+            ? 'Solid Teak Wood'
+            : 'Solid Mahogany Wood';
   const rating = getProductRatingStats(product.id);
 
   const fade = shouldReduceMotion
@@ -127,8 +130,12 @@ export function ProductCard({
               <TreePine className="w-3.5 h-3.5 text-[#143326]" aria-hidden="true" />
             </span>
             <div>
-              <p className="text-[11px] font-bold text-[#18181B] leading-tight">100%</p>
-              <p className="text-[10px] text-[#57534E] leading-tight">Solid Wood</p>
+              <p className="text-[11px] font-bold text-[#18181B] leading-tight">
+                {isHybrid ? '5-Yr' : '100%'}
+              </p>
+              <p className="text-[10px] text-[#57534E] leading-tight">
+                {isHybrid ? 'Warranty' : 'Solid Wood'}
+              </p>
             </div>
           </div>
           <div className="flex items-center gap-2 px-1.5 justify-center">
@@ -150,10 +157,10 @@ export function ProductCard({
             </span>
             <div>
               <p className="text-[11px] font-bold text-[#18181B] leading-tight whitespace-nowrap">
-                {isRecliner ? 'Zero' : collection === 'Upholstery Sofa' ? '2 / 3' : 'Center'}
+                {isRecliner ? 'Zero' : collection === 'Upholstery Sofa' ? '2 / 3' : isHybrid ? '4×4 / 4×3' : 'Center'}
               </p>
               <p className="text-[10px] text-[#57534E] leading-tight whitespace-nowrap">
-                {isRecliner ? 'Gravity Lounge' : collection === 'Upholstery Sofa' ? 'Seater' : 'Support Bar'}
+                {isRecliner ? 'Gravity Lounge' : collection === 'Upholstery Sofa' ? 'Seater' : isHybrid ? 'Leg Build' : 'Support Bar'}
               </p>
             </div>
           </div>

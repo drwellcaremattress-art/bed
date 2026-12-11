@@ -15,7 +15,6 @@ import {
   Wrench,
 } from 'lucide-react';
 import { ResilientImage } from './ResilientImage.tsx';
-import { CotAnatomySection } from './CotAnatomySection.tsx';
 import { CotMattressComboSection } from './CotMattressComboSection.tsx';
 import { OrangeRibbonBackdrop } from './OrangeRibbonBackdrop.tsx';
 import { ReclinerSection } from './ReclinerSection.tsx';
@@ -310,6 +309,7 @@ interface HomePageProps {
     size: BedSize;
     woodChoice?: import('../types/inventory.ts').WoodChoice;
     platformChoice?: import('../types/inventory.ts').PlatformChoice;
+    legChoice?: import('../types/inventory.ts').HybridLegChoice;
   }) => void;
 }
 
@@ -755,9 +755,6 @@ export function HomePage({
           </div>
         </section>
       )}
-
-      {/* ── COT ANATOMY & STRUCTURAL SPECS ──────────────────── */}
-      <CotAnatomySection onExploreCollection={onNavigateProducts} />
 
       {/* ── CRAFT SPLIT ──────────────────────────────────────── */}
       {/* <section className="bg-[#F3F2EE]">
