@@ -4,8 +4,10 @@ import {
   Armchair,
   ArrowRight,
   BedDouble,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Gem,
   Layers,
   Leaf,
@@ -219,9 +221,18 @@ export function HomePage({
   const [heroIdx, setHeroIdx] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
   const [offers, setOffers] = useState<SiteOffersConfig | null>(null);
+  const [touchStartX, setTouchStartX] = useState<number | null>(null);
+  const [mobileOfferExpanded, setMobileOfferExpanded] = useState(true);
 
   useEffect(() => {
     void storeApi.getOffers().then(setOffers);
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setMobileOfferExpanded(false);
+    }, 3600);
+    return () => window.clearTimeout(timer);
   }, []);
 
   useEffect(() => {
@@ -249,7 +260,15 @@ export function HomePage({
         aria-label="Featured Collections Slider"
         onMouseEnter={() => setHeroPaused(true)}
         onMouseLeave={() => setHeroPaused(false)}
-        className="relative w-full lg:h-[calc(100svh-4rem)] flex flex-col justify-between overflow-hidden bg-[#19110C]"
+        onTouchStart={(e) => setTouchStartX(e.touches[0]?.clientX ?? null)}
+        onTouchEnd={(e) => {
+          if (touchStartX === null) return;
+          const deltaX = (e.changedTouches[0]?.clientX ?? touchStartX) - touchStartX;
+          setTouchStartX(null);
+          if (deltaX < -40) nextSlide();
+          else if (deltaX > 40) prevSlide();
+        }}
+        className="relative w-full lg:h-[calc(100svh-4rem)] flex flex-col justify-between overflow-hidden bg-gradient-to-b from-[#FBF7F0] via-[#F4EBDC] to-[#EBDAC3] lg:bg-none lg:bg-[#19110C]"
       >
         {/* Desktop Full-Bleed Architectural Room Slides */}
         <div className="hidden lg:block absolute inset-0">
@@ -277,15 +296,196 @@ export function HomePage({
           />
         </div>
 
-        {/* Mobile Subtle Warm Plaster/Wood Wall Gradient behind Top Copy */}
+        {/* MOBILE SUNLIT CREAM WALL DECOR + WARM GLOW (BELOW LG ONLY) */}
         <div
           aria-hidden="true"
-          className={`lg:hidden pointer-events-none absolute inset-x-0 top-0 h-72 z-0 ${
-            isEmeraldSlide
-              ? 'bg-gradient-to-b from-[#0E241B] via-[#172820] to-[#19110C]'
-              : 'bg-gradient-to-b from-[#2A1A11] via-[#22150E] to-[#19110C]'
-          }`}
-        />
+          className="lg:hidden pointer-events-none absolute inset-0 z-0 overflow-hidden"
+        >
+          <div className="absolute -top-12 right-4 w-56 h-56 rounded-full bg-[#FDE68A]/35 blur-3xl" />
+          <svg
+            viewBox="0 0 120 120"
+            className="absolute -top-2 -left-2 w-24 h-24 text-[#2F5233]/30"
+            fill="currentColor"
+          >
+            <path d="M12 6 C26 10 34 22 30 34 C18 32 10 20 12 6 Z M38 14 C50 14 58 22 56 34 C44 34 36 26 38 14 Z M8 36 C22 36 32 46 28 58 C16 56 8 48 8 36 Z M36 42 C48 40 58 48 56 60 C44 60 36 52 36 42 Z" />
+          </svg>
+        </div>
+
+        {/* MOBILE SUNLIT POSTER SLIDER (MATCHES HANGING BANNER DESIGN ACROSS ALL 4 SLIDES) */}
+        <div className="lg:hidden relative z-10 w-full flex flex-col">
+          {/* 1. Top-Centered Animated Hanging Offer Ribbon (Auto-tucks into Arrow Pill after landing) */}
+          {offers?.bannerActive !== false && (
+            <div className="px-4 flex flex-col items-center">
+              <AnimatePresence mode="wait">
+                {mobileOfferExpanded ? (
+                  <motion.div
+                    key="mobile-offer-open"
+                    initial={shouldReduceMotion ? false : { opacity: 0, height: 0, y: -18 }}
+                    animate={{ opacity: 1, height: 'auto', y: 0 }}
+                    exit={shouldReduceMotion ? undefined : { opacity: 0, height: 0, y: -18 }}
+                    transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
+                    className="overflow-hidden flex flex-col items-center pb-1"
+                  >
+                    <HeroOfferCard
+                      variant="hanging"
+                      isEmerald
+                      offerSub={activeSlide.offerSub}
+                      offers={offers}
+                      reducedMotion={Boolean(shouldReduceMotion)}
+                      onClick={() =>
+                        document.getElementById('combo-builder')?.scrollIntoView({ behavior: 'smooth' })
+                      }
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setMobileOfferExpanded(false)}
+                      aria-label="Hide offer banner"
+                      className="-mt-2.5 relative z-10 w-8 h-5 rounded-b-xl border-x-[2px] border-b-[2px] border-[#E4BA5E] bg-[#0B3927] text-[#F6D888] flex items-center justify-center shadow-md cursor-pointer"
+                    >
+                      <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </motion.div>
+                ) : (
+                  <motion.button
+                    key="mobile-offer-arrow"
+                    type="button"
+                    onClick={() => setMobileOfferExpanded(true)}
+                    aria-label="Show offer banner"
+                    initial={shouldReduceMotion ? false : { opacity: 0, y: -10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={shouldReduceMotion ? undefined : { opacity: 0, y: -10 }}
+                    transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                    className="w-12 h-7 rounded-b-2xl border-x-[2px] border-b-[2px] border-[#E4BA5E] bg-gradient-to-b from-[#0E4A33] to-[#072419] text-[#F6D888] shadow-[0_8px_18px_rgba(14,48,34,0.3)] flex items-center justify-center cursor-pointer"
+                  >
+                    <motion.span
+                      animate={shouldReduceMotion ? undefined : { y: [0, 2.5, 0] }}
+                      transition={
+                        shouldReduceMotion
+                          ? undefined
+                          : { duration: 1.4, repeat: Infinity, ease: 'easeInOut' }
+                      }
+                      className="inline-flex"
+                    >
+                      <ChevronDown className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+                    </motion.span>
+                  </motion.button>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
+
+          {/* 2. Centered Sunlit Editorial Headline */}
+          <div className="px-4 pt-3 pb-2 text-center">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={`mob-copy-${activeSlide.id}`}
+                initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={shouldReduceMotion ? undefined : { opacity: 0, y: -6 }}
+                transition={{ duration: 0.3, ease: 'easeOut' as import('motion/react').Easing }}
+                className="flex flex-col items-center"
+              >
+                <p className="w-full max-w-[335px] inline-flex items-center justify-center gap-2.5 text-[10px] font-bold tracking-[0.2em] text-[#2B1F16] uppercase mb-1">
+                  <span className="flex-1 max-w-[42px] h-px bg-[#8A6D4B]/55" aria-hidden="true" />
+                  <span className="shrink-0">{activeSlide.eyebrow}</span>
+                  <span className="flex-1 max-w-[42px] h-px bg-[#8A6D4B]/55" aria-hidden="true" />
+                </p>
+
+                <h1 className="font-['Playfair_Display',Georgia,serif] text-[2.2rem] sm:text-[2.6rem] font-bold text-[#0E3022] leading-[1.03] tracking-tight">
+                  {activeSlide.titleTop}
+                  <span className="block italic font-semibold text-[#C46617] text-[1.45rem] sm:text-[1.85rem] mt-0.5">
+                    {activeSlide.titleBottom}
+                  </span>
+                </h1>
+
+                {/* Delicate Flowing Caramel Swoosh */}
+                <svg
+                  viewBox="0 0 180 14"
+                  className="w-44 h-3 text-[#B67028] mt-1"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path d="M8 10 Q85 1 172 5 Q86 6 12 12 Z" fill="currentColor" />
+                </svg>
+              </motion.div>
+            </AnimatePresence>
+          </div>
+
+          {/* 3. Unobstructed Full Room Photo Stage + Bottom Floor Pagination + Emerald Gold Wave */}
+          <div className="relative w-full h-[250px] sm:h-[300px] overflow-hidden">
+            {HERO_SLIDES.map((slide, idx) => (
+              <div
+                key={`mob-stage-${slide.id}`}
+                className={`absolute inset-0 transition-opacity duration-500 ${
+                  idx === heroIdx ? 'opacity-100 z-0' : 'opacity-0 pointer-events-none -z-10'
+                }`}
+              >
+                <ResilientImage
+                  src={slide.image}
+                  alt={slide.alt}
+                  className="w-full h-full object-cover object-center"
+                />
+              </div>
+            ))}
+            {/* Warm sunlit ivory top melt seamlessly connecting wall to room photo */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-[#F4EBDC] via-[#F4EBDC]/45 to-transparent z-[1]"
+            />
+
+            {/* Floating Pagination Bar over Floor (< ● ○ ○ ○ >) */}
+            <div className="absolute inset-x-0 bottom-7 z-20 flex items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={prevSlide}
+                aria-label="Previous hero slide"
+                className="w-7 h-7 rounded-full bg-white/90 text-[#1F1812] shadow-md flex items-center justify-center cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <div className="px-3 py-1.5 rounded-full bg-[#FAF6EE]/80 backdrop-blur-xs shadow-sm flex items-center justify-center gap-2">
+                {HERO_SLIDES.map((s, idx) => (
+                  <button
+                    key={`mob-dot-${s.id}`}
+                    type="button"
+                    aria-label={`Go to ${s.tabLabel}`}
+                    onClick={() => setHeroIdx(idx)}
+                    className={`w-2 h-2 rounded-full transition-all cursor-pointer ${
+                      idx === heroIdx ? 'bg-[#EA580C] scale-110' : 'bg-[#BDB5AA]'
+                    }`}
+                  />
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={nextSlide}
+                aria-label="Next hero slide"
+                className="w-7 h-7 rounded-full bg-white/90 text-[#1F1812] shadow-md flex items-center justify-center cursor-pointer"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* Sculpted Bottom Emerald & Gold Curved Wave Accent */}
+            <svg
+              viewBox="0 0 400 32"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 w-full h-7 z-10"
+            >
+              <path
+                d="M0,4 Q115,28 245,22 T400,14 L400,32 L0,32 Z"
+                fill="#0D3626"
+              />
+              <path
+                d="M0,4 Q115,28 245,22 T400,14"
+                fill="none"
+                stroke="#E4B85B"
+                strokeWidth="3"
+              />
+            </svg>
+          </div>
+        </div>
 
         {/* Desktop Left / Right Subtle Arrow Controls */}
         <button
@@ -305,8 +505,8 @@ export function HomePage({
           <ChevronRight className="w-5 h-5" />
         </button>
 
-        {/* Main Hero Copy Row + Desktop Right Offer Card */}
-        <div className="relative z-10 lg:flex-1 w-full max-w-[1440px] mx-auto px-5 sm:px-14 lg:px-20 pt-5 sm:pt-8 pb-3 lg:pb-4 flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4 lg:gap-6">
+        {/* DESKTOP Main Hero Copy Row + Right Offer Card */}
+        <div className="hidden lg:flex relative z-10 lg:flex-1 w-full max-w-[1440px] mx-auto px-5 sm:px-14 lg:px-20 pt-5 sm:pt-8 pb-3 lg:pb-4 flex-col lg:flex-row lg:items-start lg:justify-between gap-4 lg:gap-6">
           {/* COPY BLOCK (Centered top on mobile, left editorial on desktop) */}
           <AnimatePresence mode="wait">
             <motion.div
@@ -413,88 +613,10 @@ export function HomePage({
           )}
         </div>
 
-        {/* MOBILE DEDICATED IMAGE STAGE + COMPACT RIGHT OFFER BADGE + LEFT/RIGHT ARROWS */}
-        <div className="lg:hidden relative z-10 w-full mt-1">
-          <div className="relative h-[250px] sm:h-[310px] w-full overflow-hidden">
-            {HERO_SLIDES.map((slide, idx) => (
-              <div
-                key={`mob-${slide.id}`}
-                className={`absolute inset-0 transition-opacity duration-500 ${
-                  idx === heroIdx ? 'opacity-100 z-0' : 'opacity-0 pointer-events-none -z-10'
-                }`}
-              >
-                <ResilientImage
-                  src={slide.image}
-                  alt={slide.alt}
-                  className="w-full h-full object-cover object-[72%_bottom]"
-                />
-              </div>
-            ))}
-            {/* Seamless top & bottom edge melts into text backdrop and slide bar */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-0 h-12 bg-gradient-to-b from-[#19110C] to-transparent z-[1]"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#19110C] via-[#19110C]/45 to-transparent z-[1]"
-            />
-
-            {/* Compact Sculpted Floating Offer Card on Top-Right above Bed */}
-            {offers?.bannerActive !== false && (
-              <div className="absolute right-3 top-1 z-20">
-                <HeroOfferCard
-                  compact
-                  isEmerald={isEmeraldSlide}
-                  offerSub={activeSlide.offerSub}
-                  offers={offers}
-                  reducedMotion={Boolean(shouldReduceMotion)}
-                  onClick={() =>
-                    document.getElementById('combo-builder')?.scrollIntoView({ behavior: 'smooth' })
-                  }
-                />
-              </div>
-            )}
-
-            {/* Mobile Left / Right Circular Slider Arrows */}
-            <button
-              type="button"
-              onClick={prevSlide}
-              aria-label="Previous hero slide"
-              className="absolute left-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/50 text-white border border-white/25 flex items-center justify-center backdrop-blur-xs cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={nextSlide}
-              aria-label="Next hero slide"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/50 text-white border border-white/25 flex items-center justify-center backdrop-blur-xs cursor-pointer"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* SLIDE DOTS + SINGLE-ROW SLIDE SWITCHER PILLS + BOTTOM FEATURE BAR */}
-        <div className="relative z-10 bg-gradient-to-t from-[#120C08] via-[#19110C]/90 to-transparent lg:bg-none pt-2 lg:pt-0">
-          {/* Mobile Pagination Dots */}
-          <div className="flex items-center justify-center gap-1.5 pb-2.5 lg:hidden">
-            {HERO_SLIDES.map((s, idx) => (
-              <button
-                key={`dot-${s.id}`}
-                type="button"
-                aria-label={`Go to ${s.tabLabel}`}
-                onClick={() => setHeroIdx(idx)}
-                className={`h-2 rounded-full transition-all cursor-pointer ${
-                  idx === heroIdx ? 'w-5 bg-[#EA580C]' : 'w-2 bg-white/45'
-                }`}
-              />
-            ))}
-          </div>
-
+        {/* DESKTOP SLIDE SWITCHER PILLS + BOTTOM FEATURE BAR */}
+        <div className="hidden lg:block relative z-10 bg-gradient-to-t from-[#120C08] via-[#19110C]/90 to-transparent lg:bg-none pt-2 lg:pt-0">
           {/* Single-Row Slide Switcher Pills */}
-          <div className="flex items-center justify-start sm:justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 pb-3 overflow-x-auto scrollbar-none">
+          <div className="flex items-center justify-center gap-2 px-4 pb-3 overflow-x-auto scrollbar-none">
             {HERO_SLIDES.map((s, idx) => {
               const active = idx === heroIdx;
               return (
@@ -514,7 +636,7 @@ export function HomePage({
             })}
           </div>
 
-          <div className="hidden sm:block w-full bg-black/45 backdrop-blur-md border-t border-white/15">
+          <div className="w-full bg-black/45 backdrop-blur-md border-t border-white/15">
             <div
               className={`max-w-4xl mx-auto px-4 py-3 grid ${
                 activeSlide.features.length === 4 ? 'grid-cols-4' : 'grid-cols-3'

@@ -29,6 +29,7 @@ import { formatCurrency } from '../lib/storeApi.ts';
 import {
   collectProductPhotos,
   computeHybridLegPriceCents,
+  computeHybridLegPriceRangeText,
   computeProductVariantPriceCents,
   computeWoodPlatformPriceCents,
   defaultWoodForProduct,
@@ -229,7 +230,12 @@ export function CotMattressComboSection({
   const matchingCotVariant = exactCotVariantMatch || activeCot.variants[0];
 
   const cotPriceCents = isHybridActiveCot
-    ? computeHybridLegPriceCents(selectedSize, selectedLeg, exactCotVariantMatch?.priceCents)
+    ? computeHybridLegPriceCents(
+        selectedSize,
+        selectedLeg,
+        exactCotVariantMatch?.priceCents,
+        activeCot
+      )
     : exactCotVariantMatch
       ? isSolidActiveCot
         ? computeProductVariantPriceCents(
@@ -730,7 +736,8 @@ export function CotMattressComboSection({
                   ? computeHybridLegPriceCents(
                       draftVariant?.sizeLabel || selectedSize,
                       draftLeg,
-                      draftVariant?.priceCents
+                      draftVariant?.priceCents,
+                      inspectedCot
                     )
                   : draftVariant
                     ? isDraftSolid
@@ -1037,9 +1044,7 @@ export function CotMattressComboSection({
                                           active ? 'text-[#F5C56B]' : 'text-[#57534E]'
                                         }`}
                                       >
-                                        {leg === '4x4 Leg (PH Top)'
-                                          ? '₹15,500 – ₹22,000'
-                                          : '₹13,000 – ₹21,000'}
+                                        {computeHybridLegPriceRangeText(inspectedCot, leg)}
                                       </p>
                                     </div>
                                     {active && (
@@ -1078,7 +1083,8 @@ export function CotMattressComboSection({
                                 ? computeHybridLegPriceCents(
                                     variant.sizeLabel,
                                     draftLeg,
-                                    variant.priceCents
+                                    variant.priceCents,
+                                    inspectedCot
                                   )
                                 : isDraftSolid
                                   ? computeProductVariantPriceCents(

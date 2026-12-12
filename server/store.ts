@@ -123,6 +123,30 @@ export function saveStore(data: StoreData, storePath = getDefaultStorePath()): v
   fs.renameSync(tmpPath, storePath);
 }
 
+export function sanitizeHybridPricesMap(
+  raw: unknown
+): Partial<Record<BedSize, number>> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const allowed: BedSize[] = [
+    'Single',
+    'Diwan',
+    'Double',
+    'Queen',
+    'Triple',
+    'King',
+    'Five Seater',
+    'Super King',
+  ];
+  const out: Partial<Record<BedSize, number>> = {};
+  for (const key of allowed) {
+    const val = Number((raw as Record<string, unknown>)[key]);
+    if (Number.isFinite(val) && val > 0) {
+      out[key] = Math.max(10000, Math.min(100000000, Math.round(val)));
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 export function createProductRecord(store: StoreData, payload: CreateBedPayload): WoodBedProduct {
   const productId = `prod-${crypto.randomUUID().slice(0, 8)}`;
   const slug = `${payload.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${Date.now().toString(36)}`;
@@ -159,6 +183,12 @@ export function createProductRecord(store: StoreData, payload: CreateBedPayload)
       : {}),
     ...(payload.hybrid4x3ImageUrl?.trim()
       ? { hybrid4x3ImageUrl: payload.hybrid4x3ImageUrl.trim() }
+      : {}),
+    ...(sanitizeHybridPricesMap(payload.hybrid4x4PricesCents)
+      ? { hybrid4x4PricesCents: sanitizeHybridPricesMap(payload.hybrid4x4PricesCents) }
+      : {}),
+    ...(sanitizeHybridPricesMap(payload.hybrid4x3PricesCents)
+      ? { hybrid4x3PricesCents: sanitizeHybridPricesMap(payload.hybrid4x3PricesCents) }
       : {}),
     ...(payload.plywoodPlatformImageUrl?.trim()
       ? { plywoodPlatformImageUrl: payload.plywoodPlatformImageUrl.trim() }
@@ -258,6 +288,11 @@ export function updateProductImagesRecord(
   applyUrl('hybrid4x3ImageUrl');
   applyUrl('plywoodPlatformImageUrl');
   applyUrl('fullSolidWoodImageUrl');
+
+  const h4x4 = sanitizeHybridPricesMap(patch.hybrid4x4PricesCents);
+  if (h4x4) product.hybrid4x4PricesCents = h4x4;
+  const h4x3 = sanitizeHybridPricesMap(patch.hybrid4x3PricesCents);
+  if (h4x3) product.hybrid4x3PricesCents = h4x3;
 
   const applyList = (key: 'teakGalleryImages' | 'mahoganyGalleryImages' | 'galleryImages') => {
     if (Array.isArray(patch[key])) {
@@ -515,7 +550,12 @@ export function placeOrderRecord(store: StoreData, payload: PlaceOrderPayload): 
       woodChoice && platformChoice
         ? computeProductVariantPriceCents(found.product, found.variant, woodChoice, platformChoice)
         : legChoice
-          ? computeHybridLegPriceCents(found.variant.sizeLabel, legChoice, found.variant.priceCents)
+          ? computeHybridLegPriceCents(
+              found.variant.sizeLabel,
+              legChoice,
+              found.variant.priceCents,
+              found.product
+            )
           : found.variant.priceCents;
 
     resolved.push({

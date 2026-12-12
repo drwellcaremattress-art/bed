@@ -9,6 +9,7 @@ interface HeroOfferCardProps {
   offerSub: string;
   offers?: SiteOffersConfig | null;
   compact?: boolean;
+  variant?: 'card' | 'hanging';
   onClick?: () => void;
   reducedMotion?: boolean;
 }
@@ -18,6 +19,7 @@ export function HeroOfferCard({
   offerSub,
   offers,
   compact = false,
+  variant = 'card',
   onClick,
   reducedMotion = false,
 }: HeroOfferCardProps) {
@@ -51,6 +53,67 @@ export function HeroOfferCard({
     }
     onClick?.();
   };
+
+  if (variant === 'hanging') {
+    return (
+      <motion.button
+        type="button"
+        initial={reducedMotion ? false : { opacity: 0, y: -12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, ease: 'easeOut' as import('motion/react').Easing }}
+        onClick={handleCardClick}
+        className="relative mx-auto w-[238px] sm:w-[264px] drop-shadow-[0_14px_26px_rgba(14,48,34,0.28)] cursor-pointer text-center block"
+      >
+        <div className="relative rounded-b-[24px] overflow-hidden border-x-[2.5px] border-b-[2.5px] border-[#E4BA5E] bg-gradient-to-b from-[#0E4A33] via-[#0B3927] to-[#062418]">
+          {/* Top Emerald Offer Area */}
+          <div className="px-4 pt-2.5 pb-3">
+            <p className="inline-flex items-center justify-center gap-2 text-[10px] font-bold tracking-[0.2em] text-[#F8F3E8] uppercase">
+              <span className="w-6 h-px bg-[#E4BA5E]/65" aria-hidden="true" />
+              <span>{topLabel}</span>
+              <span className="w-6 h-px bg-[#E4BA5E]/65" aria-hidden="true" />
+            </p>
+            <div className="mt-0.5 flex items-center justify-center gap-2">
+              <svg viewBox="0 0 22 36" className="w-4 h-7 text-[#E8C56E]" fill="currentColor" aria-hidden="true">
+                <path d="M18 33 C10 26 7 15 12 4 C14 9 14 14 10 18 C15 16 17 22 15 26 C18 24 20 29 18 33 Z M9 10 C5 9 4 13 7 15 C4 16 3 20 7 22 C4 23 4 27 9 28 Z" />
+              </svg>
+              <div className="flex items-baseline gap-1">
+                <span className="font-['Playfair_Display',Georgia,serif] lining-nums text-[2.4rem] font-bold leading-none text-[#F6D888] tracking-tight">
+                  {percentText}
+                </span>
+                <span className="text-xs font-extrabold tracking-[0.14em] text-white uppercase">
+                  {bottomLabel}
+                </span>
+              </div>
+              <svg viewBox="0 0 22 36" className="w-4 h-7 text-[#E8C56E] -scale-x-100" fill="currentColor" aria-hidden="true">
+                <path d="M18 33 C10 26 7 15 12 4 C14 9 14 14 10 18 C15 16 17 22 15 26 C18 24 20 29 18 33 Z M9 10 C5 9 4 13 7 15 C4 16 3 20 7 22 C4 23 4 27 9 28 Z" />
+              </svg>
+            </div>
+          </div>
+
+          {/* Folded Warm Gold Banner */}
+          <div className="relative -mt-1 rounded-t-[18px] bg-gradient-to-b from-[#FFF5D4] via-[#F4CF7B] to-[#DDA242] border-t border-[#FFF9E6] px-3 py-2 shadow-[inset_0_2px_6px_rgba(255,255,255,0.65)]">
+            <p className="text-[12.5px] font-extrabold text-[#16271D] leading-tight tracking-tight">
+              <span className="text-[10px] tracking-[0.08em] uppercase mr-1">{extraPrefix}</span>
+              <span className="tabular-nums">{extraAmountText}</span>
+            </p>
+            <p className="text-[10px] font-semibold text-[#3C2B17] leading-tight mt-0.5 truncate">
+              {resolvedSub}
+            </p>
+            {showCoupon && (
+              <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-dashed border-[#0B2E20]/50 bg-[#0B2E20]/10 px-2 py-0.5 font-mono text-[8px] font-bold tracking-wider text-[#0B2E20] uppercase">
+                {copied ? (
+                  <Check className="w-2.5 h-2.5" aria-hidden="true" />
+                ) : (
+                  <Copy className="w-2.5 h-2.5" aria-hidden="true" />
+                )}
+                <span>{copied ? 'Copied!' : `Code: ${activeCoupon}`}</span>
+              </span>
+            )}
+          </div>
+        </div>
+      </motion.button>
+    );
+  }
 
   return (
     <motion.button

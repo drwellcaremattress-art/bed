@@ -25,7 +25,14 @@ import {
 import type { MattressProduct } from '../src/types/inventory.ts';
 import { EXTRA_ORIGINAL_COT_PRODUCTS, HYBRID_SHOWCASE_PRODUCTS, RECLINER_PRODUCTS, SEED_PRODUCTS, SOLID_ORIGINAL_COT_PRODUCTS, UPHOLSTERY_PRODUCTS } from '../src/data/seedCatalog.ts';
 import { normalizeBedCollection } from '../src/types/inventory.ts';
-import { collectProductPhotos, computeHybridLegPriceCents, promotePrimaryImage, resolveHybridLegImageUrl, resolveSolidPlatformImageUrl } from '../src/lib/woodPricing.ts';
+import {
+  collectProductPhotos,
+  computeHybridLegPriceCents,
+  computeHybridLegPriceRangeText,
+  promotePrimaryImage,
+  resolveHybridLegImageUrl,
+  resolveSolidPlatformImageUrl,
+} from '../src/lib/woodPricing.ts';
 
 test('placeOrderRecord deducts stock, logs movement, and applies delivery threshold', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alder-store-'));
@@ -970,6 +977,85 @@ test('Hybrid 4x4 vs 4x3 leg image resolver and Admin POST/PUT/DELETE product per
       couponOrder.totalCents,
       Math.max(0, couponOrder.subtotalCents - 500000 + couponOrder.deliveryCents)
     );
+
+    // Verify Admin Hybrid 4x4 & 4x3 custom prices persist and resolve everywhere
+    const hybCreate = await fetch(`${base}/api/products`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookie,
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({
+        name: 'Custom Price Hybrid Cot',
+        collection: 'Hybrid',
+        woodSpecies: 'Hybrid Timber & 18 mm PH Top',
+        imageUrl: '/images/hybrid/walnut-grid-shelf-cot.jpg',
+        hybrid4x4PricesCents: { Single: 1650000, King: 2450000 },
+        hybrid4x3PricesCents: { Single: 1400000, King: 2250000 },
+        variants: [
+          { sku: 'TN-HYB-CST-SG', sizeLabel: 'Single', priceCents: 1400000, stockQuantity: 4 },
+          { sku: 'TN-HYB-CST-KG', sizeLabel: 'King', priceCents: 2250000, stockQuantity: 4 },
+        ],
+      }),
+    });
+    assert.equal(hybCreate.status, 201);
+    const hybProd = (await hybCreate.json()) as {
+      id: string;
+      variants: Array<{ id: string; sizeLabel: 'Single' | 'King'; priceCents: number }>;
+      hybrid4x4PricesCents?: Record<string, number>;
+      hybrid4x3PricesCents?: Record<string, number>;
+    };
+    assert.equal(
+      computeHybridLegPriceCents('Single', '4x4 Leg (PH Top)', 1300000, hybProd),
+      1650000
+    );
+    assert.equal(computeHybridLegPriceCents('King', '4x3 Leg', 1300000, hybProd), 2250000);
+    assert.equal(
+      computeHybridLegPriceRangeText(hybProd, '4x4 Leg (PH Top)'),
+      '₹16,500 – ₹24,500'
+    );
+
+    const hybEdit = await fetch(`${base}/api/products/${hybProd.id}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookie,
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({
+        hybrid4x4PricesCents: { Single: 1700000, King: 2500000 },
+        hybrid4x3PricesCents: { Single: 1350000, King: 2150000 },
+      }),
+    });
+    assert.equal(hybEdit.status, 200);
+    const hybEdited = (await hybEdit.json()) as typeof hybProd;
+    assert.equal(
+      computeHybridLegPriceRangeText(hybEdited, '4x3 Leg'),
+      '₹13,500 – ₹21,500'
+    );
+
+    const hybOrderRes = await fetch(`${base}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customerName: 'Hybrid Custom Buyer',
+        customerEmail: 'hyb@test.com',
+        customerPhone: '+91 98400 33333',
+        shippingAddress: '8 Guild Rd',
+        postalCode: '642001',
+        paymentMethod: 'Card',
+        items: [{ variantId: hybEdited.variants[0].id, quantity: 1, legChoice: '4x4 Leg (PH Top)' }],
+      }),
+    });
+    assert.equal(hybOrderRes.status, 201);
+    const hybOrder = (await hybOrderRes.json()) as { subtotalCents: number };
+    assert.equal(hybOrder.subtotalCents, 1700000);
+
+    await fetch(`${base}/api/products/${hybProd.id}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookie, 'X-Requested-With': 'XMLHttpRequest' },
+    });
   } finally {
     server.close();
     delete process.env.STORE_PATH;

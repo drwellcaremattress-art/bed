@@ -6,6 +6,7 @@ import {
   type BedCollection,
   type BedSize,
   type CreateBedPayload,
+  type HybridLegChoice,
   type MattressProduct,
   type SofaColorOption,
   type WoodBedProduct,
@@ -16,6 +17,7 @@ import { recommendedMattressDimension } from '../lib/mattresses.ts';
 import {
   computeHybridLegPriceCents,
   computeWoodPlatformPriceCents,
+  HYBRID_LEG_OPTIONS,
   promotePrimaryImage,
   WOOD_OPTIONS,
 } from '../lib/woodPricing.ts';
@@ -147,6 +149,9 @@ export function AddBedModal({
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
   const [videoUrl, setVideoUrl] = useState('');
   const [activeWoodTab, setActiveWoodTab] = useState<WoodChoice>('Teak Wood');
+  const [activeHybridTab, setActiveHybridTab] = useState<HybridLegChoice>('4x4 Leg (PH Top)');
+  const [hybrid4x4Prices, setHybrid4x4Prices] = useState<Record<string, string>>({});
+  const [hybrid4x3Prices, setHybrid4x3Prices] = useState<Record<string, string>>({});
   const [teak, setTeak] = useState<WoodBranchDraft>(() => makeDefaultBranch('Teak Wood', 'Hybrid'));
   const [mahogany, setMahogany] = useState<WoodBranchDraft>(() => makeDefaultBranch('Mahogany Wood', 'Hybrid'));
   const [headSideHeightIn, setHeadSideHeightIn] = useState('40"');
@@ -164,7 +169,22 @@ export function AddBedModal({
     if (!isOpen) return;
     setErrorMsg('');
     setActiveWoodTab('Teak Wood');
+    setActiveHybridTab('4x4 Leg (PH Top)');
     void storeApi.listMattresses().then(setMattresses);
+    const buildHybridPriceMap = (
+      leg: HybridLegChoice,
+      source?: WoodBedProduct
+    ): Record<string, string> => {
+      const sizes: BedSize[] = ['Single', 'Diwan', 'Double', 'Queen', 'Triple', 'King', 'Five Seater', 'Super King'];
+      const map: Record<string, string> = {};
+      for (const sz of sizes) {
+        const matched = source?.variants.find((v) => v.sizeLabel === sz);
+        map[sz] = String(
+          Math.round(computeHybridLegPriceCents(sz, leg, matched?.priceCents ?? 1300000, source) / 100)
+        );
+      }
+      return map;
+    };
     if (editProduct) {
       setName(editProduct.name);
       const editCol = normalizeBedCollection(editProduct.collection);
@@ -194,6 +214,8 @@ export function AddBedModal({
       setVideoUrl(editProduct.videoUrl || editProduct.teakVideoUrl || '');
       setTeak(buildBranchFromProduct(editProduct, 'Teak Wood'));
       setMahogany(buildBranchFromProduct(editProduct, 'Mahogany Wood'));
+      setHybrid4x4Prices(buildHybridPriceMap('4x4 Leg (PH Top)', editProduct));
+      setHybrid4x3Prices(buildHybridPriceMap('4x3 Leg', editProduct));
       setHeadSideHeightIn(editProduct.specs?.headSideHeightIn || '40"');
       setLegSideHeightIn(editProduct.specs?.legSideHeightIn || '20"');
       setSideBarSize(editProduct.specs?.sideBarSize || '5" × 2"');
@@ -220,6 +242,8 @@ export function AddBedModal({
       setVideoUrl('');
       setTeak(makeDefaultBranch('Teak Wood', defaultCollection));
       setMahogany(makeDefaultBranch('Mahogany Wood', defaultCollection));
+      setHybrid4x4Prices(buildHybridPriceMap('4x4 Leg (PH Top)'));
+      setHybrid4x3Prices(buildHybridPriceMap('4x3 Leg'));
       setHeadSideHeightIn('40"');
       setLegSideHeightIn('20"');
       setSideBarSize('5" × 2"');
@@ -422,10 +446,36 @@ export function AddBedModal({
             : `Handcrafted solid wood ${cleanName} available in Teak Wood and Mahogany Wood.`),
         imageUrl: cleanPhoto,
         ...(isHybridCollection
-          ? {
-              hybrid4x4ImageUrl: clean4x4,
-              hybrid4x3ImageUrl: clean4x3,
-            }
+          ? (() => {
+              const p4x4: Partial<Record<BedSize, number>> = {};
+              const p4x3: Partial<Record<BedSize, number>> = {};
+              for (const v of teak.variants) {
+                const v4x4 = Number(hybrid4x4Prices[v.sizeLabel]);
+                const v4x3 = Number(hybrid4x3Prices[v.sizeLabel]);
+                p4x4[v.sizeLabel] = Math.max(
+                  10000,
+                  Math.round(
+                    (Number.isFinite(v4x4) && v4x4 > 0
+                      ? v4x4
+                      : computeHybridLegPriceCents(v.sizeLabel, '4x4 Leg (PH Top)') / 100) * 100
+                  )
+                );
+                p4x3[v.sizeLabel] = Math.max(
+                  10000,
+                  Math.round(
+                    (Number.isFinite(v4x3) && v4x3 > 0
+                      ? v4x3
+                      : computeHybridLegPriceCents(v.sizeLabel, '4x3 Leg') / 100) * 100
+                  )
+                );
+              }
+              return {
+                hybrid4x4ImageUrl: clean4x4,
+                hybrid4x3ImageUrl: clean4x3,
+                hybrid4x4PricesCents: p4x4,
+                hybrid4x3PricesCents: p4x3,
+              };
+            })()
           : {}),
         ...(isSolidCollection
           ? {
@@ -475,7 +525,17 @@ export function AddBedModal({
               ...mapVariants(teak.variants, 'Teak Wood', 'TEK'),
               ...mapVariants(mahogany.variants, 'Mahogany Wood', 'MHG'),
             ]
-          : mapVariants(teak.variants, undefined, isHybridCollection ? 'HYB' : 'COT'),
+          : mapVariants(
+              isHybridCollection
+                ? teak.variants.map((v) => ({
+                    ...v,
+                    priceRupees:
+                      hybrid4x3Prices[v.sizeLabel] || v.priceRupees || '13000',
+                  }))
+                : teak.variants,
+              undefined,
+              isHybridCollection ? 'HYB' : 'COT'
+            ),
         suggestedMattressSlugs,
       };
 
@@ -1096,10 +1156,46 @@ export function AddBedModal({
                 />
               </div>
               ) : isHybridCollection ? (
-              <div className="rounded-xl border border-[#E2CFA8] bg-[#FAF6EE]/70 p-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#143326]">
-                <span>
-                  <strong>Hybrid 5-Yr Warranty Rates:</strong> 4&quot;×4&quot; PH Top (₹15,500–₹22,000) · 4&quot;×3&quot; Leg (₹13,000–₹21,000)
-                </span>
+              <div className="space-y-2">
+                <p className="text-[11px] font-bold text-[#143326] uppercase tracking-wider">
+                  Select Leg &amp; Build to Edit Prices (5-Year Warranty)
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {(['4x4 Leg (PH Top)', '4x3 Leg'] as HybridLegChoice[]).map((leg) => {
+                    const active = activeHybridTab === leg;
+                    const priceMap = leg === '4x4 Leg (PH Top)' ? hybrid4x4Prices : hybrid4x3Prices;
+                    const nums = branch.variants
+                      .map((v) => Number(priceMap[v.sizeLabel]))
+                      .filter((n) => Number.isFinite(n) && n > 0);
+                    const minR = nums.length > 0 ? Math.min(...nums) : leg === '4x4 Leg (PH Top)' ? 15500 : 13000;
+                    const maxR = nums.length > 0 ? Math.max(...nums) : leg === '4x4 Leg (PH Top)' ? 22000 : 21000;
+                    const rangeLabel = `₹${minR.toLocaleString('en-IN')} – ₹${maxR.toLocaleString('en-IN')}`;
+                    return (
+                      <button
+                        key={leg}
+                        type="button"
+                        onClick={() => setActiveHybridTab(leg)}
+                        className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border-2 text-left transition-all cursor-pointer ${
+                          active
+                            ? 'border-[#143326] bg-gradient-to-r from-[#0F2A1F] to-[#1A4332] text-white shadow-sm'
+                            : 'border-[#E2CFA8] bg-[#FAF6EE] text-[#18181B] hover:border-[#C9924A]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold leading-tight">{HYBRID_LEG_OPTIONS[leg].label}</p>
+                          <p className={`text-[10px] font-semibold mt-0.5 tabular-nums ${active ? 'text-[#F5C56B]' : 'text-[#57534E]'}`}>
+                            {rangeLabel}
+                          </p>
+                        </div>
+                        {active && (
+                          <span className="w-5 h-5 rounded-full bg-[#D4A14A] text-[#143326] flex items-center justify-center shrink-0">
+                            <Check className="w-3 h-3" aria-hidden="true" />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
               ) : null}
 
@@ -1108,7 +1204,11 @@ export function AddBedModal({
                 <div className="flex items-center justify-between">
                   <h4 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#143326]">
                     <BedDouble className="w-3.5 h-3.5 text-[#A6752A]" aria-hidden="true" />
-                    {isSolidCollection ? `${activeWoodTab} — Sizes, Prices & Stock` : `${collection} — Sizes, Prices & Stock`}
+                    {isSolidCollection
+                      ? `${activeWoodTab} — Sizes, Prices & Stock`
+                      : isHybridCollection
+                        ? `${HYBRID_LEG_OPTIONS[activeHybridTab].label} — Sizes, Prices & Stock`
+                        : `${collection} — Sizes, Prices & Stock`}
                   </h4>
                   <button
                     type="button"
@@ -1163,13 +1263,37 @@ export function AddBedModal({
                         />
                       </div>
                       <div className="sm:col-span-2">
-                        <label className="block text-[10px] font-semibold text-[#57534E] mb-1">Price (₹)</label>
+                        <label className="block text-[10px] font-semibold text-[#57534E] mb-1">
+                          {isHybridCollection
+                            ? activeHybridTab === '4x4 Leg (PH Top)'
+                              ? '4×4 Price (₹)'
+                              : '4×3 Price (₹)'
+                            : 'Price (₹)'}
+                        </label>
                         <input
                           type="number"
                           min={1000}
                           required
-                          value={variant.priceRupees}
-                          onChange={(e) => updateVariant(idx, 'priceRupees', e.target.value)}
+                          value={
+                            isHybridCollection
+                              ? activeHybridTab === '4x4 Leg (PH Top)'
+                                ? hybrid4x4Prices[variant.sizeLabel] ?? ''
+                                : hybrid4x3Prices[variant.sizeLabel] ?? ''
+                              : variant.priceRupees
+                          }
+                          onChange={(e) => {
+                            if (isHybridCollection) {
+                              const nextVal = e.target.value;
+                              if (activeHybridTab === '4x4 Leg (PH Top)') {
+                                setHybrid4x4Prices((p) => ({ ...p, [variant.sizeLabel]: nextVal }));
+                              } else {
+                                setHybrid4x3Prices((p) => ({ ...p, [variant.sizeLabel]: nextVal }));
+                                updateVariant(idx, 'priceRupees', nextVal);
+                              }
+                            } else {
+                              updateVariant(idx, 'priceRupees', e.target.value);
+                            }
+                          }}
                           className="w-full h-9 px-2 rounded-lg border border-[#E6DFD3] bg-white font-mono text-xs tabular-nums"
                         />
                       </div>

@@ -298,7 +298,7 @@ export default function App() {
             platformChoice
           )
         : isHybridWood && legChoice
-          ? computeHybridLegPriceCents(variant.sizeLabel, legChoice, variant.priceCents)
+          ? computeHybridLegPriceCents(variant.sizeLabel, legChoice, variant.priceCents, product)
           : variant.priceCents;
     const woodImageUrl =
       colorImageUrl ||
@@ -730,7 +730,6 @@ export default function App() {
                   ['storefront', 'Collection'],
                   ['about', 'About Us'],
                   ['contact', 'Contact'],
-                  ['track', 'Track Order'],
                   ['admin', 'Workshop Admin'],
                 ] as const).map(([page, label]) => (
                   <button

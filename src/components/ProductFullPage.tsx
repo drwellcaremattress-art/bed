@@ -41,6 +41,7 @@ import {
 import { getProductRatingStats } from '../lib/reviews.ts';
 import {
   computeHybridLegPriceCents,
+  computeHybridLegPriceRangeText,
   computeProductVariantPriceCents,
   defaultWoodForProduct,
   formatSizeDisplayLabel,
@@ -198,7 +199,8 @@ export function ProductFullPage({
       ? computeHybridLegPriceCents(
           selectedVariant.sizeLabel,
           selectedLeg,
-          selectedVariant.priceCents
+          selectedVariant.priceCents,
+          product
         )
       : selectedVariant.priceCents;
   const ratingStats = getProductRatingStats(product.id);
@@ -603,8 +605,7 @@ export function ProductFullPage({
                   {(['4x4 Leg (PH Top)', '4x3 Leg'] as HybridLegChoice[]).map((leg) => {
                     const opt = HYBRID_LEG_OPTIONS[leg];
                     const active = selectedLeg === leg;
-                    const rangeText =
-                      leg === '4x4 Leg (PH Top)' ? '₹15,500 – ₹22,000' : '₹13,000 – ₹21,000';
+                    const rangeText = computeHybridLegPriceRangeText(product, leg);
                     return (
                       <button
                         key={leg}
@@ -686,7 +687,8 @@ export function ProductFullPage({
                       ? computeHybridLegPriceCents(
                           variant.sizeLabel,
                           selectedLeg,
-                          variant.priceCents
+                          variant.priceCents,
+                          product
                         )
                       : variant.priceCents;
                   return (

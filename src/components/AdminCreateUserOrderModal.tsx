@@ -158,7 +158,12 @@ export function AdminCreateUserOrderModal({
       ? isSolidActive
         ? computeProductVariantPriceCents(activeModel, activeVariant, selectedWood, selectedPlatform)
         : isHybridActive
-          ? computeHybridLegPriceCents(activeVariant.sizeLabel, selectedLeg, activeVariant.priceCents)
+          ? computeHybridLegPriceCents(
+              activeVariant.sizeLabel,
+              selectedLeg,
+              activeVariant.priceCents,
+              activeModel
+            )
           : activeVariant.priceCents
       : 0;
 
@@ -550,7 +555,8 @@ export function AdminCreateUserOrderModal({
                                     ? computeHybridLegPriceCents(
                                         v.sizeLabel,
                                         selectedLeg,
-                                        v.priceCents
+                                        v.priceCents,
+                                        activeModel
                                       )
                                     : v.priceCents
                               )

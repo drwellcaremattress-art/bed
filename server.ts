@@ -31,6 +31,7 @@ import {
   deleteUserRecord,
   findUserByIdentifier,
   placeOrderRecord,
+  sanitizeHybridPricesMap,
   sanitizePublicUser,
   updateMattressRecord,
   updateOrderAdminRecord,
@@ -534,6 +535,8 @@ export function createApp() {
       const galleryImages = sanitizeUrlList(req.body?.galleryImages);
       const hybrid4x4ImageUrl = sanitizeUrl(req.body?.hybrid4x4ImageUrl);
       const hybrid4x3ImageUrl = sanitizeUrl(req.body?.hybrid4x3ImageUrl);
+      const hybrid4x4PricesCents = sanitizeHybridPricesMap(req.body?.hybrid4x4PricesCents);
+      const hybrid4x3PricesCents = sanitizeHybridPricesMap(req.body?.hybrid4x3PricesCents);
       const plywoodPlatformImageUrl = sanitizeUrl(req.body?.plywoodPlatformImageUrl);
       const fullSolidWoodImageUrl = sanitizeUrl(req.body?.fullSolidWoodImageUrl);
       const teakVideoUrl = sanitizeUrl(req.body?.teakVideoUrl);
@@ -572,6 +575,8 @@ export function createApp() {
           : {}),
         ...(hybrid4x4ImageUrl ? { hybrid4x4ImageUrl } : {}),
         ...(hybrid4x3ImageUrl ? { hybrid4x3ImageUrl } : {}),
+        ...(hybrid4x4PricesCents ? { hybrid4x4PricesCents } : {}),
+        ...(hybrid4x3PricesCents ? { hybrid4x3PricesCents } : {}),
         ...(plywoodPlatformImageUrl ? { plywoodPlatformImageUrl } : {}),
         ...(fullSolidWoodImageUrl ? { fullSolidWoodImageUrl } : {}),
         ...(colorOptions ? { colorOptions } : {}),
@@ -665,6 +670,12 @@ export function createApp() {
           : {}),
         ...(typeof req.body?.hybrid4x3ImageUrl === 'string'
           ? { hybrid4x3ImageUrl: sanitizeUrl(req.body.hybrid4x3ImageUrl) }
+          : {}),
+        ...(sanitizeHybridPricesMap(req.body?.hybrid4x4PricesCents)
+          ? { hybrid4x4PricesCents: sanitizeHybridPricesMap(req.body.hybrid4x4PricesCents) }
+          : {}),
+        ...(sanitizeHybridPricesMap(req.body?.hybrid4x3PricesCents)
+          ? { hybrid4x3PricesCents: sanitizeHybridPricesMap(req.body.hybrid4x3PricesCents) }
           : {}),
         ...(typeof req.body?.plywoodPlatformImageUrl === 'string'
           ? { plywoodPlatformImageUrl: sanitizeUrl(req.body.plywoodPlatformImageUrl) }

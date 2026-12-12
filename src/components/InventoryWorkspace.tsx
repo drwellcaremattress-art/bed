@@ -30,7 +30,11 @@ import type {
   WoodBedProduct,
 } from '../types/inventory.ts';
 import { formatCurrency, formatDateTime, storeApi } from '../lib/storeApi.ts';
-import { collectProductPhotos, promotePrimaryImage } from '../lib/woodPricing.ts';
+import {
+  collectProductPhotos,
+  computeHybridLegPriceCents,
+  promotePrimaryImage,
+} from '../lib/woodPricing.ts';
 import { recommendedMattressDimension } from '../lib/mattresses.ts';
 import { DEFAULT_SOFA_COLORS, normalizeBedCollection } from '../types/inventory.ts';
 import { ResilientImage } from './ResilientImage.tsx';
@@ -698,7 +702,32 @@ export function InventoryWorkspace({
                                   )}
                                 </td>
                                 <td className="py-2.5 px-4 text-right font-mono tabular-nums text-[#18181B]">
-                                  {hasDualWoodPrices ? (
+                                  {normalizeBedCollection(product.collection) === 'Hybrid' ? (
+                                    <div className="space-y-0.5 text-[11px]">
+                                      <p>
+                                        4×4:{' '}
+                                        {formatCurrency(
+                                          computeHybridLegPriceCents(
+                                            sizeLabel,
+                                            '4x4 Leg (PH Top)',
+                                            variant.priceCents,
+                                            product
+                                          )
+                                        )}
+                                      </p>
+                                      <p className="text-[#57534E]">
+                                        4×3:{' '}
+                                        {formatCurrency(
+                                          computeHybridLegPriceCents(
+                                            sizeLabel,
+                                            '4x3 Leg',
+                                            variant.priceCents,
+                                            product
+                                          )
+                                        )}
+                                      </p>
+                                    </div>
+                                  ) : hasDualWoodPrices ? (
                                     <div className="space-y-0.5 text-[11px]">
                                       <p>Teak: {formatCurrency(teakVariant.priceCents)}</p>
                                       <p className="text-[#57534E]">

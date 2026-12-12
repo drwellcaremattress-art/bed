@@ -3,6 +3,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { normalizeBedCollection, type WoodBedProduct } from '../types/inventory.ts';
 import { formatCurrency } from '../lib/storeApi.ts';
 import { getProductRatingStats } from '../lib/reviews.ts';
+import { computeHybridLegPriceCents } from '../lib/woodPricing.ts';
 import { ResilientImage } from './ResilientImage.tsx';
 
 interface ProductCardProps {
@@ -21,10 +22,19 @@ export function ProductCard({
   onToggleWishlist,
 }: ProductCardProps) {
   const shouldReduceMotion = useReducedMotion();
-  const minP = Math.min(...product.variants.map((v) => v.priceCents));
   const collection = normalizeBedCollection(product.collection);
   const isRecliner = collection === 'Recliner';
   const isHybrid = collection === 'Hybrid';
+  const minP = Math.min(
+    ...product.variants.flatMap((v) =>
+      isHybrid
+        ? [
+            computeHybridLegPriceCents(v.sizeLabel, '4x4 Leg (PH Top)', v.priceCents, product),
+            computeHybridLegPriceCents(v.sizeLabel, '4x3 Leg', v.priceCents, product),
+          ]
+        : [v.priceCents]
+    )
+  );
   const isUpholstery = collection === 'Upholstery Cot' || collection === 'Upholstery Sofa';
   const isTeak = product.woodSpecies.toLowerCase().includes('teak');
   const eyebrowLabel = isRecliner

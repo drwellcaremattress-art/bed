@@ -101,12 +101,52 @@ export function normalizeHybridLegChoice(raw?: string): HybridLegChoice {
 export function computeHybridLegPriceCents(
   sizeLabel: BedSize,
   legChoice: HybridLegChoice,
-  fallbackCents = 1300000
+  fallbackCents = 1300000,
+  product?: Pick<WoodBedProduct, 'hybrid4x4PricesCents' | 'hybrid4x3PricesCents'>
 ): number {
-  const prices = HYBRID_LEG_OPTIONS[normalizeHybridLegChoice(legChoice)].pricesCents as Partial<
+  const normalized = normalizeHybridLegChoice(legChoice);
+  const customMap =
+    normalized === '4x4 Leg (PH Top)'
+      ? product?.hybrid4x4PricesCents
+      : product?.hybrid4x3PricesCents;
+  if (customMap) {
+    const direct = customMap[sizeLabel];
+    if (typeof direct === 'number' && direct > 0) return direct;
+    if (sizeLabel === 'Double' && typeof customMap.Diwan === 'number' && customMap.Diwan > 0) {
+      return customMap.Diwan;
+    }
+    if (sizeLabel === 'Diwan' && typeof customMap.Double === 'number' && customMap.Double > 0) {
+      return customMap.Double;
+    }
+  }
+  const prices = HYBRID_LEG_OPTIONS[normalized].pricesCents as Partial<
     Record<BedSize, number>
   >;
   return prices[sizeLabel] ?? fallbackCents;
+}
+
+export function computeHybridLegPriceRangeText(
+  product: Pick<WoodBedProduct, 'hybrid4x4PricesCents' | 'hybrid4x3PricesCents'> & {
+    variants: Array<Pick<BedVariant, 'sizeLabel' | 'priceCents'>>;
+  },
+  legChoice: HybridLegChoice
+): string {
+  const sizes: BedSize[] =
+    product.variants && product.variants.length > 0
+      ? product.variants.map((v) => v.sizeLabel)
+      : ['Single', 'Diwan', 'Queen', 'King'];
+  const vals = sizes.map((sz, idx) =>
+    computeHybridLegPriceCents(
+      sz,
+      legChoice,
+      product.variants?.[idx]?.priceCents ?? 1300000,
+      product
+    )
+  );
+  const minCents = Math.min(...vals);
+  const maxCents = Math.max(...vals);
+  const fmt = (c: number) => `₹${Math.round(c / 100).toLocaleString('en-IN')}`;
+  return minCents === maxCents ? fmt(minCents) : `${fmt(minCents)} – ${fmt(maxCents)}`;
 }
 
 export function defaultWoodForProduct(woodSpecies: string): WoodChoice {
