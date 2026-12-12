@@ -3,6 +3,7 @@ import {
   Check,
   Copy,
   FileText,
+  Mail,
   Megaphone,
   Pencil,
   Plus,
@@ -673,8 +674,8 @@ export function StaffDirectoryPanel({ role, orders }: StaffDirectoryPanelProps) 
 export function OffersMediaPanel() {
   const [offers, setOffers] = useState<SiteOffersConfig>({
     festiveBadgeText: 'Tamil Nadu Heritage Guild · Free Delivery Over ₹50,000',
-    couponCode: 'TEAK5000',
-    discountPercent: 10,
+    couponCode: '',
+    discountPercent: 0,
     heroHeadline: 'Tamil Nadu Solid Wood Cots — Pure Timber. Built to Last.',
     heroVideoUrl: '',
     bannerActive: true,
@@ -684,7 +685,7 @@ export function OffersMediaPanel() {
     heroOfferExtraPrefix: '+ EXTRA',
     heroOfferExtraAmountText: '₹5,000 OFF',
     heroOfferSubtitle: 'On Bedroom Sets',
-    heroOfferShowCoupon: true,
+    heroOfferShowCoupon: false,
     coupons: [],
   });
   const [previewEmerald, setPreviewEmerald] = useState(false);
@@ -962,7 +963,7 @@ export function OffersMediaPanel() {
                   onChange={(e) =>
                     setOffers({ ...offers, couponCode: normalizeCouponCode(e.target.value) })
                   }
-                  placeholder="e.g. TEAK5000"
+                  placeholder="e.g. FESTIVE10"
                   className="w-full h-9 px-3 rounded-lg border border-[#E2CFA8] bg-white font-mono text-xs font-bold uppercase"
                 />
                 <select
@@ -1273,6 +1274,103 @@ export function OffersMediaPanel() {
           </table>
         </div>
       </div>
+    </div>
+  );
+}
+
+/* ── 4. CUSTOMER CONTACT ENQUIRIES TAB ──────────────────────────────────────── */
+
+export function EnquiriesPanel() {
+  const [enquiries, setEnquiries] = useState<
+    Awaited<ReturnType<typeof storeApi.listContactEnquiries>>
+  >([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const load = async () => {
+    setLoading(true);
+    setErrorMsg('');
+    try {
+      const list = await storeApi.listContactEnquiries();
+      setEnquiries(list);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to load enquiries.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-xs text-[#57534E]">
+          Customer enquiries submitted via the Contact page (also routed to support@drwellmattress.com).
+        </p>
+        <button
+          type="button"
+          onClick={() => void load()}
+          disabled={loading}
+          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[#E6E4DE] bg-white text-xs font-semibold text-[#18181B] hover:bg-[#F3F2EE] cursor-pointer disabled:opacity-60"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+          <span>Refresh</span>
+        </button>
+      </div>
+
+      {errorMsg && (
+        <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-xs font-semibold text-[#B91C1C]">
+          {errorMsg}
+        </div>
+      )}
+
+      {!loading && enquiries.length === 0 ? (
+        <div className="rounded-2xl border border-[#E6E4DE] bg-[#FAFAF8] py-12 text-center text-xs text-[#57534E]">
+          No customer enquiries logged yet.
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {enquiries.map((q) => (
+            <div
+              key={q.id}
+              className="rounded-2xl border border-[#E6E4DE] bg-white p-4 space-y-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Mail className="w-4 h-4 text-[#EA580C] shrink-0" aria-hidden="true" />
+                  <span className="font-semibold text-sm text-[#18181B]">{q.name}</span>
+                  <span className="text-[11px] font-mono text-[#78716C]">{q.id}</span>
+                </div>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                    q.emailSent
+                      ? 'bg-[#ECFDF5] text-[#15803D] border border-[#BBF7D0]'
+                      : 'bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A]'
+                  }`}
+                >
+                  {q.emailSent ? `Emailed (${q.recipient})` : 'Saved locally (Email pending)'}
+                </span>
+              </div>
+              <p className="text-xs text-[#57534E]">
+                <a href={`mailto:${q.email}`} className="text-[#143326] font-medium hover:underline">
+                  {q.email}
+                </a>
+                {q.phone ? ` · ${q.phone}` : ''}
+                {` · ${formatDateTime(q.createdAt)}`}
+              </p>
+              <p className="text-xs text-[#18181B] bg-[#FAFAF8] border border-[#F1ECE2] rounded-xl p-3 whitespace-pre-wrap">
+                {q.message}
+              </p>
+              {q.deliveryError && (
+                <p className="text-[11px] text-[#B45309]">Relay note: {q.deliveryError}</p>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

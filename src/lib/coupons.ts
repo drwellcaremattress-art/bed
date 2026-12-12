@@ -6,22 +6,61 @@ export function normalizeCouponCode(raw?: string): string {
   return (raw || '').trim().toUpperCase().replace(/\s+/g, '');
 }
 
+function parseHeroOfferDiscount(offers?: SiteOffersConfig): {
+  discountType: 'flat' | 'percent';
+  discountValue: number;
+  label: string;
+} | null {
+  if (!offers) return null;
+  if ((offers.discountPercent || 0) > 0) {
+    const pct = Math.max(1, Math.min(80, Math.round(offers.discountPercent)));
+    return { discountType: 'percent', discountValue: pct, label: `${pct}% Festive Offer` };
+  }
+  const extraText = (offers.heroOfferExtraAmountText || '').trim();
+  const flatMatch = extraText.match(/(?:₹|rs\.?)\s*([\d,]+)/i);
+  if (flatMatch) {
+    const amount = Number(flatMatch[1].replace(/,/g, ''));
+    if (Number.isFinite(amount) && amount > 0) {
+      const clamped = Math.max(1, Math.min(200000, Math.round(amount)));
+      return {
+        discountType: 'flat',
+        discountValue: clamped,
+        label: offers.heroOfferSubtitle?.trim()
+          ? `${extraText} · ${offers.heroOfferSubtitle.trim()}`
+          : extraText,
+      };
+    }
+  }
+  const pctMatch = `${extraText} ${offers.heroOfferPercentText || ''}`.match(/(\d+)\s*%/);
+  if (pctMatch) {
+    const pct = Number(pctMatch[1]);
+    if (Number.isFinite(pct) && pct > 0) {
+      const clamped = Math.max(1, Math.min(80, Math.round(pct)));
+      return {
+        discountType: 'percent',
+        discountValue: clamped,
+        label: offers.heroOfferSubtitle?.trim() || `${clamped}% Offer`,
+      };
+    }
+  }
+  return null;
+}
+
 export function resolveAvailableCoupons(offers?: SiteOffersConfig): CouponRule[] {
   const list = Array.isArray(offers?.coupons) ? [...offers!.coupons!] : [];
   const heroCode = normalizeCouponCode(offers?.couponCode);
-  if (
-    heroCode &&
-    !list.some((c) => normalizeCouponCode(c.code) === heroCode) &&
-    (offers?.discountPercent || 0) > 0
-  ) {
-    list.unshift({
-      code: heroCode,
-      discountType: 'percent',
-      discountValue: offers!.discountPercent,
-      active: true,
-      label: `${offers!.discountPercent}% Festive Offer`,
-      usedCount: 0,
-    });
+  if (heroCode && !list.some((c) => normalizeCouponCode(c.code) === heroCode)) {
+    const parsed = parseHeroOfferDiscount(offers);
+    if (parsed) {
+      list.unshift({
+        code: heroCode,
+        discountType: parsed.discountType,
+        discountValue: parsed.discountValue,
+        active: true,
+        label: parsed.label,
+        usedCount: 0,
+      });
+    }
   }
   return list;
 }

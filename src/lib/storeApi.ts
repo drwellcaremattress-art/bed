@@ -698,8 +698,8 @@ export const storeApi = {
       console.warn('[storeApi] Failed to load live offers, using default offer config:', err);
       return {
         festiveBadgeText: 'Tamil Nadu Heritage Guild · Free Delivery Over ₹50,000',
-        couponCode: 'TEAK5000',
-        discountPercent: 10,
+        couponCode: '',
+        discountPercent: 0,
         heroHeadline: 'Tamil Nadu Solid Wood Cots — Pure Timber. Built to Last.',
         heroVideoUrl: '',
         bannerActive: true,
@@ -709,7 +709,7 @@ export const storeApi = {
         heroOfferExtraPrefix: '+ EXTRA',
         heroOfferExtraAmountText: '₹5,000 OFF',
         heroOfferSubtitle: 'On Bedroom Sets',
-        heroOfferShowCoupon: true,
+        heroOfferShowCoupon: false,
         coupons: [],
       };
     }
@@ -773,5 +773,34 @@ export const storeApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  },
+
+  async listContactEnquiries(): Promise<
+    Array<{
+      id: string;
+      name: string;
+      email: string;
+      phone?: string;
+      message: string;
+      recipient: string;
+      emailSent: boolean;
+      deliveryError?: string;
+      createdAt: string;
+    }>
+  > {
+    const data = await apiJson<
+      Array<{
+        id: string;
+        name: string;
+        email: string;
+        phone?: string;
+        message: string;
+        recipient: string;
+        emailSent: boolean;
+        deliveryError?: string;
+        createdAt: string;
+      }>
+    >('/api/contact/enquiries');
+    return Array.isArray(data) ? data : [];
   },
 };

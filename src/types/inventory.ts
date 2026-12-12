@@ -228,6 +228,8 @@ export interface Order {
   advanceCents?: number;
   balanceCents?: number;
   isPaid?: boolean;
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
   totalCents: number;
   notes: string;
   createdAt: string;
@@ -335,6 +337,12 @@ export interface PlaceOrderPayload {
   paymentMethod: PaymentMethod;
   couponCode?: string;
   notes?: string;
+  razorpayPayment?: {
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+    orderToken?: string;
+  };
   items: Array<{
     variantId: string;
     quantity: number;

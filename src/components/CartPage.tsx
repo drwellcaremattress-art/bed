@@ -27,7 +27,7 @@ import {
   recommendedMattressDimension,
   resolveSuggestedMattresses,
 } from '../lib/mattresses.ts';
-import { collectRazorpayPaymentNote } from '../lib/payment.ts';
+import { collectRazorpayCheckout } from '../lib/payment.ts';
 import { saveCustomerOrder, type CustomerUser } from '../lib/customerAuth.ts';
 import { CouponApplyBox, type AppliedCouponState } from './CouponApplyBox.tsx';
 import { OrderInvoiceModal } from './OrderInvoiceModal.tsx';
@@ -123,15 +123,40 @@ export function CartPage({
     setErrorMsg('');
     setSubmitting(true);
     try {
-      const paymentNote = await collectRazorpayPaymentNote(paymentMethod, notes, {
-        amountCents: totalCents,
-        customerName,
-        customerEmail,
-        customerPhone,
-        description: `Teak-In-Furnitures (${cart.length} item${cart.length === 1 ? '' : 's'})`,
-      });
       const cotCart = cart.filter((c) => c.itemType !== 'mattress');
       const mattressCart = cart.filter((c) => c.itemType === 'mattress');
+      const lineItems = cotCart.map((c) => ({
+        variantId: c.variantId,
+        quantity: c.quantity,
+        ...(c.woodChoice ? { woodChoice: c.woodChoice } : {}),
+        ...(c.platformChoice ? { platformChoice: c.platformChoice } : {}),
+        ...(c.legChoice ? { legChoice: c.legChoice } : {}),
+        ...(c.colorChoice ? { colorChoice: c.colorChoice } : {}),
+      }));
+      const mattressItems =
+        mattressCart.length > 0
+          ? mattressCart.map((m) => ({
+              slug: m.mattressSlug || m.productId.replace(/^dwc-/, ''),
+              variantSku: m.sku,
+              sizeLabel: m.sizeLabel,
+              quantity: m.quantity,
+            }))
+          : undefined;
+
+      const { notes: paymentNote, razorpayPayment } = await collectRazorpayCheckout(
+        paymentMethod,
+        notes,
+        {
+          amountCents: totalCents,
+          customerName,
+          customerEmail,
+          customerPhone,
+          description: `Teak-In-Furnitures (${cart.length} item${cart.length === 1 ? '' : 's'})`,
+          ...(appliedCoupon ? { couponCode: appliedCoupon.code } : {}),
+          items: lineItems,
+          ...(mattressItems ? { mattressItems } : {}),
+        }
+      );
       const order = await storeApi.placeOrder({
         customerName,
         customerEmail,
@@ -141,24 +166,9 @@ export function CartPage({
         paymentMethod,
         ...(appliedCoupon ? { couponCode: appliedCoupon.code } : {}),
         notes: paymentNote,
-        items: cotCart.map((c) => ({
-          variantId: c.variantId,
-          quantity: c.quantity,
-          ...(c.woodChoice ? { woodChoice: c.woodChoice } : {}),
-          ...(c.platformChoice ? { platformChoice: c.platformChoice } : {}),
-          ...(c.legChoice ? { legChoice: c.legChoice } : {}),
-          ...(c.colorChoice ? { colorChoice: c.colorChoice } : {}),
-        })),
-        ...(mattressCart.length > 0
-          ? {
-            mattressItems: mattressCart.map((m) => ({
-              slug: m.mattressSlug || m.productId.replace(/^dwc-/, ''),
-              variantSku: m.sku,
-              sizeLabel: m.sizeLabel,
-              quantity: m.quantity,
-            })),
-          }
-          : {}),
+        ...(razorpayPayment ? { razorpayPayment } : {}),
+        items: lineItems,
+        ...(mattressItems ? { mattressItems } : {}),
       });
       saveCustomerOrder(order);
       setConfirmedOrder(order);
@@ -505,9 +515,9 @@ export function CartPage({
                     aria-label="Payment method"
                     className="w-full h-10 px-3 rounded-xl border border-[#E6E4DE] bg-[#FAFAF8] text-xs focus:outline-none focus:border-[#143326]"
                   >
-                    <option value="Card">Card / UPI</option>
+                    <option value="Card">Card</option>
+                    <option value="UPI">UPI</option>
                     <option value="Cash on Delivery">Cash on Delivery</option>
-                    <option value="Financing">Easy EMI</option>
                   </select>
                 </div>
                 <input

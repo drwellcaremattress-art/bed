@@ -22,7 +22,7 @@ import {
 } from '../types/inventory.ts';
 import { formatCurrency, storeApi } from '../lib/storeApi.ts';
 import type { CustomerUser } from '../lib/customerAuth.ts';
-import { collectRazorpayPaymentNote } from '../lib/payment.ts';
+import { collectRazorpayCheckout } from '../lib/payment.ts';
 import {
   matchMattressVariant,
   recommendedMattressDimension,
@@ -147,15 +147,40 @@ export function CartDrawer({
     setErrorMsg('');
     setSubmitting(true);
     try {
-      const paymentNote = await collectRazorpayPaymentNote(paymentMethod, notes, {
-        amountCents: totalCents,
-        customerName,
-        customerEmail,
-        customerPhone,
-        description: `Teak-In-Furnitures (${cart.length} item${cart.length === 1 ? '' : 's'})`,
-      });
       const cotCart = cart.filter((c) => c.itemType !== 'mattress');
       const mattressCart = cart.filter((c) => c.itemType === 'mattress');
+      const lineItems = cotCart.map((c) => ({
+        variantId: c.variantId,
+        quantity: c.quantity,
+        ...(c.woodChoice ? { woodChoice: c.woodChoice } : {}),
+        ...(c.platformChoice ? { platformChoice: c.platformChoice } : {}),
+        ...(c.legChoice ? { legChoice: c.legChoice } : {}),
+        ...(c.colorChoice ? { colorChoice: c.colorChoice } : {}),
+      }));
+      const mattressItems =
+        mattressCart.length > 0
+          ? mattressCart.map((m) => ({
+              slug: m.mattressSlug || m.productId.replace(/^dwc-/, ''),
+              variantSku: m.sku,
+              sizeLabel: m.sizeLabel,
+              quantity: m.quantity,
+            }))
+          : undefined;
+
+      const { notes: paymentNote, razorpayPayment } = await collectRazorpayCheckout(
+        paymentMethod,
+        notes,
+        {
+          amountCents: totalCents,
+          customerName,
+          customerEmail,
+          customerPhone,
+          description: `Teak-In-Furnitures (${cart.length} item${cart.length === 1 ? '' : 's'})`,
+          ...(appliedCoupon ? { couponCode: appliedCoupon.code } : {}),
+          items: lineItems,
+          ...(mattressItems ? { mattressItems } : {}),
+        }
+      );
       const order = await storeApi.placeOrder({
         customerName,
         customerEmail,
@@ -165,24 +190,9 @@ export function CartDrawer({
         paymentMethod,
         ...(appliedCoupon ? { couponCode: appliedCoupon.code } : {}),
         notes: paymentNote,
-        items: cotCart.map((c) => ({
-          variantId: c.variantId,
-          quantity: c.quantity,
-          ...(c.woodChoice ? { woodChoice: c.woodChoice } : {}),
-          ...(c.platformChoice ? { platformChoice: c.platformChoice } : {}),
-          ...(c.legChoice ? { legChoice: c.legChoice } : {}),
-          ...(c.colorChoice ? { colorChoice: c.colorChoice } : {}),
-        })),
-        ...(mattressCart.length > 0
-          ? {
-            mattressItems: mattressCart.map((m) => ({
-              slug: m.mattressSlug || m.productId.replace(/^dwc-/, ''),
-              variantSku: m.sku,
-              sizeLabel: m.sizeLabel,
-              quantity: m.quantity,
-            })),
-          }
-          : {}),
+        ...(razorpayPayment ? { razorpayPayment } : {}),
+        items: lineItems,
+        ...(mattressItems ? { mattressItems } : {}),
       });
       setConfirmedOrder(order);
       setStep('confirmed');

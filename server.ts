@@ -40,6 +40,12 @@ import {
   upsertUserRecord,
 } from './server/store.ts';
 import {
+  applyAtomicStockChangesMongo,
+  checkDistributedRateLimit,
+  deleteOrderAtomicMongo,
+  findOrderByRazorpayRefMongo,
+  insertEnquiryAtomicMongo,
+  insertOrderAtomicMongo,
   isMongoEnabled,
   loadMattressesAsync,
   loadProductsAsync,
@@ -47,9 +53,10 @@ import {
   readMediaFromMongo,
   saveMediaInMongo,
   saveStoreAsync,
+  upsertOrderAtomicMongo,
   withStoreLock,
 } from './server/mongo.ts';
-import { getContactRecipient, sendContactEnquiryEmail } from './server/mailer.ts';
+import { getContactRecipient, sendContactEnquiryEmail, sendOrderConfirmationEmail } from './server/mailer.ts';
 import { computeCouponDiscountCents, normalizeCouponCode, sanitizeCouponList } from './src/lib/coupons.ts';
 import type {
   BedCollection,
@@ -106,29 +113,17 @@ function parseMattressVariants(raw: unknown) {
   });
 }
 
-// Simple in-memory rate limiter for auth endpoints (10 attempts / 15 min per IP)
-const loginAttempts = new Map<string, { count: number; resetAt: number }>();
-function checkRateLimit(ip: string): boolean {
-  const now = Date.now();
-  if (loginAttempts.size > 500) {
-    for (const [key, val] of loginAttempts) {
-      if (now > val.resetAt) loginAttempts.delete(key);
-    }
-  }
-  const entry = loginAttempts.get(ip);
-  if (!entry || now > entry.resetAt) {
-    loginAttempts.set(ip, { count: 1, resetAt: now + 15 * 60 * 1000 });
-    return true;
-  }
-  if (entry.count >= 10) return false;
-  entry.count += 1;
-  return true;
-}
-
 export function createApp() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '25mb' }));
+  app.use(
+    express.json({
+      limit: '25mb',
+      verify: (req, _res, buf) => {
+        (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+      },
+    })
+  );
 
   const uploadsDir = process.env.VERCEL
     ? '/tmp/teak-uploads'
@@ -184,6 +179,62 @@ export function createApp() {
     keySecret: (process.env.RAZORPAY_KEY_SECRET || '').trim(),
   });
 
+  const signRazorpayOrderToken = (keySecret: string, orderId: string, amountCents: number): string =>
+    crypto.createHmac('sha256', keySecret).update(`${orderId}:${amountCents}`).digest('hex');
+
+  const sanitizeOrderLineItems = (rawItems: unknown) =>
+    (Array.isArray(rawItems) ? rawItems : []).map((i: Record<string, unknown>) => ({
+      variantId: asSafeString(i?.variantId, 100),
+      quantity: asSafeNumber(i?.quantity, 1, 1, 50),
+      ...(i?.woodChoice === 'Teak Wood' || i?.woodChoice === 'Mahogany Wood'
+        ? { woodChoice: i.woodChoice as WoodChoice }
+        : {}),
+      ...(i?.platformChoice === 'Plywood Platform' || i?.platformChoice === 'Full Solid Wood'
+        ? { platformChoice: i.platformChoice as PlatformChoice }
+        : {}),
+      ...(i?.legChoice === '4x4 Leg (PH Top)' || i?.legChoice === '4x3 Leg'
+        ? { legChoice: i.legChoice as HybridLegChoice }
+        : {}),
+      ...(typeof i?.colorChoice === 'string' && i.colorChoice.trim()
+        ? { colorChoice: asSafeString(i.colorChoice, 60) as SofaColorChoice }
+        : {}),
+    }));
+
+  const buildCustomMattressItems = async (rawMattressItems: unknown[]) => {
+    const customItems: NonNullable<Parameters<typeof placeOrderRecord>[1]['customItems']> = [];
+    if (rawMattressItems.length === 0) return customItems;
+    const catalog = await getMattressCatalog();
+    for (const mReq of rawMattressItems as Array<Record<string, unknown>>) {
+      const slug = asSafeString(mReq?.slug, 80);
+      const variantSku = asSafeString(mReq?.variantSku, 80);
+      const sizeLabel = asSafeString(mReq?.sizeLabel, 60);
+      const qty = asSafeNumber(mReq?.quantity, 1, 1, 20);
+      const mattress = catalog.find((m) => m.slug === slug);
+      if (!mattress) {
+        throw new Error(`Suggested mattress "${slug}" was not found in Dr. Well Care catalog.`);
+      }
+      const variant =
+        mattress.variants.find((v) => v.sku === variantSku) ||
+        mattress.variants.find((v) => v.size.toLowerCase() === sizeLabel.toLowerCase()) ||
+        mattress.variants[0];
+      if (!variant) {
+        throw new Error(`No matching variant available for ${mattress.name}.`);
+      }
+      customItems.push({
+        productId: `dwc-${mattress.slug}`,
+        variantId: `dwc-${mattress.slug}-${variant.sku}`,
+        name: `${mattress.name} Mattress`,
+        sizeLabel: variant.size,
+        sku: variant.sku,
+        quantity: qty,
+        unitPriceCents: Math.round(variant.priceRupees * 100),
+        specsLabel: `${variant.dimensions} · ${variant.thicknessCm} cm`,
+        ...(mattress.imageUrl ? { imageUrl: mattress.imageUrl } : {}),
+      });
+    }
+    return customItems;
+  };
+
   app.get('/api/payments/razorpay/config', (_req, res) => {
     const { keyId, keySecret } = getRazorpayCreds();
     res.json({
@@ -200,11 +251,45 @@ export function createApp() {
         res.status(503).json({ error: 'Razorpay live server credentials are not configured.' });
         return;
       }
-      const amountCents = Math.round(asSafeNumber(req.body?.amountCents, 0, 100, 1000000000));
+
+      const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+      const rawMattressItems = Array.isArray(req.body?.mattressItems) ? req.body.mattressItems : [];
+      const couponCode = asSafeString(req.body?.couponCode, 40).toUpperCase();
+
+      let amountCents: number;
+      if (rawItems.length > 0 || rawMattressItems.length > 0) {
+        // Compute authoritative order total & check stock BEFORE opening Razorpay Checkout
+        const [store, customItems] = await Promise.all([
+          loadStoreAsync(),
+          buildCustomMattressItems(rawMattressItems),
+        ]);
+        const dryRunStore = {
+          products: structuredClone(store.products),
+          orders: [],
+          movements: [],
+          offers: structuredClone(store.offers),
+        };
+        const preview = placeOrderRecord(dryRunStore, {
+          customerName: 'Checkout Preview',
+          customerEmail: asSafeString(req.body?.customerEmail, 160) || 'preview@local',
+          customerPhone: '0000000000',
+          shippingAddress: 'Preview',
+          postalCode: '600001',
+          paymentMethod: 'Card',
+          ...(couponCode ? { couponCode } : {}),
+          items: sanitizeOrderLineItems(rawItems),
+          ...(customItems.length > 0 ? { customItems } : {}),
+        });
+        amountCents = preview.totalCents;
+      } else {
+        amountCents = Math.round(asSafeNumber(req.body?.amountCents, 0, 100, 1000000000));
+      }
+
       if (amountCents < 100) {
-        res.status(400).json({ error: 'Invalid payment amount.' });
+        res.status(400).json({ error: 'Invalid payment amount (minimum ₹1).' });
         return;
       }
+
       const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
       const rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
         method: 'POST',
@@ -216,18 +301,30 @@ export function createApp() {
           amount: amountCents,
           currency: 'INR',
           receipt: `tif-${Date.now().toString(36)}`,
+          notes: {
+            source: 'teak-in-furnitures',
+            ...(couponCode ? { couponCode } : {}),
+          },
         }),
         signal: AbortSignal.timeout(10000),
       });
-      const rzpData = (await rzpRes.json()) as { id?: string; amount?: number; currency?: string; error?: { description?: string } };
+      const rzpData = (await rzpRes.json().catch(() => ({}))) as {
+        id?: string;
+        amount?: number;
+        currency?: string;
+        error?: { description?: string };
+      };
       if (!rzpRes.ok || !rzpData.id) {
-        throw new Error(rzpData.error?.description || 'Failed to initialize Razorpay order.');
+        throw new Error(rzpData.error?.description || `Failed to initialize Razorpay order (${rzpRes.status}).`);
       }
+      const finalAmount = rzpData.amount ?? amountCents;
+      const orderToken = signRazorpayOrderToken(keySecret, rzpData.id, finalAmount);
       res.status(201).json({
         orderId: rzpData.id,
-        amount: rzpData.amount ?? amountCents,
+        amount: finalAmount,
         currency: rzpData.currency ?? 'INR',
         keyId,
+        orderToken,
       });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to create Razorpay order.' });
@@ -256,6 +353,103 @@ export function createApp() {
       return;
     }
     res.json({ verified: true, paymentId, orderId });
+  });
+
+  // Server-to-server Razorpay Webhook to recover/reconcile payments if browser drops mid-checkout
+  app.post('/api/payments/razorpay/webhook', async (req, res) => {
+    try {
+      const { keySecret } = getRazorpayCreds();
+      const webhookSecret = (process.env.RAZORPAY_WEBHOOK_SECRET || keySecret).trim();
+      if (!webhookSecret) {
+        res.status(503).json({ error: 'Razorpay webhook secret not configured.' });
+        return;
+      }
+      const sig = asSafeString(req.headers['x-razorpay-signature'], 200);
+      const rawBody = (req as express.Request & { rawBody?: Buffer }).rawBody;
+      if (!sig || !rawBody) {
+        res.status(400).json({ error: 'Missing webhook signature or payload.' });
+        return;
+      }
+      const expected = crypto.createHmac('sha256', webhookSecret).update(rawBody).digest('hex');
+      if (!timingSafeCompare(expected, sig)) {
+        res.status(400).json({ error: 'Invalid webhook signature.' });
+        return;
+      }
+
+      const event = asSafeString(req.body?.event, 60);
+      const paymentEntity = req.body?.payload?.payment?.entity as Record<string, unknown> | undefined;
+      if ((event === 'payment.captured' || event === 'order.paid') && paymentEntity) {
+        const payId = asSafeString(paymentEntity.id, 120);
+        const ordId = asSafeString(paymentEntity.order_id, 120);
+        const amountCents = Math.max(0, Math.round(Number(paymentEntity.amount) || 0));
+        const payMethod: PaymentMethod =
+          asSafeString(paymentEntity.method, 20) === 'upi' ? 'UPI' : 'Card';
+
+        await withStoreLock(async () => {
+          const existing = isMongoEnabled()
+            ? await findOrderByRazorpayRefMongo(payId, ordId)
+            : (await loadStoreAsync()).orders.find(
+                (o) =>
+                  (payId && o.razorpayPaymentId === payId) ||
+                  (ordId && o.razorpayOrderId === ordId)
+              ) || null;
+
+          if (existing) {
+            if (!existing.isPaid) {
+              existing.isPaid = true;
+              existing.advanceCents = existing.totalCents;
+              existing.balanceCents = 0;
+              if (payId) existing.razorpayPaymentId = payId;
+              if (ordId) existing.razorpayOrderId = ordId;
+              if (isMongoEnabled()) {
+                await upsertOrderAtomicMongo(existing);
+              } else {
+                const store = await loadStoreAsync();
+                const idx = store.orders.findIndex((o) => o.id === existing.id);
+                if (idx >= 0) store.orders[idx] = existing;
+                await saveStoreAsync(store, ['orders']);
+              }
+            }
+            return;
+          }
+
+          if (payId) {
+            const recoveredOrder = {
+              id: `ord-${crypto.randomUUID().slice(0, 8)}`,
+              orderNumber: `AM-REC-${Date.now().toString(36).slice(-4).toUpperCase()}`,
+              customerName: asSafeString(paymentEntity.email, 120).split('@')[0] || 'Razorpay Customer',
+              customerEmail: asSafeString(paymentEntity.email, 160) || getContactRecipient(),
+              customerPhone: asSafeString(paymentEntity.contact, 40) || 'Pending',
+              shippingAddress: 'Captured via Razorpay Webhook — verify address with customer',
+              postalCode: '000000',
+              paymentMethod: payMethod,
+              status: 'Confirmed' as OrderStatus,
+              subtotalCents: amountCents,
+              deliveryCents: 0,
+              isPaid: true,
+              advanceCents: amountCents,
+              balanceCents: 0,
+              razorpayOrderId: ordId || undefined,
+              razorpayPaymentId: payId,
+              totalCents: amountCents,
+              notes: `Auto-recovered from Razorpay ${event} webhook (${payId})`,
+              createdAt: new Date().toISOString(),
+              items: [],
+            };
+            if (isMongoEnabled()) {
+              await insertOrderAtomicMongo(recoveredOrder);
+            } else {
+              const store = await loadStoreAsync();
+              store.orders.unshift(recoveredOrder);
+              await saveStoreAsync(store, ['orders']);
+            }
+          }
+        });
+      }
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Webhook handling failed.' });
+    }
   });
 
   // ---------------- ADMIN AUTH ----------------
@@ -290,7 +484,7 @@ export function createApp() {
   app.post('/api/auth/login', async (req, res) => {
     try {
       const ip = req.ip || 'unknown';
-      if (!checkRateLimit(ip)) {
+      if (!(await checkDistributedRateLimit(`auth:${ip}`))) {
         res.status(429).json({ error: 'Too many login attempts. Try again in 15 minutes.' });
         return;
       }
@@ -794,7 +988,17 @@ export function createApp() {
           reason: asSafeString(req.body?.reason, 160),
           referenceId: asSafeString(req.body?.referenceId, 80),
         });
-        await saveStoreAsync(store, ['products', 'movements']);
+        if (isMongoEnabled()) {
+          const prod = store.products.find((p) => p.variants.some((v) => v.id === variantId));
+          if (prod && item.delta !== 0) {
+            await applyAtomicStockChangesMongo(
+              [{ productId: prod.id, variantId, delta: item.delta }],
+              [item]
+            );
+          }
+        } else {
+          await saveStoreAsync(store, ['products', 'movements']);
+        }
         return item;
       });
       res.json(movement);
@@ -883,41 +1087,50 @@ export function createApp() {
         return;
       }
 
-      const customItems: NonNullable<Parameters<typeof placeOrderRecord>[1]['customItems']> = [];
-      if (rawMattressItems.length > 0) {
-        const catalog = await getMattressCatalog();
-        for (const mReq of rawMattressItems as Array<Record<string, unknown>>) {
-          const slug = asSafeString(mReq?.slug, 80);
-          const variantSku = asSafeString(mReq?.variantSku, 80);
-          const sizeLabel = asSafeString(mReq?.sizeLabel, 60);
-          const qty = asSafeNumber(mReq?.quantity, 1, 1, 20);
-          const mattress = catalog.find((m) => m.slug === slug);
-          if (!mattress) {
-            throw new Error(`Suggested mattress "${slug}" was not found in Dr. Well Care catalog.`);
-          }
-          const variant =
-            mattress.variants.find((v) => v.sku === variantSku) ||
-            mattress.variants.find((v) => v.size.toLowerCase() === sizeLabel.toLowerCase()) ||
-            mattress.variants[0];
-          if (!variant) {
-            throw new Error(`No matching variant available for ${mattress.name}.`);
-          }
-          customItems.push({
-            productId: `dwc-${mattress.slug}`,
-            variantId: `dwc-${mattress.slug}-${variant.sku}`,
-            name: `${mattress.name} Mattress`,
-            sizeLabel: variant.size,
-            sku: variant.sku,
-            quantity: qty,
-            unitPriceCents: Math.round(variant.priceRupees * 100),
-            specsLabel: `${variant.dimensions} · ${variant.thicknessCm} cm`,
-            ...(mattress.imageUrl ? { imageUrl: mattress.imageUrl } : {}),
-          });
+      const customItems = await buildCustomMattressItems(rawMattressItems);
+
+      const rawRzp = req.body?.razorpayPayment as Record<string, unknown> | undefined;
+      const rzpOrderId = asSafeString(rawRzp?.razorpay_order_id, 120);
+      const rzpPaymentId = asSafeString(rawRzp?.razorpay_payment_id, 120);
+      const rzpSignature = asSafeString(rawRzp?.razorpay_signature, 200);
+      const rzpOrderToken = asSafeString(rawRzp?.orderToken, 200);
+      const { keySecret: rzpSecret } = getRazorpayCreds();
+      const isOnlinePayment = paymentMethod === 'Card' || paymentMethod === 'UPI';
+
+      if (isOnlinePayment && rzpSecret) {
+        if (!rzpOrderId || !rzpPaymentId || !rzpSignature) {
+          res.status(400).json({ error: 'Verified Razorpay payment is required for Card/UPI orders.' });
+          return;
+        }
+        const expectedSig = crypto
+          .createHmac('sha256', rzpSecret)
+          .update(`${rzpOrderId}|${rzpPaymentId}`)
+          .digest('hex');
+        if (!timingSafeCompare(expectedSig, rzpSignature)) {
+          res.status(400).json({ error: 'Razorpay payment signature verification failed.' });
+          return;
         }
       }
 
       const order = await withStoreLock(async () => {
         const store = await loadStoreAsync();
+        if (
+          rzpPaymentId &&
+          store.orders.some((o) => o.razorpayPaymentId === rzpPaymentId)
+        ) {
+          throw new Error('This Razorpay payment has already been applied to an order.');
+        }
+
+        const prevMovCount = store.movements.length;
+        const verifiedPayment =
+          rzpOrderId && rzpPaymentId && rzpSignature
+            ? {
+                razorpay_order_id: rzpOrderId,
+                razorpay_payment_id: rzpPaymentId,
+                razorpay_signature: rzpSignature,
+              }
+            : undefined;
+
         const placed = placeOrderRecord(store, {
           customerName,
           customerEmail,
@@ -927,31 +1140,46 @@ export function createApp() {
           paymentMethod,
           ...(couponCode ? { couponCode } : {}),
           notes,
-          items: items.map((i: Record<string, unknown>) => ({
-            variantId: asSafeString(i?.variantId, 100),
-            quantity: asSafeNumber(i?.quantity, 1, 1, 50),
-            ...(i?.woodChoice === 'Teak Wood' || i?.woodChoice === 'Mahogany Wood'
-              ? { woodChoice: i.woodChoice as WoodChoice }
-              : {}),
-            ...(i?.platformChoice === 'Plywood Platform' || i?.platformChoice === 'Full Solid Wood'
-              ? { platformChoice: i.platformChoice as PlatformChoice }
-              : {}),
-            ...(i?.legChoice === '4x4 Leg (PH Top)' || i?.legChoice === '4x3 Leg'
-              ? { legChoice: i.legChoice as HybridLegChoice }
-              : {}),
-            ...(typeof i?.colorChoice === 'string' && i.colorChoice.trim()
-              ? { colorChoice: asSafeString(i.colorChoice, 60) as SofaColorChoice }
-              : {}),
-          })),
+          ...(verifiedPayment ? { razorpayPayment: verifiedPayment } : {}),
+          items: sanitizeOrderLineItems(items),
           ...(customItems.length > 0 ? { customItems } : {}),
         });
-        await saveStoreAsync(
-          store,
-          placed.couponCode
-            ? ['products', 'orders', 'movements', 'offers']
-            : ['products', 'orders', 'movements']
-        );
+
+        if (isOnlinePayment && rzpSecret && rzpOrderToken) {
+          const expectedToken = signRazorpayOrderToken(rzpSecret, rzpOrderId, placed.totalCents);
+          if (!timingSafeCompare(expectedToken, rzpOrderToken)) {
+            throw new Error('Payment amount mismatch. Order total changed — please retry checkout.');
+          }
+        }
+
+        if (isMongoEnabled()) {
+          const newMovements = store.movements.slice(0, store.movements.length - prevMovCount);
+          const stockChanges = placed.items
+            .filter((i) => !i.isCustom && !i.productId.startsWith('dwc-'))
+            .map((i) => ({ productId: i.productId, variantId: i.variantId, delta: -i.quantity }));
+
+          await applyAtomicStockChangesMongo(stockChanges, newMovements);
+          try {
+            await insertOrderAtomicMongo(placed);
+          } catch (err) {
+            await applyAtomicStockChangesMongo(
+              stockChanges.map((c) => ({ ...c, delta: -c.delta })),
+              []
+            ).catch(() => {});
+            throw err;
+          }
+        } else {
+          await saveStoreAsync(
+            store,
+            placed.couponCode
+              ? ['products', 'orders', 'movements', 'offers']
+              : ['products', 'orders', 'movements']
+          );
+        }
         return placed;
+      });
+      void sendOrderConfirmationEmail(order).catch((err) => {
+        console.warn('[mailer] Order confirmation email failed:', err);
       });
       res.status(201).json(order);
     } catch (err) {
@@ -970,7 +1198,11 @@ export function createApp() {
       const updated = await withStoreLock(async () => {
         const store = await loadStoreAsync();
         const item = updateOrderAdminRecord(store, orderId, { status });
-        await saveStoreAsync(store, ['orders']);
+        if (isMongoEnabled()) {
+          await upsertOrderAtomicMongo(item);
+        } else {
+          await saveStoreAsync(store, ['orders']);
+        }
         return item;
       });
       res.json(updated);
@@ -984,7 +1216,7 @@ export function createApp() {
   app.post('/api/users/login', async (req, res) => {
     try {
       const ip = req.ip || 'unknown';
-      if (!checkRateLimit(ip)) {
+      if (!(await checkDistributedRateLimit(`auth:${ip}`))) {
         res.status(429).json({ error: 'Too many login attempts. Try again in 15 minutes.' });
         return;
       }
@@ -1263,7 +1495,11 @@ export function createApp() {
             trackingAwb: typeof req.body?.trackingAwb === 'string' ? req.body.trackingAwb : undefined,
             trackingUrl: typeof req.body?.trackingUrl === 'string' ? req.body.trackingUrl : undefined,
           });
-          await saveStoreAsync(store, ['orders']);
+          if (isMongoEnabled()) {
+            await upsertOrderAtomicMongo(updated);
+          } else {
+            await saveStoreAsync(store, ['orders']);
+          }
           return { status: 200 as const, body: updated };
         }
         // Customer self-cancellation
@@ -1273,7 +1509,11 @@ export function createApp() {
           order.status !== 'Delivered'
         ) {
           order.status = 'Cancelled';
-          await saveStoreAsync(store, ['orders']);
+          if (isMongoEnabled()) {
+            await upsertOrderAtomicMongo(order);
+          } else {
+            await saveStoreAsync(store, ['orders']);
+          }
           return { status: 200 as const, body: order };
         }
         return { status: 403 as const };
@@ -1294,10 +1534,17 @@ export function createApp() {
 
   app.delete('/api/orders/:id', requireAdmin, async (req, res) => {
     try {
+      const orderId = asSafeString(req.params.id, 100);
       const deleted = await withStoreLock(async () => {
         const store = await loadStoreAsync();
-        const ok = deleteOrderRecord(store, asSafeString(req.params.id, 100));
-        if (ok) await saveStoreAsync(store, ['orders']);
+        const ok = deleteOrderRecord(store, orderId);
+        if (ok) {
+          if (isMongoEnabled()) {
+            await deleteOrderAtomicMongo(orderId);
+          } else {
+            await saveStoreAsync(store, ['orders']);
+          }
+        }
         return ok;
       });
       if (!deleted) {
@@ -1373,7 +1620,7 @@ export function createApp() {
   app.post('/api/contact', async (req, res) => {
     try {
       const ip = req.ip || 'unknown';
-      if (!checkRateLimit(`contact:${ip}`)) {
+      if (!(await checkDistributedRateLimit(`contact:${ip}`))) {
         res.status(429).json({ error: 'Too many enquiries sent recently. Please try again in a few minutes or call +91 93429 22044.' });
         return;
       }
@@ -1407,25 +1654,27 @@ export function createApp() {
         createdAt,
       });
 
-      await withStoreLock(async () => {
-        const store = await loadStoreAsync();
-        const existing = Array.isArray(store.enquiries) ? store.enquiries : [];
-        store.enquiries = [
-          {
-            id,
-            name,
-            email,
-            ...(phone ? { phone } : {}),
-            message,
-            recipient: mailResult.recipient || getContactRecipient(),
-            emailSent: mailResult.sent,
-            ...(mailResult.error ? { deliveryError: mailResult.error } : {}),
-            createdAt,
-          },
-          ...existing,
-        ].slice(0, 500);
-        await saveStoreAsync(store, ['enquiries']);
-      });
+      const record = {
+        id,
+        name,
+        email,
+        ...(phone ? { phone } : {}),
+        message,
+        recipient: mailResult.recipient || getContactRecipient(),
+        emailSent: mailResult.sent,
+        ...(mailResult.error ? { deliveryError: mailResult.error } : {}),
+        createdAt,
+      };
+      if (isMongoEnabled()) {
+        await insertEnquiryAtomicMongo(record);
+      } else {
+        await withStoreLock(async () => {
+          const store = await loadStoreAsync();
+          const existing = Array.isArray(store.enquiries) ? store.enquiries : [];
+          store.enquiries = [record, ...existing].slice(0, 500);
+          await saveStoreAsync(store, ['enquiries']);
+        });
+      }
 
       if (mailResult.configured && !mailResult.sent) {
         res.status(502).json({

@@ -59,8 +59,8 @@ export interface StoreData {
 
 export const DEFAULT_OFFERS: SiteOffersConfig = {
   festiveBadgeText: 'Tamil Nadu Heritage Guild · Free Delivery Over ₹50,000',
-  couponCode: 'TEAK5000',
-  discountPercent: 10,
+  couponCode: '',
+  discountPercent: 0,
   heroHeadline: 'Tamil Nadu Solid Wood Cots — Pure Timber. Built to Last.',
   heroVideoUrl: '',
   bannerActive: true,
@@ -70,27 +70,8 @@ export const DEFAULT_OFFERS: SiteOffersConfig = {
   heroOfferExtraPrefix: '+ EXTRA',
   heroOfferExtraAmountText: '₹5,000 OFF',
   heroOfferSubtitle: 'On Bedroom Sets',
-  heroOfferShowCoupon: true,
-  coupons: [
-    {
-      code: 'TEAK5000',
-      discountType: 'flat',
-      discountValue: 5000,
-      minOrderRupees: 25000,
-      label: '₹5,000 OFF on Bedroom Sets',
-      active: true,
-      usedCount: 0,
-    },
-    {
-      code: 'TEAKGUILD',
-      discountType: 'percent',
-      discountValue: 10,
-      minOrderRupees: 15000,
-      label: '10% Festive Guild Offer',
-      active: true,
-      usedCount: 0,
-    },
-  ],
+  heroOfferShowCoupon: false,
+  coupons: [],
 };
 
 const BUNDLED_STORE_PATH = path.resolve(process.cwd(), 'data', 'store.json');
@@ -646,6 +627,15 @@ export function placeOrderRecord(store: StoreData, payload: PlaceOrderPayload): 
     subtotalCents,
     deliveryCents,
     ...(discountCents > 0 ? { discountCents, couponCode: appliedCouponCode } : {}),
+    ...(payload.razorpayPayment
+      ? {
+          isPaid: true,
+          advanceCents: totalCents,
+          balanceCents: 0,
+          razorpayOrderId: payload.razorpayPayment.razorpay_order_id,
+          razorpayPaymentId: payload.razorpayPayment.razorpay_payment_id,
+        }
+      : {}),
     totalCents,
     notes: (payload.notes || '').trim(),
     createdAt: now,

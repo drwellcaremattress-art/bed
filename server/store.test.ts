@@ -957,7 +957,7 @@ test('Hybrid 4x4 vs 4x3 leg image resolver and Admin POST/PUT/DELETE product per
         customerPhone: '+91 98400 11111',
         shippingAddress: '12 Guild Rd',
         postalCode: '642001',
-        paymentMethod: 'Card',
+        paymentMethod: 'Cash on Delivery',
         couponCode: 'FESTIVE5K',
         items: [{ variantId: sampleVar.id, quantity: 1 }],
       }),
@@ -1044,7 +1044,7 @@ test('Hybrid 4x4 vs 4x3 leg image resolver and Admin POST/PUT/DELETE product per
         customerPhone: '+91 98400 33333',
         shippingAddress: '8 Guild Rd',
         postalCode: '642001',
-        paymentMethod: 'Card',
+        paymentMethod: 'Cash on Delivery',
         items: [{ variantId: hybEdited.variants[0].id, quantity: 1, legChoice: '4x4 Leg (PH Top)' }],
       }),
     });
@@ -1267,6 +1267,331 @@ test('POST /api/contact validates, persists, and emails enquiries to support@drw
     delete process.env.SMTP_SECURE;
     delete process.env.SMTP_IGNORE_TLS;
     delete process.env.SMTP_FROM;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Production Razorpay guard enforces signature, amount token, and replay protection on Card/UPI orders', async () => {
+  process.env.VITEST_NO_LISTEN = '1';
+  const prevKey = process.env.RAZORPAY_KEY_ID;
+  const prevSecret = process.env.RAZORPAY_KEY_SECRET;
+  const testSecret = 'prod_guard_secret_987654';
+  process.env.RAZORPAY_KEY_ID = 'rzp_test_guard123';
+  process.env.RAZORPAY_KEY_SECRET = testSecret;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alder-rzp-'));
+  process.env.STORE_PATH = path.join(tmpDir, 'store.json');
+
+  const app = createApp();
+  const server = await new Promise<import('node:http').Server>((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+
+  try {
+    const addr = server.address() as import('node:net').AddressInfo;
+    const base = `http://127.0.0.1:${addr.port}`;
+    const prods = (await (await fetch(`${base}/api/products`)).json()) as Array<{
+      id: string;
+      collection: string;
+      variants: Array<{ id: string; stockQuantity: number; priceCents: number }>;
+    }>;
+    const prod = prods.find((p) => p.variants.some((v) => v.stockQuantity >= 2));
+    const v = prod!.variants.find((x) => x.stockQuantity >= 2)!;
+
+    const basePayload = {
+      customerName: 'Suresh Iyer',
+      customerEmail: 'suresh@example.com',
+      customerPhone: '+91 98400 77777',
+      shippingAddress: '10 Anna Nagar, Chennai',
+      postalCode: '600040',
+      paymentMethod: 'UPI',
+      items: [{ variantId: v.id, quantity: 1 }],
+    };
+
+    // 1. Missing Razorpay proof on UPI order must fail (400)
+    const missingRes = await fetch(`${base}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(basePayload),
+    });
+    assert.equal(missingRes.status, 400);
+
+    // 2. Forged signature fails (400)
+    const forgedRes = await fetch(`${base}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...basePayload,
+        razorpayPayment: {
+          razorpay_order_id: 'order_test_999',
+          razorpay_payment_id: 'pay_test_999',
+          razorpay_signature: 'deadbeef',
+        },
+      }),
+    });
+    assert.equal(forgedRes.status, 400);
+
+    // 3. Authoritative preflight rejects out-of-stock BEFORE calling Razorpay API
+    const oosOrderRes = await fetch(`${base}/api/payments/razorpay/order`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        items: [{ variantId: v.id, quantity: 9999 }],
+      }),
+    });
+    assert.equal(oosOrderRes.status, 400);
+    assert.match(((await oosOrderRes.json()) as { error?: string }).error || '', /Insufficient stock/i);
+
+    // 4. Tampered orderToken (₹1 payment submitted for real bed total) fails (400)
+    const rzpOrderId = 'order_live_check_1';
+    const rzpPaymentId = 'pay_live_check_1';
+    const validSig = crypto
+      .createHmac('sha256', testSecret)
+      .update(`${rzpOrderId}|${rzpPaymentId}`)
+      .digest('hex');
+    const tamperedToken = crypto
+      .createHmac('sha256', testSecret)
+      .update(`${rzpOrderId}:100`)
+      .digest('hex');
+
+    const tamperRes = await fetch(`${base}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...basePayload,
+        razorpayPayment: {
+          razorpay_order_id: rzpOrderId,
+          razorpay_payment_id: rzpPaymentId,
+          razorpay_signature: validSig,
+          orderToken: tamperedToken,
+        },
+      }),
+    });
+    assert.equal(tamperRes.status, 400);
+
+    // 5. Valid signature & matching total succeeds and marks order Paid
+    const storeCopy = loadStore(process.env.STORE_PATH);
+    const previewOrder = placeOrderRecord(storeCopy, {
+      ...basePayload,
+      paymentMethod: 'UPI',
+      items: [{ variantId: v.id, quantity: 1 }],
+    });
+    const validToken = crypto
+      .createHmac('sha256', testSecret)
+      .update(`${rzpOrderId}:${previewOrder.totalCents}`)
+      .digest('hex');
+
+    const okRes = await fetch(`${base}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...basePayload,
+        razorpayPayment: {
+          razorpay_order_id: rzpOrderId,
+          razorpay_payment_id: rzpPaymentId,
+          razorpay_signature: validSig,
+          orderToken: validToken,
+        },
+      }),
+    });
+    assert.equal(okRes.status, 201);
+    const createdOrder = (await okRes.json()) as {
+      isPaid?: boolean;
+      balanceCents?: number;
+      razorpayOrderId?: string;
+      razorpayPaymentId?: string;
+    };
+    assert.equal(createdOrder.isPaid, true);
+    assert.equal(createdOrder.balanceCents, 0);
+    assert.equal(createdOrder.razorpayOrderId, rzpOrderId);
+    assert.equal(createdOrder.razorpayPaymentId, rzpPaymentId);
+
+    // 6. Replaying the same paymentId is rejected (400)
+    const replayRes = await fetch(`${base}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...basePayload,
+        razorpayPayment: {
+          razorpay_order_id: rzpOrderId,
+          razorpay_payment_id: rzpPaymentId,
+          razorpay_signature: validSig,
+          orderToken: validToken,
+        },
+      }),
+    });
+    assert.equal(replayRes.status, 400);
+    assert.match(((await replayRes.json()) as { error?: string }).error || '', /already been applied/i);
+  } finally {
+    server.close();
+    delete process.env.STORE_PATH;
+    if (prevKey === undefined) delete process.env.RAZORPAY_KEY_ID;
+    else process.env.RAZORPAY_KEY_ID = prevKey;
+    if (prevSecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+    else process.env.RAZORPAY_KEY_SECRET = prevSecret;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Zero prebuilt coupons ship by default and Hero Offer featured coupon TEST1 validates cleanly', async () => {
+  process.env.VITEST_NO_LISTEN = '1';
+  process.env.ADMIN_DEFAULT_PASSWORD = 'AdminTestPassword123';
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alder-coupon-test1-'));
+  process.env.STORE_PATH = path.join(tmpDir, 'store.json');
+
+  const store = loadStore(process.env.STORE_PATH);
+  assert.equal((store.offers?.coupons || []).length, 0);
+  assert.equal(store.offers?.couponCode || '', '');
+
+  const app = createApp();
+  const server = await new Promise<import('node:http').Server>((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+
+  try {
+    const addr = server.address() as import('node:net').AddressInfo;
+    const base = `http://127.0.0.1:${addr.port}`;
+
+    const loginRes = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        identifier: '2002dineshmurugan@gmail.com',
+        password: 'AdminTestPassword123',
+      }),
+    });
+    const cookie = (loginRes.headers.get('set-cookie') || '').split(';')[0];
+
+    // Admin sets Hero Offer Card couponCode='TEST1' with '₹6000 OFF' and discountPercent=0
+    const saveRes = await fetch(`${base}/api/offers`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookie,
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({
+        bannerActive: true,
+        couponCode: 'TEST1',
+        discountPercent: 0,
+        heroOfferExtraAmountText: '₹6000 OFF',
+        heroOfferSubtitle: 'On Bedroom Sets',
+        heroOfferShowCoupon: true,
+        coupons: [],
+      }),
+    });
+    assert.equal(saveRes.status, 200);
+
+    const valRes = await fetch(`${base}/api/coupons/validate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: 'TEST1', subtotalCents: 5600000 }),
+    });
+    assert.equal(valRes.status, 200);
+    const valBody = (await valRes.json()) as {
+      ok: boolean;
+      coupon: { code: string; discountType: string; discountValue: number };
+      discountCents: number;
+    };
+    assert.equal(valBody.ok, true);
+    assert.equal(valBody.coupon.code, 'TEST1');
+    assert.equal(valBody.coupon.discountType, 'flat');
+    assert.equal(valBody.discountCents, 600000);
+  } finally {
+    server.close();
+    delete process.env.STORE_PATH;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Razorpay webhook verifies signature, recovers captured payments, and stays idempotent', async () => {
+  process.env.VITEST_NO_LISTEN = '1';
+  process.env.ADMIN_DEFAULT_PASSWORD = 'AdminTestPassword123';
+  const prevWhSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+  const whSecret = 'webhook_secret_unit_777';
+  process.env.RAZORPAY_WEBHOOK_SECRET = whSecret;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alder-wh-'));
+  process.env.STORE_PATH = path.join(tmpDir, 'store.json');
+
+  const app = createApp();
+  const server = await new Promise<import('node:http').Server>((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+
+  try {
+    const addr = server.address() as import('node:net').AddressInfo;
+    const base = `http://127.0.0.1:${addr.port}`;
+
+    const webhookPayload = JSON.stringify({
+      event: 'payment.captured',
+      payload: {
+        payment: {
+          entity: {
+            id: 'pay_wh_rec_01',
+            order_id: 'order_wh_rec_01',
+            amount: 2100000,
+            method: 'upi',
+            email: 'recovered@example.com',
+            contact: '+919840055555',
+          },
+        },
+      },
+    });
+
+    // 1. Invalid signature rejected
+    const badRes = await fetch(`${base}/api/payments/razorpay/webhook`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-razorpay-signature': 'bad_sig',
+      },
+      body: webhookPayload,
+    });
+    assert.equal(badRes.status, 400);
+
+    // 2. Valid HMAC signature recovers captured order
+    const validSig = crypto.createHmac('sha256', whSecret).update(webhookPayload).digest('hex');
+    const okRes = await fetch(`${base}/api/payments/razorpay/webhook`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-razorpay-signature': validSig,
+      },
+      body: webhookPayload,
+    });
+    assert.equal(okRes.status, 200);
+
+    // 3. Repeat webhook stays idempotent (1 order recorded, not duplicated)
+    const repeatRes = await fetch(`${base}/api/payments/razorpay/webhook`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-razorpay-signature': validSig,
+      },
+      body: webhookPayload,
+    });
+    assert.equal(repeatRes.status, 200);
+
+    const loginRes = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        identifier: '2002dineshmurugan@gmail.com',
+        password: 'AdminTestPassword123',
+      }),
+    });
+    const cookie = (loginRes.headers.get('set-cookie') || '').split(';')[0];
+    const orders = (await (
+      await fetch(`${base}/api/orders`, { headers: { Cookie: cookie } })
+    ).json()) as Array<{ razorpayPaymentId?: string; isPaid?: boolean; totalCents: number }>;
+    const recoveredMatches = orders.filter((o) => o.razorpayPaymentId === 'pay_wh_rec_01');
+    assert.equal(recoveredMatches.length, 1);
+    assert.equal(recoveredMatches[0].isPaid, true);
+    assert.equal(recoveredMatches[0].totalCents, 2100000);
+  } finally {
+    server.close();
+    delete process.env.STORE_PATH;
+    if (prevWhSecret === undefined) delete process.env.RAZORPAY_WEBHOOK_SECRET;
+    else process.env.RAZORPAY_WEBHOOK_SECRET = prevWhSecret;
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

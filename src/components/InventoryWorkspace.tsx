@@ -7,6 +7,7 @@ import {
   ClipboardList,
   Download,
   History,
+  Mail,
   Megaphone,
   Minus,
   PackagePlus,
@@ -41,10 +42,10 @@ import { ResilientImage } from './ResilientImage.tsx';
 import { StockAdjustModal } from './StockAdjustModal.tsx';
 import { AddBedModal } from './AddBedModal.tsx';
 import { AdminCreateUserOrderModal } from './AdminCreateUserOrderModal.tsx';
-import { AdminOrdersPanel, OffersMediaPanel, StaffDirectoryPanel } from './AdminTabsSection.tsx';
+import { AdminOrdersPanel, EnquiriesPanel, OffersMediaPanel, StaffDirectoryPanel } from './AdminTabsSection.tsx';
 import { AdminMattressesPanel } from './AdminMattressesPanel.tsx';
 
-type InventoryTab = 'stock' | 'catalog' | 'sofas' | 'mattresses' | 'orders' | 'admins' | 'dealers' | 'employees' | 'offers' | 'ledger';
+type InventoryTab = 'stock' | 'catalog' | 'sofas' | 'mattresses' | 'orders' | 'enquiries' | 'admins' | 'dealers' | 'employees' | 'offers' | 'ledger';
 
 interface InventoryWorkspaceProps {
   products: WoodBedProduct[];
@@ -379,6 +380,7 @@ export function InventoryWorkspace({
     { id: 'sofas', label: `Sofas & Colours (${sofaProducts.length})`, icon: Armchair },
     { id: 'mattresses', label: `Mattresses (${mattresses.length})`, icon: Megaphone },
     { id: 'orders', label: 'Orders & Dispatch', icon: ClipboardList },
+    { id: 'enquiries', label: 'Enquiries Inbox', icon: Mail },
     { id: 'admins', label: 'Admin Users', icon: Shield },
     { id: 'dealers', label: 'Authorized Dealers', icon: Store },
     { id: 'employees', label: 'Staff & Employees', icon: UserCheck },
@@ -392,6 +394,7 @@ export function InventoryWorkspace({
     sofas: 'Upholstery Sofas & Colours',
     mattresses: 'Dr. Well Care Mattress Catalog',
     orders: 'Orders & Dispatch',
+    enquiries: 'Customer Enquiries Inbox',
     admins: 'Admin Users',
     dealers: 'Authorized Dealers',
     employees: 'Staff & Employees',
@@ -1200,6 +1203,8 @@ export function InventoryWorkspace({
             )}
 
             {activeTab === 'offers' && <OffersMediaPanel />}
+
+            {activeTab === 'enquiries' && <EnquiriesPanel />}
 
             {activeTab === 'ledger' && (
               <div className="border border-[#E6E4DE] rounded-xl overflow-x-auto">

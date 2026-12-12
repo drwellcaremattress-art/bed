@@ -4,8 +4,8 @@ import path from 'node:path';
 import { Binary, MongoClient, type Db } from 'mongodb';
 import { SEED_MOVEMENTS, SEED_ORDERS, SEED_PRODUCTS } from '../src/data/seedCatalog.ts';
 import { LOCAL_MATTRESS_CATALOG, normalizeLegacyMattressDim } from '../src/lib/mattresses.ts';
-import type { MattressProduct, SiteOffersConfig } from '../src/types/inventory.ts';
-import { DEFAULT_OFFERS, loadStore, saveStore, type StoreData } from './store.ts';
+import type { MattressProduct, Order, SiteOffersConfig, StockMovement } from '../src/types/inventory.ts';
+import { DEFAULT_OFFERS, loadStore, saveStore, type ContactEnquiry, type StoreData } from './store.ts';
 
 export type StoreCollectionKey =
   | 'products'
@@ -87,11 +87,13 @@ export async function getMongoDb(): Promise<Db> {
       db.collection('orders').createIndex({ id: 1 }, { unique: true }),
       db.collection('orders').createIndex({ orderNumber: 1 }),
       db.collection('orders').createIndex({ customerEmail: 1 }),
+      db.collection('orders').createIndex({ razorpayPaymentId: 1 }, { unique: true, sparse: true }),
       db.collection('stock_movements').createIndex({ id: 1 }, { unique: true }),
       db.collection('users').createIndex({ id: 1 }, { unique: true }),
       db.collection('users').createIndex({ email: 1 }),
       db.collection('mattresses').createIndex({ slug: 1 }, { unique: true }),
       db.collection('enquiries').createIndex({ id: 1 }, { unique: true }),
+      db.collection('rate_limits').createIndex({ expireAt: 1 }, { expireAfterSeconds: 0 }),
     ]).catch(() => {
       indexesEnsured = false;
     });
@@ -331,4 +333,176 @@ export async function readMediaFromMongo(
     buffer: raw,
     mimeType: doc.mimeType || 'application/octet-stream',
   };
+}
+
+const memoryRateLimits = new Map<string, { count: number; resetAt: number }>();
+
+function checkInMemoryRateLimit(key: string, maxRequests: number, windowMs: number): boolean {
+  const now = Date.now();
+  if (memoryRateLimits.size > 500) {
+    for (const [k, v] of memoryRateLimits) {
+      if (now > v.resetAt) memoryRateLimits.delete(k);
+    }
+  }
+  const entry = memoryRateLimits.get(key);
+  if (!entry || now > entry.resetAt) {
+    memoryRateLimits.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (entry.count >= maxRequests) return false;
+  entry.count += 1;
+  return true;
+}
+
+/** Distributed per-key rate limiter backed by MongoDB TTL collection when enabled. */
+export async function checkDistributedRateLimit(
+  key: string,
+  maxRequests = 10,
+  windowMs = 15 * 60 * 1000
+): Promise<boolean> {
+  if (!isMongoEnabled()) {
+    return checkInMemoryRateLimit(key, maxRequests, windowMs);
+  }
+  try {
+    const db = await getMongoDb();
+    const now = new Date();
+    const nextReset = new Date(now.getTime() + windowMs);
+    const doc = await db
+      .collection<{ _id: string; count: number; expireAt: Date }>('rate_limits')
+      .findOneAndUpdate(
+        { _id: key },
+        [
+          {
+            $set: {
+              count: {
+                $cond: [
+                  { $or: [{ $not: ['$expireAt'] }, { $lte: ['$expireAt', now] }] },
+                  1,
+                  { $add: [{ $ifNull: ['$count', 0] }, 1] },
+                ],
+              },
+              expireAt: {
+                $cond: [
+                  { $or: [{ $not: ['$expireAt'] }, { $lte: ['$expireAt', now] }] },
+                  nextReset,
+                  '$expireAt',
+                ],
+              },
+            },
+          },
+        ],
+        { upsert: true, returnDocument: 'after' }
+      );
+    return (doc?.count ?? 1) <= maxRequests;
+  } catch {
+    return checkInMemoryRateLimit(key, maxRequests, windowMs);
+  }
+}
+
+/** Atomically adjust variant stock in MongoDB with rollback if any line item lacks stock. */
+export async function applyAtomicStockChangesMongo(
+  changes: Array<{ productId: string; variantId: string; delta: number }>,
+  movements: StockMovement[]
+): Promise<void> {
+  const db = await getMongoDb();
+  const productsCol = db.collection('products');
+  const applied: Array<{ productId: string; variantId: string; delta: number }> = [];
+
+  try {
+    for (const ch of changes) {
+      if (ch.delta === 0) continue;
+      if (ch.delta < 0) {
+        const needed = Math.abs(ch.delta);
+        const res = await productsCol.updateOne(
+          {
+            id: ch.productId,
+            variants: { $elemMatch: { id: ch.variantId, stockQuantity: { $gte: needed } } },
+          },
+          { $inc: { 'variants.$.stockQuantity': ch.delta } }
+        );
+        if (res.modifiedCount !== 1) {
+          throw new Error('Insufficient stock available due to a concurrent order.');
+        }
+      } else {
+        const res = await productsCol.updateOne(
+          { id: ch.productId, 'variants.id': ch.variantId },
+          { $inc: { 'variants.$.stockQuantity': ch.delta } }
+        );
+        if (res.matchedCount === 0) {
+          throw new Error('Product variant not found for stock update.');
+        }
+      }
+      applied.push(ch);
+    }
+
+    if (movements.length > 0) {
+      const cleanMovements = movements.map((m) => {
+        const copy = { ...m } as Record<string, unknown>;
+        delete copy._id;
+        return copy;
+      });
+      await db.collection('stock_movements').insertMany(cleanMovements);
+    }
+  } catch (err) {
+    // Compensate any stock decrements/increments applied earlier in the batch
+    for (const prev of applied.reverse()) {
+      await productsCol
+        .updateOne(
+          { id: prev.productId, 'variants.id': prev.variantId },
+          { $inc: { 'variants.$.stockQuantity': -prev.delta } }
+        )
+        .catch(() => {});
+    }
+    throw err;
+  }
+}
+
+export async function insertOrderAtomicMongo(order: Order): Promise<void> {
+  const db = await getMongoDb();
+  const copy = { ...order } as Record<string, unknown>;
+  delete copy._id;
+  await db.collection('orders').insertOne(copy);
+  if (order.couponCode) {
+    await db
+      .collection('settings')
+      .updateOne(
+        { _id: 'offers', 'coupons.code': order.couponCode } as Record<string, unknown>,
+        { $inc: { 'coupons.$.usedCount': 1 } }
+      )
+      .catch(() => {});
+  }
+}
+
+export async function upsertOrderAtomicMongo(order: Order): Promise<void> {
+  const db = await getMongoDb();
+  const copy = { ...order } as Record<string, unknown>;
+  delete copy._id;
+  await db.collection('orders').replaceOne({ id: order.id }, copy, { upsert: true });
+}
+
+export async function deleteOrderAtomicMongo(orderId: string): Promise<void> {
+  const db = await getMongoDb();
+  await db.collection('orders').deleteOne({ id: orderId });
+}
+
+export async function findOrderByRazorpayRefMongo(
+  paymentId?: string,
+  orderId?: string
+): Promise<Order | null> {
+  const db = await getMongoDb();
+  const orConds: Array<Record<string, unknown>> = [];
+  if (paymentId) orConds.push({ razorpayPaymentId: paymentId });
+  if (orderId) orConds.push({ razorpayOrderId: orderId });
+  if (orConds.length === 0) return null;
+  const doc = await db
+    .collection('orders')
+    .findOne({ $or: orConds }, { projection: { _id: 0 } });
+  return (doc as unknown as Order) || null;
+}
+
+export async function insertEnquiryAtomicMongo(enquiry: ContactEnquiry): Promise<void> {
+  const db = await getMongoDb();
+  const copy = { ...enquiry } as Record<string, unknown>;
+  delete copy._id;
+  await db.collection('enquiries').insertOne(copy);
 }
