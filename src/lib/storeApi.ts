@@ -72,17 +72,37 @@ export function formatDateTime(iso: string): string {
   }).format(new Date(iso));
 }
 
+const DEFAULT_API_TIMEOUT_MS = 15_000;
+
 async function apiJson<T>(url: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    credentials: 'include',
-    cache: 'no-store',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Requested-With': 'XMLHttpRequest',
-      ...(options?.headers || {}),
-    },
-    ...options,
-  });
+  const timeoutSignal =
+    typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.timeout(DEFAULT_API_TIMEOUT_MS)
+      : undefined;
+  const signal =
+    options?.signal && timeoutSignal && typeof AbortSignal.any === 'function'
+      ? AbortSignal.any([options.signal, timeoutSignal])
+      : options?.signal ?? timeoutSignal;
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      credentials: 'include',
+      cache: 'no-store',
+      ...options,
+      signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+        ...(options?.headers || {}),
+      },
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'TimeoutError') {
+      throw new Error('Request timed out. Please check your connection and retry.');
+    }
+    throw err;
+  }
   const contentType = res.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {
     throw new Error(`Unexpected response type (${res.status})`);
@@ -125,16 +145,55 @@ function mapSupabaseProduct(row: Record<string, unknown>): WoodBedProduct {
   };
 }
 
-const PRODUCTS_CACHE_KEY = 'alder_products_cache_v1';
+const LEGACY_PRODUCTS_CACHE_KEY = 'alder_products_cache_v1';
+const PRODUCTS_CACHE_KEY = 'alder_products_cache_v2';
+const PRODUCTS_CACHE_VERSION = 2;
+const PRODUCTS_CACHE_TTL_MS = 30 * 60 * 1000;
+
+interface CachedProductsPayload {
+  version: number;
+  cachedAt: number;
+  products: WoodBedProduct[];
+}
+
+function saveCachedProducts(list: WoodBedProduct[]): void {
+  try {
+    if (typeof window === 'undefined') return;
+    window.localStorage.removeItem(LEGACY_PRODUCTS_CACHE_KEY);
+    if (list.length === 0) {
+      window.localStorage.removeItem(PRODUCTS_CACHE_KEY);
+      return;
+    }
+    const payload: CachedProductsPayload = {
+      version: PRODUCTS_CACHE_VERSION,
+      cachedAt: Date.now(),
+      products: list,
+    };
+    window.localStorage.setItem(PRODUCTS_CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 export const storeApi = {
   getCachedProducts(): WoodBedProduct[] {
     try {
       if (typeof window === 'undefined') return [];
+      window.localStorage.removeItem(LEGACY_PRODUCTS_CACHE_KEY);
       const raw = window.localStorage.getItem(PRODUCTS_CACHE_KEY);
       if (!raw) return [];
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? (parsed as WoodBedProduct[]) : [];
+      const parsed = JSON.parse(raw) as Partial<CachedProductsPayload>;
+      if (
+        !parsed ||
+        parsed.version !== PRODUCTS_CACHE_VERSION ||
+        typeof parsed.cachedAt !== 'number' ||
+        Date.now() - parsed.cachedAt > PRODUCTS_CACHE_TTL_MS ||
+        !Array.isArray(parsed.products)
+      ) {
+        window.localStorage.removeItem(PRODUCTS_CACHE_KEY);
+        return [];
+      }
+      return parsed.products;
     } catch {
       return [];
     }
@@ -147,25 +206,19 @@ export const storeApi = {
         .select('*, product_variants(*)')
         .order('created_at', { ascending: false });
       if (error) throw new Error(error.message);
-      return (data || []).map((row) => mapSupabaseProduct(row as Record<string, unknown>));
+      const list = (data || []).map((row) => mapSupabaseProduct(row as Record<string, unknown>));
+      saveCachedProducts(list);
+      return list;
     }
     if (import.meta.env.VITE_STATIC_CATALOG === '1') {
       return storeFallback.products as WoodBedProduct[];
     }
-    try {
-      const data = await apiJson<WoodBedProduct[]>('/api/products');
-      const list = Array.isArray(data) ? data : (storeFallback.products as WoodBedProduct[]);
-      try {
-        if (typeof window !== 'undefined' && list.length > 0) {
-          window.localStorage.setItem(PRODUCTS_CACHE_KEY, JSON.stringify(list));
-        }
-      } catch {
-        // ignore storage quota errors
-      }
-      return list;
-    } catch {
-      return storeFallback.products as WoodBedProduct[];
+    const data = await apiJson<WoodBedProduct[]>('/api/products');
+    if (!Array.isArray(data)) {
+      throw new Error('Invalid products response from server.');
     }
+    saveCachedProducts(data);
+    return data;
   },
 
   async uploadMedia(file: File): Promise<string> {
@@ -432,17 +485,8 @@ export const storeApi = {
       return [];
     }
     const qs = orderNumber?.trim() ? `?orderNumber=${encodeURIComponent(orderNumber.trim())}` : '';
-    try {
-      const data = await apiJson<Order[]>(`/api/orders${qs}`);
-      return Array.isArray(data) ? data : [];
-    } catch {
-      const orders = storeFallback.orders as Order[];
-      if (orderNumber?.trim()) {
-        const needle = orderNumber.trim().toLowerCase();
-        return orders.filter((o) => o.orderNumber.toLowerCase() === needle);
-      }
-      return [];
-    }
+    const data = await apiJson<Order[]>(`/api/orders${qs}`);
+    return Array.isArray(data) ? data : [];
   },
 
   async placeOrder(payload: PlaceOrderPayload): Promise<Order> {
@@ -523,7 +567,14 @@ export const storeApi = {
   },
 
   async checkAdminAuth(): Promise<boolean> {
-    if (supabase) return true;
+    if (supabase) {
+      try {
+        const { data } = await supabase.auth.getSession();
+        return Boolean(data.session);
+      } catch {
+        return false;
+      }
+    }
     if (import.meta.env.VITE_STATIC_CATALOG === '1') {
       return false;
     }
@@ -556,12 +607,8 @@ export const storeApi = {
   },
 
   async listUsers(): Promise<AppUser[]> {
-    try {
-      const data = await apiJson<AppUser[]>('/api/admin/users');
-      return Array.isArray(data) ? data : [];
-    } catch {
-      return [];
-    }
+    const data = await apiJson<AppUser[]>('/api/admin/users');
+    return Array.isArray(data) ? data : [];
   },
 
   async createStaffUser(payload: {
@@ -647,7 +694,8 @@ export const storeApi = {
   async getOffers(): Promise<SiteOffersConfig> {
     try {
       return await apiJson<SiteOffersConfig>('/api/offers');
-    } catch {
+    } catch (err) {
+      console.warn('[storeApi] Failed to load live offers, using default offer config:', err);
       return {
         festiveBadgeText: 'Tamil Nadu Heritage Guild · Free Delivery Over ₹50,000',
         couponCode: 'TEAK5000',
@@ -688,7 +736,8 @@ export const storeApi = {
     try {
       const data = await apiJson<MattressProduct[]>('/api/mattresses');
       return Array.isArray(data) ? data : LOCAL_MATTRESS_CATALOG;
-    } catch {
+    } catch (err) {
+      console.warn('[storeApi] Failed to load live mattresses, using bundled catalog:', err);
       return LOCAL_MATTRESS_CATALOG;
     }
   },
@@ -712,5 +761,17 @@ export const storeApi = {
 
   async deleteMattress(slug: string): Promise<void> {
     await apiJson(`/api/mattresses/${encodeURIComponent(slug)}`, { method: 'DELETE' });
+  },
+
+  async submitContactEnquiry(payload: {
+    name: string;
+    email: string;
+    phone?: string;
+    message: string;
+  }): Promise<{ ok: boolean; id: string; recipient: string; emailSent: boolean }> {
+    return apiJson('/api/contact', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   },
 };

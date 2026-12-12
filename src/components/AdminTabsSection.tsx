@@ -402,8 +402,13 @@ export function StaffDirectoryPanel({ role, orders }: StaffDirectoryPanelProps) 
   const [error, setError] = useState('');
 
   const load = async () => {
-    const all = await storeApi.listUsers();
-    setUsers(all.filter((u) => u.role === role));
+    setError('');
+    try {
+      const all = await storeApi.listUsers();
+      setUsers(all.filter((u) => u.role === role));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load directory users.');
+    }
   };
 
   useEffect(() => {

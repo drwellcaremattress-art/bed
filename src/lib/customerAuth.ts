@@ -221,11 +221,13 @@ export async function updateCustomerProfile(
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify(patch),
     });
-    if (res.ok) {
-      const updated = (await res.json()) as CustomerUser;
-      persistSessionUser(updated);
-      return updated;
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error((data as { error?: string }).error || `Unable to save profile (${res.status}).`);
     }
+    const updated = data as CustomerUser;
+    persistSessionUser(updated);
+    return updated;
   }
   const current = getCurrentCustomer();
   if (current && current.email.toLowerCase() === email.toLowerCase()) {

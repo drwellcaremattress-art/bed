@@ -15,6 +15,14 @@ export function isRazorpayConfigured(): boolean {
   return Boolean((import.meta.env.VITE_RAZORPAY_KEY_ID || '').trim());
 }
 
+async function parseJsonSafe<T>(res: Response): Promise<T & { error?: string }> {
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new Error(`Unexpected payment response type (${res.status}).`);
+  }
+  return (await res.json().catch(() => ({}))) as T & { error?: string };
+}
+
 async function resolveRazorpaySetup(amountCents: number): Promise<{
   keyId: string;
   orderId?: string;
@@ -22,13 +30,15 @@ async function resolveRazorpaySetup(amountCents: number): Promise<{
   let keyId = (import.meta.env.VITE_RAZORPAY_KEY_ID || '').trim();
   let serverOrdersEnabled = false;
   try {
-    const cfgRes = await fetch('/api/payments/razorpay/config');
+    const cfgRes = await fetch('/api/payments/razorpay/config', {
+      signal: AbortSignal.timeout(8000),
+    });
     if (cfgRes.ok) {
-      const cfg = (await cfgRes.json()) as {
+      const cfg = await parseJsonSafe<{
         configured?: boolean;
         keyId?: string;
         serverOrdersEnabled?: boolean;
-      };
+      }>(cfgRes);
       if (cfg.keyId) keyId = cfg.keyId;
       serverOrdersEnabled = Boolean(cfg.serverOrdersEnabled);
     }
@@ -42,8 +52,9 @@ async function resolveRazorpaySetup(amountCents: number): Promise<{
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ amountCents }),
+      signal: AbortSignal.timeout(15000),
     });
-    const ordData = (await ordRes.json()) as { orderId?: string; error?: string };
+    const ordData = await parseJsonSafe<{ orderId?: string }>(ordRes);
     if (!ordRes.ok || !ordData.orderId) {
       throw new Error(ordData.error || 'Failed to create Razorpay payment order.');
     }
@@ -60,8 +71,17 @@ function loadRazorpayScript(): Promise<boolean> {
     const script = document.createElement('script');
     script.src = 'https://checkout.razorpay.com/v1/checkout.js';
     script.async = true;
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      if (!ok) script.remove();
+      resolve(ok);
+    };
+    const timer = window.setTimeout(() => finish(false), 12000);
+    script.onload = () => finish(true);
+    script.onerror = () => finish(false);
     document.body.appendChild(script);
   });
 }
@@ -106,8 +126,9 @@ export async function openRazorpayCheckout(params: {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(response),
+              signal: AbortSignal.timeout(15000),
             });
-            const vData = (await vRes.json()) as { verified?: boolean; error?: string };
+            const vData = await parseJsonSafe<{ verified?: boolean }>(vRes);
             if (!vRes.ok || !vData.verified) {
               reject(new Error(vData.error || 'Payment verification failed.'));
               return;

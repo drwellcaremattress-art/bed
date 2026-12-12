@@ -1062,3 +1062,211 @@ test('Hybrid 4x4 vs 4x3 leg image resolver and Admin POST/PUT/DELETE product per
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Server error handling, cache headers, corrupted store guard, and concurrent stock lock', async () => {
+  process.env.VITEST_NO_LISTEN = '1';
+  process.env.ADMIN_DEFAULT_PASSWORD = 'AdminTestPassword123';
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alder-cache-err-'));
+  const badStorePath = path.join(tmpDir, 'corrupt.json');
+  fs.writeFileSync(badStorePath, '{ broken json', 'utf-8');
+  assert.throws(() => loadStore(badStorePath), /Failed to read store file/);
+
+  process.env.STORE_PATH = path.join(tmpDir, 'store.json');
+  const app = createApp();
+  const server = await new Promise<import('node:http').Server>((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+
+  try {
+    const addr = server.address() as import('node:net').AddressInfo;
+    const base = `http://127.0.0.1:${addr.port}`;
+
+    // 1. API responses carry strict no-store cache headers
+    const prodRes = await fetch(`${base}/api/products`);
+    assert.equal(prodRes.status, 200);
+    assert.match(prodRes.headers.get('cache-control') || '', /no-store/);
+    const products = (await prodRes.json()) as Array<{ variants: Array<{ id: string; stockQuantity: number }> }>;
+    const targetVar = products[0].variants[0];
+
+    // 2. Malformed JSON returns JSON 400 error instead of HTML error page
+    const badJsonRes = await fetch(`${base}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"bad":',
+    });
+    assert.equal(badJsonRes.status, 400);
+    assert.match(badJsonRes.headers.get('content-type') || '', /application\/json/);
+    const badJsonBody = (await badJsonRes.json()) as { error?: string };
+    assert.match(badJsonBody.error || '', /Invalid JSON/i);
+
+    // 3. Concurrent inventory adjustments serialize without losing updates
+    const loginRes = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        identifier: '2002dineshmurugan@gmail.com',
+        password: 'AdminTestPassword123',
+      }),
+    });
+    assert.equal(loginRes.status, 200);
+    const cookie = (loginRes.headers.get('set-cookie') || '').split(';')[0];
+
+    const startQty = targetVar.stockQuantity;
+    const results = await Promise.all([
+      fetch(`${base}/api/inventory/adjust`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: cookie,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({ variantId: targetVar.id, delta: 2, reason: 'Concurrent A' }),
+      }),
+      fetch(`${base}/api/inventory/adjust`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: cookie,
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({ variantId: targetVar.id, delta: 3, reason: 'Concurrent B' }),
+      }),
+    ]);
+    assert.equal(results[0].status, 200);
+    assert.equal(results[1].status, 200);
+
+    const afterProds = (await (await fetch(`${base}/api/products`)).json()) as typeof products;
+    const afterVar = afterProds[0].variants.find((v) => v.id === targetVar.id);
+    assert.equal(afterVar?.stockQuantity, startQty + 5);
+  } finally {
+    server.close();
+    delete process.env.STORE_PATH;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('POST /api/contact validates, persists, and emails enquiries to support@drwellmattress.com via SMTP', async () => {
+  const net = await import('node:net');
+  process.env.VITEST_NO_LISTEN = '1';
+  process.env.ADMIN_DEFAULT_PASSWORD = 'AdminTestPassword123';
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alder-contact-'));
+  process.env.STORE_PATH = path.join(tmpDir, 'store.json');
+
+  // Lightweight local SMTP server to verify real nodemailer handshake + payload
+  let capturedSmtp = '';
+  const smtpServer = net.createServer((socket) => {
+    let readingData = false;
+    socket.write('220 localhost ESMTP Mock\r\n');
+    socket.on('data', (chunk) => {
+      const str = chunk.toString('utf8');
+      capturedSmtp += str;
+      if (readingData) {
+        if (str.includes('\r\n.\r\n') || capturedSmtp.endsWith('\r\n.\r\n')) {
+          readingData = false;
+          socket.write('250 2.0.0 OK queued\r\n');
+        }
+        return;
+      }
+      const upper = str.trim().toUpperCase();
+      if (upper.startsWith('EHLO') || upper.startsWith('HELO')) {
+        socket.write('250-localhost Hello\r\n250 SIZE 35882577\r\n');
+      } else if (upper.startsWith('MAIL FROM') || upper.startsWith('RCPT TO')) {
+        socket.write('250 2.1.0 OK\r\n');
+      } else if (upper.startsWith('DATA')) {
+        readingData = true;
+        socket.write('354 Start mail input; end with <CRLF>.<CRLF>\r\n');
+      } else if (upper.startsWith('QUIT')) {
+        socket.write('221 Bye\r\n');
+        socket.end();
+      } else {
+        socket.write('250 OK\r\n');
+      }
+    });
+  });
+
+  await new Promise<void>((resolve) => smtpServer.listen(0, '127.0.0.1', () => resolve()));
+  const smtpAddr = smtpServer.address() as import('node:net').AddressInfo;
+  process.env.SMTP_HOST = '127.0.0.1';
+  process.env.SMTP_PORT = String(smtpAddr.port);
+  process.env.SMTP_SECURE = 'false';
+  process.env.SMTP_IGNORE_TLS = '1';
+  process.env.SMTP_FROM = 'noreply@teakinfurniture.local';
+
+  const app = createApp();
+  const server = await new Promise<import('node:http').Server>((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+
+  try {
+    const addr = server.address() as import('node:net').AddressInfo;
+    const base = `http://127.0.0.1:${addr.port}`;
+
+    // 1. Rejects invalid email
+    const badRes = await fetch(`${base}/api/contact`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Arjun',
+        email: 'not-an-email',
+        message: 'Looking for Queen teak cot',
+      }),
+    });
+    assert.equal(badRes.status, 400);
+
+    // 2. Submits valid enquiry -> reaches support@drwellmattress.com via SMTP & saves to store
+    const goodRes = await fetch(`${base}/api/contact`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Karthik Subramanian',
+        email: 'karthik@example.com',
+        phone: '9840012345',
+        message: 'Need a Queen Chettinad teak cot delivered to Surapet.',
+      }),
+    });
+    assert.equal(goodRes.status, 201);
+    const body = (await goodRes.json()) as {
+      ok: boolean;
+      id: string;
+      recipient: string;
+      emailSent: boolean;
+    };
+    assert.equal(body.ok, true);
+    assert.equal(body.recipient, 'support@drwellmattress.com');
+    assert.equal(body.emailSent, true);
+    assert.match(body.id, /^ENQ-/);
+
+    assert.match(capturedSmtp, /RCPT TO:<support@drwellmattress\.com>/i);
+    assert.match(capturedSmtp, /Reply-To: .*karthik@example\.com/i);
+    assert.match(capturedSmtp, /Queen Chettinad teak cot delivered to Surapet/);
+
+    // 3. Stored enquiry appears in admin GET /api/contact/enquiries
+    const loginRes = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        identifier: '2002dineshmurugan@gmail.com',
+        password: 'AdminTestPassword123',
+      }),
+    });
+    const cookie = (loginRes.headers.get('set-cookie') || '').split(';')[0];
+    const listRes = await fetch(`${base}/api/contact/enquiries`, {
+      headers: { Cookie: cookie },
+    });
+    assert.equal(listRes.status, 200);
+    const saved = (await listRes.json()) as Array<{ id: string; recipient: string; emailSent: boolean }>;
+    assert.equal(saved[0]?.id, body.id);
+    assert.equal(saved[0]?.recipient, 'support@drwellmattress.com');
+    assert.equal(saved[0]?.emailSent, true);
+  } finally {
+    server.close();
+    smtpServer.close();
+    delete process.env.STORE_PATH;
+    delete process.env.SMTP_HOST;
+    delete process.env.SMTP_PORT;
+    delete process.env.SMTP_SECURE;
+    delete process.env.SMTP_IGNORE_TLS;
+    delete process.env.SMTP_FROM;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

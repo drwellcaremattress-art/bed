@@ -47,7 +47,9 @@ import {
   readMediaFromMongo,
   saveMediaInMongo,
   saveStoreAsync,
+  withStoreLock,
 } from './server/mongo.ts';
+import { getContactRecipient, sendContactEnquiryEmail } from './server/mailer.ts';
 import { computeCouponDiscountCents, normalizeCouponCode, sanitizeCouponList } from './src/lib/coupons.ts';
 import type {
   BedCollection,
@@ -108,6 +110,11 @@ function parseMattressVariants(raw: unknown) {
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
 function checkRateLimit(ip: string): boolean {
   const now = Date.now();
+  if (loginAttempts.size > 500) {
+    for (const [key, val] of loginAttempts) {
+      if (now > val.resetAt) loginAttempts.delete(key);
+    }
+  }
   const entry = loginAttempts.get(ip);
   if (!entry || now > entry.resetAt) {
     loginAttempts.set(ip, { count: 1, resetAt: now + 15 * 60 * 1000 });
@@ -120,14 +127,16 @@ function checkRateLimit(ip: string): boolean {
 
 export function createApp() {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '25mb' }));
 
   const uploadsDir = process.env.VERCEL
     ? '/tmp/teak-uploads'
     : path.resolve(process.cwd(), 'public', 'uploads');
   fs.mkdirSync(uploadsDir, { recursive: true });
-  app.use('/uploads', express.static(uploadsDir));
-  app.use('/api/uploads', express.static(uploadsDir));
+  const uploadStaticOptions = { maxAge: '365d', immutable: true };
+  app.use('/uploads', express.static(uploadsDir, uploadStaticOptions));
+  app.use('/api/uploads', express.static(uploadsDir, uploadStaticOptions));
 
   // Serve persisted uploads stored in MongoDB (works across Vercel serverless restarts)
   app.get(['/uploads/:filename', '/api/uploads/:filename'], async (req, res, next) => {
@@ -252,23 +261,25 @@ export function createApp() {
   // ---------------- ADMIN AUTH ----------------
 
   async function ensurePrimaryAdmin(): Promise<void> {
-    const store = await loadStoreAsync();
-    const hasPrimary = (store.users || []).some(
-      (u) => u.email.toLowerCase() === '2002dineshmurugan@gmail.com' && u.role === 'admin'
-    );
-    if (!hasPrimary) {
-      const initialPass = process.env.ADMIN_DEFAULT_PASSWORD?.trim() || 'Admin@2026';
-      const passwordHash = await hashPassword(initialPass);
-      upsertUserRecord(store, {
-        name: 'Dinesh Murugan',
-        email: '2002dineshmurugan@gmail.com',
-        username: '2002dineshmurugan@gmail.com',
-        phone: '+91 94430 00011',
-        role: 'admin',
-        passwordHash,
-      });
-      await saveStoreAsync(store, ['users']);
-    }
+    await withStoreLock(async () => {
+      const store = await loadStoreAsync();
+      const hasPrimary = (store.users || []).some(
+        (u) => u.email.toLowerCase() === '2002dineshmurugan@gmail.com' && u.role === 'admin'
+      );
+      if (!hasPrimary) {
+        const initialPass = process.env.ADMIN_DEFAULT_PASSWORD?.trim() || 'Admin@2026';
+        const passwordHash = await hashPassword(initialPass);
+        upsertUserRecord(store, {
+          name: 'Dinesh Murugan',
+          email: '2002dineshmurugan@gmail.com',
+          username: '2002dineshmurugan@gmail.com',
+          phone: '+91 94430 00011',
+          role: 'admin',
+          passwordHash,
+        });
+        await saveStoreAsync(store, ['users']);
+      }
+    });
   }
 
   app.get('/api/auth/me', (req, res) => {
@@ -334,8 +345,12 @@ export function createApp() {
   });
 
   app.get('/api/mattresses', async (_req, res) => {
-    const items = await getMattressCatalog();
-    res.json(items);
+    try {
+      const items = await getMattressCatalog();
+      res.json(items);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to load mattresses.' });
+    }
   });
 
   app.post('/api/mattresses', requireAdmin, async (req, res) => {
@@ -348,23 +363,26 @@ export function createApp() {
         res.status(400).json({ error: 'Name, category, image, and size prices are required.' });
         return;
       }
-      const store = await loadStoreAsync();
-      const created = createMattressRecord(store, {
-        slug: asSafeString(req.body?.slug, 100),
-        name,
-        category,
-        description: asSafeString(req.body?.description, 800) || `${category} by Dr Well Care.`,
-        benefits: Array.isArray(req.body?.benefits)
-          ? req.body.benefits.map((b: unknown) => asSafeString(b, 80)).filter(Boolean)
-          : [],
-        imageUrl,
-        thicknessLabel: asSafeString(req.body?.thicknessLabel, 24) || '6"',
-        warrantyYears: asSafeNumber(req.body?.warrantyYears, 5, 1, 25),
-        ratingAvg: 4.8,
-        ratingCount: 420,
-        variants,
+      const created = await withStoreLock(async () => {
+        const store = await loadStoreAsync();
+        const item = createMattressRecord(store, {
+          slug: asSafeString(req.body?.slug, 100),
+          name,
+          category,
+          description: asSafeString(req.body?.description, 800) || `${category} by Dr Well Care.`,
+          benefits: Array.isArray(req.body?.benefits)
+            ? req.body.benefits.map((b: unknown) => asSafeString(b, 80)).filter(Boolean)
+            : [],
+          imageUrl,
+          thicknessLabel: asSafeString(req.body?.thicknessLabel, 24) || '6"',
+          warrantyYears: asSafeNumber(req.body?.warrantyYears, 5, 1, 25),
+          ratingAvg: 4.8,
+          ratingCount: 420,
+          variants,
+        });
+        await saveStoreAsync(store, ['mattresses']);
+        return item;
       });
-      await saveStoreAsync(store, ['mattresses']);
       res.status(201).json(created);
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to create mattress.' });
@@ -373,28 +391,31 @@ export function createApp() {
 
   app.put('/api/mattresses/:slug', requireAdmin, async (req, res) => {
     try {
-      const store = await loadStoreAsync();
-      const imageUrl = sanitizeUrl(req.body?.imageUrl);
-      const variants = parseMattressVariants(req.body?.variants);
-      const updated = updateMattressRecord(store, asSafeString(req.params.slug, 100), {
-        ...(req.body?.name ? { name: asSafeString(req.body.name, 140) } : {}),
-        ...(req.body?.category ? { category: asSafeString(req.body.category, 80) } : {}),
-        ...(typeof req.body?.description === 'string'
-          ? { description: asSafeString(req.body.description, 800) }
-          : {}),
-        ...(imageUrl ? { imageUrl } : {}),
-        ...(req.body?.thicknessLabel
-          ? { thicknessLabel: asSafeString(req.body.thicknessLabel, 24) }
-          : {}),
-        ...(typeof req.body?.warrantyYears === 'number'
-          ? { warrantyYears: asSafeNumber(req.body.warrantyYears, 5, 1, 25) }
-          : {}),
-        ...(Array.isArray(req.body?.benefits)
-          ? { benefits: req.body.benefits.map((b: unknown) => asSafeString(b, 80)).filter(Boolean) }
-          : {}),
-        ...(variants.length > 0 ? { variants } : {}),
+      const updated = await withStoreLock(async () => {
+        const store = await loadStoreAsync();
+        const imageUrl = sanitizeUrl(req.body?.imageUrl);
+        const variants = parseMattressVariants(req.body?.variants);
+        const item = updateMattressRecord(store, asSafeString(req.params.slug, 100), {
+          ...(req.body?.name ? { name: asSafeString(req.body.name, 140) } : {}),
+          ...(req.body?.category ? { category: asSafeString(req.body.category, 80) } : {}),
+          ...(typeof req.body?.description === 'string'
+            ? { description: asSafeString(req.body.description, 800) }
+            : {}),
+          ...(imageUrl ? { imageUrl } : {}),
+          ...(req.body?.thicknessLabel
+            ? { thicknessLabel: asSafeString(req.body.thicknessLabel, 24) }
+            : {}),
+          ...(typeof req.body?.warrantyYears === 'number'
+            ? { warrantyYears: asSafeNumber(req.body.warrantyYears, 5, 1, 25) }
+            : {}),
+          ...(Array.isArray(req.body?.benefits)
+            ? { benefits: req.body.benefits.map((b: unknown) => asSafeString(b, 80)).filter(Boolean) }
+            : {}),
+          ...(variants.length > 0 ? { variants } : {}),
+        });
+        await saveStoreAsync(store, ['mattresses']);
+        return item;
       });
-      await saveStoreAsync(store, ['mattresses']);
       res.json(updated);
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to update mattress.' });
@@ -403,13 +424,16 @@ export function createApp() {
 
   app.delete('/api/mattresses/:slug', requireAdmin, async (req, res) => {
     try {
-      const store = await loadStoreAsync();
-      const deleted = deleteMattressRecord(store, asSafeString(req.params.slug, 100));
+      const deleted = await withStoreLock(async () => {
+        const store = await loadStoreAsync();
+        const ok = deleteMattressRecord(store, asSafeString(req.params.slug, 100));
+        if (ok) await saveStoreAsync(store, ['mattresses']);
+        return ok;
+      });
       if (!deleted) {
         res.status(404).json({ error: 'Mattress not found.' });
         return;
       }
-      await saveStoreAsync(store, ['mattresses']);
       res.json({ ok: true });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to delete mattress.' });
@@ -550,49 +574,52 @@ export function createApp() {
       }
 
       const safeCollection = ALLOWED_COLLECTIONS.includes(collection) ? collection : 'Hybrid';
-      const store = await loadStoreAsync();
-      const created = createProductRecord(store, {
-        name,
-        collection: safeCollection,
-        woodSpecies,
-        timberOrigin: timberOrigin || 'Tamil Nadu Timber Guild',
-        joineryMethod: joineryMethod || 'Wedged mortise & tenon',
-        finishType: finishType || 'Cold-pressed linseed & beeswax',
-        leadTimeDays,
-        description: description || `Solid ${woodSpecies} cot frame.`,
-        imageUrl,
-        ...(teakImageUrl ? { teakImageUrl } : {}),
-        ...(teakGalleryImages?.length ? { teakGalleryImages } : {}),
-        ...(teakVideoUrl ? { teakVideoUrl } : {}),
-        ...(typeof req.body?.teakFullWoodExtraCents === 'number'
-          ? { teakFullWoodExtraCents: asSafeNumber(req.body.teakFullWoodExtraCents, 1200000, 0, 50000000) }
-          : {}),
-        ...(mahoganyImageUrl ? { mahoganyImageUrl } : {}),
-        ...(mahoganyGalleryImages?.length ? { mahoganyGalleryImages } : {}),
-        ...(mahoganyVideoUrl ? { mahoganyVideoUrl } : {}),
-        ...(typeof req.body?.mahoganyFullWoodExtraCents === 'number'
-          ? { mahoganyFullWoodExtraCents: asSafeNumber(req.body.mahoganyFullWoodExtraCents, 1000000, 0, 50000000) }
-          : {}),
-        ...(hybrid4x4ImageUrl ? { hybrid4x4ImageUrl } : {}),
-        ...(hybrid4x3ImageUrl ? { hybrid4x3ImageUrl } : {}),
-        ...(hybrid4x4PricesCents ? { hybrid4x4PricesCents } : {}),
-        ...(hybrid4x3PricesCents ? { hybrid4x3PricesCents } : {}),
-        ...(plywoodPlatformImageUrl ? { plywoodPlatformImageUrl } : {}),
-        ...(fullSolidWoodImageUrl ? { fullSolidWoodImageUrl } : {}),
-        ...(colorOptions ? { colorOptions } : {}),
-        ...(galleryImages?.length ? { galleryImages } : {}),
-        ...(videoUrl ? { videoUrl } : {}),
-        ...(Array.isArray(req.body?.suggestedMattressSlugs)
-          ? {
-              suggestedMattressSlugs: req.body.suggestedMattressSlugs
-                .map((s: unknown) => asSafeString(s, 80))
-                .filter(Boolean),
-            }
-          : {}),
-        specs: req.body?.specs,
-        variants,
+      const created = await withStoreLock(async () => {
+        const store = await loadStoreAsync();
+        const item = createProductRecord(store, {
+          name,
+          collection: safeCollection,
+          woodSpecies,
+          timberOrigin: timberOrigin || 'Tamil Nadu Timber Guild',
+          joineryMethod: joineryMethod || 'Wedged mortise & tenon',
+          finishType: finishType || 'Cold-pressed linseed & beeswax',
+          leadTimeDays,
+          description: description || `Solid ${woodSpecies} cot frame.`,
+          imageUrl,
+          ...(teakImageUrl ? { teakImageUrl } : {}),
+          ...(teakGalleryImages?.length ? { teakGalleryImages } : {}),
+          ...(teakVideoUrl ? { teakVideoUrl } : {}),
+          ...(typeof req.body?.teakFullWoodExtraCents === 'number'
+            ? { teakFullWoodExtraCents: asSafeNumber(req.body.teakFullWoodExtraCents, 1200000, 0, 50000000) }
+            : {}),
+          ...(mahoganyImageUrl ? { mahoganyImageUrl } : {}),
+          ...(mahoganyGalleryImages?.length ? { mahoganyGalleryImages } : {}),
+          ...(mahoganyVideoUrl ? { mahoganyVideoUrl } : {}),
+          ...(typeof req.body?.mahoganyFullWoodExtraCents === 'number'
+            ? { mahoganyFullWoodExtraCents: asSafeNumber(req.body.mahoganyFullWoodExtraCents, 1000000, 0, 50000000) }
+            : {}),
+          ...(hybrid4x4ImageUrl ? { hybrid4x4ImageUrl } : {}),
+          ...(hybrid4x3ImageUrl ? { hybrid4x3ImageUrl } : {}),
+          ...(hybrid4x4PricesCents ? { hybrid4x4PricesCents } : {}),
+          ...(hybrid4x3PricesCents ? { hybrid4x3PricesCents } : {}),
+          ...(plywoodPlatformImageUrl ? { plywoodPlatformImageUrl } : {}),
+          ...(fullSolidWoodImageUrl ? { fullSolidWoodImageUrl } : {}),
+          ...(colorOptions ? { colorOptions } : {}),
+          ...(galleryImages?.length ? { galleryImages } : {}),
+          ...(videoUrl ? { videoUrl } : {}),
+          ...(Array.isArray(req.body?.suggestedMattressSlugs)
+            ? {
+                suggestedMattressSlugs: req.body.suggestedMattressSlugs
+                  .map((s: unknown) => asSafeString(s, 80))
+                  .filter(Boolean),
+              }
+            : {}),
+          specs: req.body?.specs,
+          variants,
+        });
+        await saveStoreAsync(store, ['products']);
+        return item;
       });
-      await saveStoreAsync(store, ['products']);
       res.status(201).json(created);
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to create bed.' });
@@ -601,118 +628,121 @@ export function createApp() {
 
   app.put('/api/products/:id', requireAdmin, async (req, res) => {
     try {
-      const store = await loadStoreAsync();
-      const sanitizeUrlList = (raw: unknown): string[] | undefined =>
-        Array.isArray(raw) ? raw.map((u) => sanitizeUrl(u)).filter(Boolean) : undefined;
-      const collection = asSafeString(req.body?.collection, 40) as BedCollection;
-      const teakImageUrl = sanitizeUrl(req.body?.teakImageUrl);
-      const mahoganyImageUrl = sanitizeUrl(req.body?.mahoganyImageUrl ?? req.body?.magakaniImageUrl);
-      const imageUrl = sanitizeUrl(req.body?.imageUrl) || teakImageUrl || mahoganyImageUrl;
-      const rawVariants = Array.isArray(req.body?.variants)
-        ? req.body.variants.map((v: Record<string, unknown>) => ({
-            ...(typeof v?.id === 'string' && v.id.trim() ? { id: asSafeString(v.id, 60) } : {}),
-            sku: asSafeString(v?.sku, 60) || 'TN-COT-01',
-            sizeLabel: ALLOWED_SIZES.includes(v?.sizeLabel as BedSize)
-              ? (v.sizeLabel as BedSize)
-              : 'Queen',
-            ...(v?.woodChoice === 'Teak Wood' || v?.woodChoice === 'Mahogany Wood'
-              ? { woodChoice: v.woodChoice as 'Teak Wood' | 'Mahogany Wood' }
-              : {}),
-            ...(sanitizeUrl(v?.imageUrl) ? { imageUrl: sanitizeUrl(v?.imageUrl) } : {}),
-            dimensionsIn: asSafeString(v?.dimensionsIn, 80) || '60" W × 75" L × 40" H',
-            ...(typeof v?.suggestedMattressDim === 'string' && v.suggestedMattressDim.trim()
-              ? { suggestedMattressDim: asSafeString(v.suggestedMattressDim, 60) }
-              : {}),
-            weightLbs: asSafeNumber(v?.weightLbs, 180, 20, 1000),
-            priceCents: asSafeNumber(v?.priceCents, 4000000, 1000, 100000000),
-            stockQuantity: asSafeNumber(v?.stockQuantity, 0, 0, 10000),
-            reorderThreshold: asSafeNumber(v?.reorderThreshold, 3, 0, 500),
-          }))
-        : undefined;
-      const updated = updateProductImagesRecord(store, asSafeString(req.params.id, 100), {
-        ...(req.body?.name ? { name: asSafeString(req.body.name, 140) } : {}),
-        ...(ALLOWED_COLLECTIONS.includes(collection) ? { collection } : {}),
-        ...(req.body?.woodSpecies ? { woodSpecies: asSafeString(req.body.woodSpecies, 100) } : {}),
-        ...(req.body?.timberOrigin ? { timberOrigin: asSafeString(req.body.timberOrigin, 140) } : {}),
-        ...(req.body?.joineryMethod ? { joineryMethod: asSafeString(req.body.joineryMethod, 140) } : {}),
-        ...(req.body?.finishType ? { finishType: asSafeString(req.body.finishType, 140) } : {}),
-        ...(typeof req.body?.leadTimeDays === 'number'
-          ? { leadTimeDays: asSafeNumber(req.body.leadTimeDays, 8, 1, 90) }
-          : {}),
-        ...(req.body?.description ? { description: asSafeString(req.body.description, 1000) } : {}),
-        ...(req.body?.specs ? { specs: req.body.specs } : {}),
-        ...(imageUrl ? { imageUrl } : {}),
-        ...(typeof req.body?.teakImageUrl === 'string' ? { teakImageUrl } : {}),
-        ...(Array.isArray(req.body?.teakGalleryImages)
-          ? { teakGalleryImages: sanitizeUrlList(req.body.teakGalleryImages) }
-          : {}),
-        ...(typeof req.body?.teakVideoUrl === 'string'
-          ? { teakVideoUrl: sanitizeUrl(req.body.teakVideoUrl) }
-          : {}),
-        ...(typeof req.body?.teakFullWoodExtraCents === 'number'
-          ? { teakFullWoodExtraCents: asSafeNumber(req.body.teakFullWoodExtraCents, 1200000, 0, 50000000) }
-          : {}),
-        ...(typeof req.body?.mahoganyImageUrl === 'string' ? { mahoganyImageUrl } : {}),
-        ...(Array.isArray(req.body?.mahoganyGalleryImages)
-          ? { mahoganyGalleryImages: sanitizeUrlList(req.body.mahoganyGalleryImages) }
-          : {}),
-        ...(typeof req.body?.mahoganyVideoUrl === 'string'
-          ? { mahoganyVideoUrl: sanitizeUrl(req.body.mahoganyVideoUrl) }
-          : {}),
-        ...(typeof req.body?.mahoganyFullWoodExtraCents === 'number'
-          ? { mahoganyFullWoodExtraCents: asSafeNumber(req.body.mahoganyFullWoodExtraCents, 1000000, 0, 50000000) }
-          : {}),
-        ...(Array.isArray(req.body?.galleryImages)
-          ? { galleryImages: sanitizeUrlList(req.body.galleryImages) }
-          : {}),
-        ...(typeof req.body?.hybrid4x4ImageUrl === 'string'
-          ? { hybrid4x4ImageUrl: sanitizeUrl(req.body.hybrid4x4ImageUrl) }
-          : {}),
-        ...(typeof req.body?.hybrid4x3ImageUrl === 'string'
-          ? { hybrid4x3ImageUrl: sanitizeUrl(req.body.hybrid4x3ImageUrl) }
-          : {}),
-        ...(sanitizeHybridPricesMap(req.body?.hybrid4x4PricesCents)
-          ? { hybrid4x4PricesCents: sanitizeHybridPricesMap(req.body.hybrid4x4PricesCents) }
-          : {}),
-        ...(sanitizeHybridPricesMap(req.body?.hybrid4x3PricesCents)
-          ? { hybrid4x3PricesCents: sanitizeHybridPricesMap(req.body.hybrid4x3PricesCents) }
-          : {}),
-        ...(typeof req.body?.plywoodPlatformImageUrl === 'string'
-          ? { plywoodPlatformImageUrl: sanitizeUrl(req.body.plywoodPlatformImageUrl) }
-          : {}),
-        ...(typeof req.body?.fullSolidWoodImageUrl === 'string'
-          ? { fullSolidWoodImageUrl: sanitizeUrl(req.body.fullSolidWoodImageUrl) }
-          : {}),
-        ...(Array.isArray(req.body?.colorOptions)
-          ? {
-              colorOptions: req.body.colorOptions
-                .map((c: Record<string, unknown>) => {
-                  const cname = asSafeString(c?.name, 60);
-                  const hexRaw = asSafeString(c?.hex, 16);
-                  const img = sanitizeUrl(c?.imageUrl);
-                  if (!cname) return null;
-                  return {
-                    name: cname,
-                    ...(/^#[0-9a-fA-F]{3,8}$/.test(hexRaw) ? { hex: hexRaw } : {}),
-                    ...(img ? { imageUrl: img } : {}),
-                  };
-                })
-                .filter(Boolean),
-            }
-          : {}),
-        ...(typeof req.body?.videoUrl === 'string'
-          ? { videoUrl: sanitizeUrl(req.body.videoUrl) }
-          : {}),
-        ...(Array.isArray(req.body?.suggestedMattressSlugs)
-          ? {
-              suggestedMattressSlugs: req.body.suggestedMattressSlugs
-                .map((s: unknown) => asSafeString(s, 80))
-                .filter(Boolean),
-            }
-          : {}),
-        ...(rawVariants && rawVariants.length > 0 ? { variants: rawVariants } : {}),
+      const updated = await withStoreLock(async () => {
+        const store = await loadStoreAsync();
+        const sanitizeUrlList = (raw: unknown): string[] | undefined =>
+          Array.isArray(raw) ? raw.map((u) => sanitizeUrl(u)).filter(Boolean) : undefined;
+        const collection = asSafeString(req.body?.collection, 40) as BedCollection;
+        const teakImageUrl = sanitizeUrl(req.body?.teakImageUrl);
+        const mahoganyImageUrl = sanitizeUrl(req.body?.mahoganyImageUrl ?? req.body?.magakaniImageUrl);
+        const imageUrl = sanitizeUrl(req.body?.imageUrl) || teakImageUrl || mahoganyImageUrl;
+        const rawVariants = Array.isArray(req.body?.variants)
+          ? req.body.variants.map((v: Record<string, unknown>) => ({
+              ...(typeof v?.id === 'string' && v.id.trim() ? { id: asSafeString(v.id, 60) } : {}),
+              sku: asSafeString(v?.sku, 60) || 'TN-COT-01',
+              sizeLabel: ALLOWED_SIZES.includes(v?.sizeLabel as BedSize)
+                ? (v.sizeLabel as BedSize)
+                : 'Queen',
+              ...(v?.woodChoice === 'Teak Wood' || v?.woodChoice === 'Mahogany Wood'
+                ? { woodChoice: v.woodChoice as 'Teak Wood' | 'Mahogany Wood' }
+                : {}),
+              ...(sanitizeUrl(v?.imageUrl) ? { imageUrl: sanitizeUrl(v?.imageUrl) } : {}),
+              dimensionsIn: asSafeString(v?.dimensionsIn, 80) || '60" W × 75" L × 40" H',
+              ...(typeof v?.suggestedMattressDim === 'string' && v.suggestedMattressDim.trim()
+                ? { suggestedMattressDim: asSafeString(v.suggestedMattressDim, 60) }
+                : {}),
+              weightLbs: asSafeNumber(v?.weightLbs, 180, 20, 1000),
+              priceCents: asSafeNumber(v?.priceCents, 4000000, 1000, 100000000),
+              stockQuantity: asSafeNumber(v?.stockQuantity, 0, 0, 10000),
+              reorderThreshold: asSafeNumber(v?.reorderThreshold, 3, 0, 500),
+            }))
+          : undefined;
+        const item = updateProductImagesRecord(store, asSafeString(req.params.id, 100), {
+          ...(req.body?.name ? { name: asSafeString(req.body.name, 140) } : {}),
+          ...(ALLOWED_COLLECTIONS.includes(collection) ? { collection } : {}),
+          ...(req.body?.woodSpecies ? { woodSpecies: asSafeString(req.body.woodSpecies, 100) } : {}),
+          ...(req.body?.timberOrigin ? { timberOrigin: asSafeString(req.body.timberOrigin, 140) } : {}),
+          ...(req.body?.joineryMethod ? { joineryMethod: asSafeString(req.body.joineryMethod, 140) } : {}),
+          ...(req.body?.finishType ? { finishType: asSafeString(req.body.finishType, 140) } : {}),
+          ...(typeof req.body?.leadTimeDays === 'number'
+            ? { leadTimeDays: asSafeNumber(req.body.leadTimeDays, 8, 1, 90) }
+            : {}),
+          ...(req.body?.description ? { description: asSafeString(req.body.description, 1000) } : {}),
+          ...(req.body?.specs ? { specs: req.body.specs } : {}),
+          ...(imageUrl ? { imageUrl } : {}),
+          ...(typeof req.body?.teakImageUrl === 'string' ? { teakImageUrl } : {}),
+          ...(Array.isArray(req.body?.teakGalleryImages)
+            ? { teakGalleryImages: sanitizeUrlList(req.body.teakGalleryImages) }
+            : {}),
+          ...(typeof req.body?.teakVideoUrl === 'string'
+            ? { teakVideoUrl: sanitizeUrl(req.body.teakVideoUrl) }
+            : {}),
+          ...(typeof req.body?.teakFullWoodExtraCents === 'number'
+            ? { teakFullWoodExtraCents: asSafeNumber(req.body.teakFullWoodExtraCents, 1200000, 0, 50000000) }
+            : {}),
+          ...(typeof req.body?.mahoganyImageUrl === 'string' ? { mahoganyImageUrl } : {}),
+          ...(Array.isArray(req.body?.mahoganyGalleryImages)
+            ? { mahoganyGalleryImages: sanitizeUrlList(req.body.mahoganyGalleryImages) }
+            : {}),
+          ...(typeof req.body?.mahoganyVideoUrl === 'string'
+            ? { mahoganyVideoUrl: sanitizeUrl(req.body.mahoganyVideoUrl) }
+            : {}),
+          ...(typeof req.body?.mahoganyFullWoodExtraCents === 'number'
+            ? { mahoganyFullWoodExtraCents: asSafeNumber(req.body.mahoganyFullWoodExtraCents, 1000000, 0, 50000000) }
+            : {}),
+          ...(Array.isArray(req.body?.galleryImages)
+            ? { galleryImages: sanitizeUrlList(req.body.galleryImages) }
+            : {}),
+          ...(typeof req.body?.hybrid4x4ImageUrl === 'string'
+            ? { hybrid4x4ImageUrl: sanitizeUrl(req.body.hybrid4x4ImageUrl) }
+            : {}),
+          ...(typeof req.body?.hybrid4x3ImageUrl === 'string'
+            ? { hybrid4x3ImageUrl: sanitizeUrl(req.body.hybrid4x3ImageUrl) }
+            : {}),
+          ...(sanitizeHybridPricesMap(req.body?.hybrid4x4PricesCents)
+            ? { hybrid4x4PricesCents: sanitizeHybridPricesMap(req.body.hybrid4x4PricesCents) }
+            : {}),
+          ...(sanitizeHybridPricesMap(req.body?.hybrid4x3PricesCents)
+            ? { hybrid4x3PricesCents: sanitizeHybridPricesMap(req.body.hybrid4x3PricesCents) }
+            : {}),
+          ...(typeof req.body?.plywoodPlatformImageUrl === 'string'
+            ? { plywoodPlatformImageUrl: sanitizeUrl(req.body.plywoodPlatformImageUrl) }
+            : {}),
+          ...(typeof req.body?.fullSolidWoodImageUrl === 'string'
+            ? { fullSolidWoodImageUrl: sanitizeUrl(req.body.fullSolidWoodImageUrl) }
+            : {}),
+          ...(Array.isArray(req.body?.colorOptions)
+            ? {
+                colorOptions: req.body.colorOptions
+                  .map((c: Record<string, unknown>) => {
+                    const cname = asSafeString(c?.name, 60);
+                    const hexRaw = asSafeString(c?.hex, 16);
+                    const img = sanitizeUrl(c?.imageUrl);
+                    if (!cname) return null;
+                    return {
+                      name: cname,
+                      ...(/^#[0-9a-fA-F]{3,8}$/.test(hexRaw) ? { hex: hexRaw } : {}),
+                      ...(img ? { imageUrl: img } : {}),
+                    };
+                  })
+                  .filter(Boolean),
+              }
+            : {}),
+          ...(typeof req.body?.videoUrl === 'string'
+            ? { videoUrl: sanitizeUrl(req.body.videoUrl) }
+            : {}),
+          ...(Array.isArray(req.body?.suggestedMattressSlugs)
+            ? {
+                suggestedMattressSlugs: req.body.suggestedMattressSlugs
+                  .map((s: unknown) => asSafeString(s, 80))
+                  .filter(Boolean),
+              }
+            : {}),
+          ...(rawVariants && rawVariants.length > 0 ? { variants: rawVariants } : {}),
+        });
+        await saveStoreAsync(store, ['products']);
+        return item;
       });
-      await saveStoreAsync(store, ['products']);
       res.json(updated);
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to update product.' });
@@ -721,13 +751,16 @@ export function createApp() {
 
   app.delete('/api/products/:id', requireAdmin, async (req, res) => {
     try {
-      const store = await loadStoreAsync();
-      const deleted = deleteProductRecord(store, asSafeString(req.params.id, 100));
+      const deleted = await withStoreLock(async () => {
+        const store = await loadStoreAsync();
+        const ok = deleteProductRecord(store, asSafeString(req.params.id, 100));
+        if (ok) await saveStoreAsync(store, ['products']);
+        return ok;
+      });
       if (!deleted) {
         res.status(404).json({ error: 'Product not found.' });
         return;
       }
-      await saveStoreAsync(store, ['products']);
       res.json({ ok: true });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to delete product.' });
@@ -752,15 +785,18 @@ export function createApp() {
         res.status(400).json({ error: 'variantId is required.' });
         return;
       }
-      const store = await loadStoreAsync();
-      const movement = adjustVariantStock(store, {
-        variantId,
-        delta: typeof req.body?.delta === 'number' ? req.body.delta : undefined,
-        exactQuantity: typeof req.body?.exactQuantity === 'number' ? req.body.exactQuantity : undefined,
-        reason: asSafeString(req.body?.reason, 160),
-        referenceId: asSafeString(req.body?.referenceId, 80),
+      const movement = await withStoreLock(async () => {
+        const store = await loadStoreAsync();
+        const item = adjustVariantStock(store, {
+          variantId,
+          delta: typeof req.body?.delta === 'number' ? req.body.delta : undefined,
+          exactQuantity: typeof req.body?.exactQuantity === 'number' ? req.body.exactQuantity : undefined,
+          reason: asSafeString(req.body?.reason, 160),
+          referenceId: asSafeString(req.body?.referenceId, 80),
+        });
+        await saveStoreAsync(store, ['products', 'movements']);
+        return item;
       });
-      await saveStoreAsync(store, ['products', 'movements']);
       res.json(movement);
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Stock adjustment failed.' });
@@ -772,9 +808,11 @@ export function createApp() {
       const variantId = asSafeString(req.params.id, 100);
       const priceCents = asSafeNumber(req.body?.priceCents, 0, 100, 100000000);
       const reorderThreshold = asSafeNumber(req.body?.reorderThreshold, 3, 0, 500);
-      const store = await loadStoreAsync();
-      updateVariantPricingRecord(store, variantId, priceCents, reorderThreshold);
-      await saveStoreAsync(store, ['products']);
+      await withStoreLock(async () => {
+        const store = await loadStoreAsync();
+        updateVariantPricingRecord(store, variantId, priceCents, reorderThreshold);
+        await saveStoreAsync(store, ['products']);
+      });
       res.json({ ok: true });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to update variant.' });
@@ -878,40 +916,43 @@ export function createApp() {
         }
       }
 
-      const store = await loadStoreAsync();
-      const order = placeOrderRecord(store, {
-        customerName,
-        customerEmail,
-        customerPhone,
-        shippingAddress,
-        postalCode,
-        paymentMethod,
-        ...(couponCode ? { couponCode } : {}),
-        notes,
-        items: items.map((i: Record<string, unknown>) => ({
-          variantId: asSafeString(i?.variantId, 100),
-          quantity: asSafeNumber(i?.quantity, 1, 1, 50),
-          ...(i?.woodChoice === 'Teak Wood' || i?.woodChoice === 'Mahogany Wood'
-            ? { woodChoice: i.woodChoice as WoodChoice }
-            : {}),
-          ...(i?.platformChoice === 'Plywood Platform' || i?.platformChoice === 'Full Solid Wood'
-            ? { platformChoice: i.platformChoice as PlatformChoice }
-            : {}),
-          ...(i?.legChoice === '4x4 Leg (PH Top)' || i?.legChoice === '4x3 Leg'
-            ? { legChoice: i.legChoice as HybridLegChoice }
-            : {}),
-          ...(typeof i?.colorChoice === 'string' && i.colorChoice.trim()
-            ? { colorChoice: asSafeString(i.colorChoice, 60) as SofaColorChoice }
-            : {}),
-        })),
-        ...(customItems.length > 0 ? { customItems } : {}),
+      const order = await withStoreLock(async () => {
+        const store = await loadStoreAsync();
+        const placed = placeOrderRecord(store, {
+          customerName,
+          customerEmail,
+          customerPhone,
+          shippingAddress,
+          postalCode,
+          paymentMethod,
+          ...(couponCode ? { couponCode } : {}),
+          notes,
+          items: items.map((i: Record<string, unknown>) => ({
+            variantId: asSafeString(i?.variantId, 100),
+            quantity: asSafeNumber(i?.quantity, 1, 1, 50),
+            ...(i?.woodChoice === 'Teak Wood' || i?.woodChoice === 'Mahogany Wood'
+              ? { woodChoice: i.woodChoice as WoodChoice }
+              : {}),
+            ...(i?.platformChoice === 'Plywood Platform' || i?.platformChoice === 'Full Solid Wood'
+              ? { platformChoice: i.platformChoice as PlatformChoice }
+              : {}),
+            ...(i?.legChoice === '4x4 Leg (PH Top)' || i?.legChoice === '4x3 Leg'
+              ? { legChoice: i.legChoice as HybridLegChoice }
+              : {}),
+            ...(typeof i?.colorChoice === 'string' && i.colorChoice.trim()
+              ? { colorChoice: asSafeString(i.colorChoice, 60) as SofaColorChoice }
+              : {}),
+          })),
+          ...(customItems.length > 0 ? { customItems } : {}),
+        });
+        await saveStoreAsync(
+          store,
+          placed.couponCode
+            ? ['products', 'orders', 'movements', 'offers']
+            : ['products', 'orders', 'movements']
+        );
+        return placed;
       });
-      await saveStoreAsync(
-        store,
-        order.couponCode
-          ? ['products', 'orders', 'movements', 'offers']
-          : ['products', 'orders', 'movements']
-      );
       res.status(201).json(order);
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to place order.' });
@@ -926,9 +967,12 @@ export function createApp() {
         res.status(400).json({ error: 'Invalid order status.' });
         return;
       }
-      const store = await loadStoreAsync();
-      const updated = updateOrderAdminRecord(store, orderId, { status });
-      await saveStoreAsync(store, ['orders']);
+      const updated = await withStoreLock(async () => {
+        const store = await loadStoreAsync();
+        const item = updateOrderAdminRecord(store, orderId, { status });
+        await saveStoreAsync(store, ['orders']);
+        return item;
+      });
       res.json(updated);
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to update order.' });
@@ -975,20 +1019,27 @@ export function createApp() {
         res.status(400).json({ error: 'Name, email, and password (min 6 chars) are required.' });
         return;
       }
-      const store = await loadStoreAsync();
-      if (findUserByIdentifier(store, email)) {
+      const passwordHash = await hashPassword(password);
+      const result = await withStoreLock(async () => {
+        const store = await loadStoreAsync();
+        if (findUserByIdentifier(store, email)) {
+          return { conflict: true as const };
+        }
+        const created = upsertUserRecord(store, {
+          name,
+          email,
+          phone,
+          role: 'user',
+          passwordHash,
+        });
+        await saveStoreAsync(store, ['users']);
+        return { conflict: false as const, user: created };
+      });
+      if (result.conflict) {
         res.status(409).json({ error: 'An account with this email already exists.' });
         return;
       }
-      const passwordHash = await hashPassword(password);
-      const user = upsertUserRecord(store, {
-        name,
-        email,
-        phone,
-        role: 'user',
-        passwordHash,
-      });
-      await saveStoreAsync(store, ['users']);
+      const user = result.user;
       const token = signAuthToken({ sub: user.id, role: user.role, email: user.email, name: user.name });
       setAuthCookie(res, token);
       res.status(201).json({ user: sanitizePublicUser(user), token });
@@ -1013,20 +1064,24 @@ export function createApp() {
 
   app.put('/api/users/profile', requireAuth, async (req: AuthenticatedRequest, res) => {
     try {
-      const store = await loadStoreAsync();
-      const user = (store.users || []).find((u) => u.id === req.auth?.sub);
-      if (!user) {
+      const updated = await withStoreLock(async () => {
+        const store = await loadStoreAsync();
+        const user = (store.users || []).find((u) => u.id === req.auth?.sub);
+        if (!user) return null;
+        if (req.body?.name) user.name = asSafeString(req.body.name, 120);
+        if (typeof req.body?.phone === 'string') user.phone = asSafeString(req.body.phone, 40);
+        if (typeof req.body?.address === 'string') user.address = asSafeString(req.body.address, 300);
+        if (typeof req.body?.city === 'string') user.city = asSafeString(req.body.city, 80);
+        if (typeof req.body?.state === 'string') user.state = asSafeString(req.body.state, 80);
+        if (typeof req.body?.postalCode === 'string') user.postalCode = asSafeString(req.body.postalCode, 20);
+        await saveStoreAsync(store, ['users']);
+        return sanitizePublicUser(user);
+      });
+      if (!updated) {
         res.status(404).json({ error: 'User profile not found.' });
         return;
       }
-      if (req.body?.name) user.name = asSafeString(req.body.name, 120);
-      if (typeof req.body?.phone === 'string') user.phone = asSafeString(req.body.phone, 40);
-      if (typeof req.body?.address === 'string') user.address = asSafeString(req.body.address, 300);
-      if (typeof req.body?.city === 'string') user.city = asSafeString(req.body.city, 80);
-      if (typeof req.body?.state === 'string') user.state = asSafeString(req.body.state, 80);
-      if (typeof req.body?.postalCode === 'string') user.postalCode = asSafeString(req.body.postalCode, 20);
-      await saveStoreAsync(store, ['users']);
-      res.json(sanitizePublicUser(user));
+      res.json(updated);
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to save profile.' });
     }
@@ -1067,26 +1122,29 @@ export function createApp() {
         res.status(400).json({ error: 'Name, email/username, and password (min 6 chars) are required.' });
         return;
       }
-      const store = await loadStoreAsync();
       const passwordHash = await hashPassword(password);
-      const created = upsertUserRecord(store, {
-        name,
-        email,
-        username: asSafeString(req.body?.username, 120) || email,
-        phone,
-        role,
-        passwordHash,
-        address: asSafeString(req.body?.address, 300),
-        city: asSafeString(req.body?.city, 80),
-        state: asSafeString(req.body?.state, 80),
-        postalCode: asSafeString(req.body?.postalCode, 20),
-        storeName: asSafeString(req.body?.storeName, 140),
-        gstNumber: asSafeString(req.body?.gstNumber, 40),
-        department: asSafeString(req.body?.department, 80),
-        designation: asSafeString(req.body?.designation, 80),
-        employeeCode: asSafeString(req.body?.employeeCode, 40),
+      const created = await withStoreLock(async () => {
+        const store = await loadStoreAsync();
+        const user = upsertUserRecord(store, {
+          name,
+          email,
+          username: asSafeString(req.body?.username, 120) || email,
+          phone,
+          role,
+          passwordHash,
+          address: asSafeString(req.body?.address, 300),
+          city: asSafeString(req.body?.city, 80),
+          state: asSafeString(req.body?.state, 80),
+          postalCode: asSafeString(req.body?.postalCode, 20),
+          storeName: asSafeString(req.body?.storeName, 140),
+          gstNumber: asSafeString(req.body?.gstNumber, 40),
+          department: asSafeString(req.body?.department, 80),
+          designation: asSafeString(req.body?.designation, 80),
+          employeeCode: asSafeString(req.body?.employeeCode, 40),
+        });
+        await saveStoreAsync(store, ['users']);
+        return user;
       });
-      await saveStoreAsync(store, ['users']);
       res.status(201).json(sanitizePublicUser(created));
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to create user.' });
@@ -1095,12 +1153,16 @@ export function createApp() {
 
   app.delete('/api/admin/users/:id', requireAdmin, async (req, res) => {
     try {
-      const store = await loadStoreAsync();
-      if (!deleteUserRecord(store, asSafeString(req.params.id, 100))) {
+      const deleted = await withStoreLock(async () => {
+        const store = await loadStoreAsync();
+        const ok = deleteUserRecord(store, asSafeString(req.params.id, 100));
+        if (ok) await saveStoreAsync(store, ['users']);
+        return ok;
+      });
+      if (!deleted) {
         res.status(404).json({ error: 'User not found.' });
         return;
       }
-      await saveStoreAsync(store, ['users']);
       res.json({ ok: true });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to delete user.' });
@@ -1109,7 +1171,6 @@ export function createApp() {
 
   app.post('/api/staff/orders', requireStaffOrAdmin, async (req: AuthenticatedRequest, res) => {
     try {
-      const store = await loadStoreAsync();
       const customerName = asSafeString(req.body?.customerName, 120);
       const customerEmail = asSafeString(req.body?.customerEmail, 160).toLowerCase();
       const customerPhone = asSafeString(req.body?.customerPhone, 40);
@@ -1123,60 +1184,64 @@ export function createApp() {
         return;
       }
 
-      if (customerPassword) {
-        const passwordHash = await hashPassword(customerPassword);
-        upsertUserRecord(store, {
-          name: customerName,
-          email: customerEmail,
-          phone: customerPhone,
-          address: shippingAddress,
-          postalCode,
-          role: 'user',
-          passwordHash,
-        });
-      }
+      const customerPasswordHash = customerPassword ? await hashPassword(customerPassword) : undefined;
+      const order = await withStoreLock(async () => {
+        const store = await loadStoreAsync();
+        if (customerPasswordHash) {
+          upsertUserRecord(store, {
+            name: customerName,
+            email: customerEmail,
+            phone: customerPhone,
+            address: shippingAddress,
+            postalCode,
+            role: 'user',
+            passwordHash: customerPasswordHash,
+          });
+        }
 
-      const actor = (store.users || []).find((u) => u.id === req.auth?.sub);
-      const role = req.auth?.role || 'admin';
-      const attribution =
-        role === 'dealer' && actor
-          ? {
-            createdByRole: 'dealer' as UserRole,
-            dealerId: actor.id,
-            dealerName: actor.name,
-            dealerStoreName: actor.storeName || actor.name,
-            dealerPhone: actor.phone,
-            dealerEmail: actor.email,
-          }
-          : role === 'employee' && actor
+        const actor = (store.users || []).find((u) => u.id === req.auth?.sub);
+        const role = req.auth?.role || 'admin';
+        const attribution =
+          role === 'dealer' && actor
             ? {
-              createdByRole: 'employee' as UserRole,
-              employeeId: actor.id,
-              employeeName: actor.name,
-              employeeEmail: actor.email,
-              employeePhone: actor.phone,
-              employeeCode: actor.employeeCode,
+              createdByRole: 'dealer' as UserRole,
+              dealerId: actor.id,
+              dealerName: actor.name,
+              dealerStoreName: actor.storeName || actor.name,
+              dealerPhone: actor.phone,
+              dealerEmail: actor.email,
             }
-            : { createdByRole: 'admin' as UserRole };
+            : role === 'employee' && actor
+              ? {
+                createdByRole: 'employee' as UserRole,
+                employeeId: actor.id,
+                employeeName: actor.name,
+                employeeEmail: actor.email,
+                employeePhone: actor.phone,
+                employeeCode: actor.employeeCode,
+              }
+              : { createdByRole: 'admin' as UserRole };
 
-      const order = createUnifiedOrderRecord(store, {
-        customerName,
-        customerEmail,
-        customerPhone,
-        shippingAddress,
-        postalCode,
-        paymentMethod: ALLOWED_PAYMENT_METHODS.includes(paymentMethod) ? paymentMethod : 'Cash on Delivery',
-        status: ALLOWED_ORDER_STATUSES.includes(req.body?.status) ? req.body.status : 'Confirmed',
-        notes: asSafeString(req.body?.notes, 500),
-        discountCents: asSafeNumber(req.body?.discountCents, 0, 0, 100000000),
-        advanceCents: asSafeNumber(req.body?.advanceCents, 0, 0, 100000000),
-        isPaid: Boolean(req.body?.isPaid),
-        items: Array.isArray(req.body?.items) ? req.body.items : [],
-        customItems: Array.isArray(req.body?.customItems) ? req.body.customItems : [],
-        attribution,
+        const created = createUnifiedOrderRecord(store, {
+          customerName,
+          customerEmail,
+          customerPhone,
+          shippingAddress,
+          postalCode,
+          paymentMethod: ALLOWED_PAYMENT_METHODS.includes(paymentMethod) ? paymentMethod : 'Cash on Delivery',
+          status: ALLOWED_ORDER_STATUSES.includes(req.body?.status) ? req.body.status : 'Confirmed',
+          notes: asSafeString(req.body?.notes, 500),
+          discountCents: asSafeNumber(req.body?.discountCents, 0, 0, 100000000),
+          advanceCents: asSafeNumber(req.body?.advanceCents, 0, 0, 100000000),
+          isPaid: Boolean(req.body?.isPaid),
+          items: Array.isArray(req.body?.items) ? req.body.items : [],
+          customItems: Array.isArray(req.body?.customItems) ? req.body.customItems : [],
+          attribution,
+        });
+
+        await saveStoreAsync(store, ['products', 'orders', 'movements', 'users']);
+        return created;
       });
-
-      await saveStoreAsync(store, ['products', 'orders', 'movements', 'users']);
       res.status(201).json(order);
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to create order.' });
@@ -1185,37 +1250,43 @@ export function createApp() {
 
   app.put('/api/orders/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
     try {
-      const store = await loadStoreAsync();
-      const orderId = asSafeString(req.params.id, 100);
-      const order = store.orders.find((o) => o.id === orderId);
-      if (!order) {
+      const outcome = await withStoreLock(async () => {
+        const store = await loadStoreAsync();
+        const orderId = asSafeString(req.params.id, 100);
+        const order = store.orders.find((o) => o.id === orderId);
+        if (!order) return { status: 404 as const };
+        if (req.auth?.role === 'admin') {
+          const updated = updateOrderAdminRecord(store, orderId, {
+            status: ALLOWED_ORDER_STATUSES.includes(req.body?.status) ? req.body.status : undefined,
+            advanceCents: typeof req.body?.advanceCents === 'number' ? req.body.advanceCents : undefined,
+            courierPartner: typeof req.body?.courierPartner === 'string' ? req.body.courierPartner : undefined,
+            trackingAwb: typeof req.body?.trackingAwb === 'string' ? req.body.trackingAwb : undefined,
+            trackingUrl: typeof req.body?.trackingUrl === 'string' ? req.body.trackingUrl : undefined,
+          });
+          await saveStoreAsync(store, ['orders']);
+          return { status: 200 as const, body: updated };
+        }
+        // Customer self-cancellation
+        if (
+          req.body?.status === 'Cancelled' &&
+          req.auth?.email?.toLowerCase() === order.customerEmail.toLowerCase() &&
+          order.status !== 'Delivered'
+        ) {
+          order.status = 'Cancelled';
+          await saveStoreAsync(store, ['orders']);
+          return { status: 200 as const, body: order };
+        }
+        return { status: 403 as const };
+      });
+      if (outcome.status === 404) {
         res.status(404).json({ error: 'Order not found.' });
         return;
       }
-      if (req.auth?.role === 'admin') {
-        const updated = updateOrderAdminRecord(store, orderId, {
-          status: ALLOWED_ORDER_STATUSES.includes(req.body?.status) ? req.body.status : undefined,
-          advanceCents: typeof req.body?.advanceCents === 'number' ? req.body.advanceCents : undefined,
-          courierPartner: typeof req.body?.courierPartner === 'string' ? req.body.courierPartner : undefined,
-          trackingAwb: typeof req.body?.trackingAwb === 'string' ? req.body.trackingAwb : undefined,
-          trackingUrl: typeof req.body?.trackingUrl === 'string' ? req.body.trackingUrl : undefined,
-        });
-        await saveStoreAsync(store, ['orders']);
-        res.json(updated);
+      if (outcome.status === 403) {
+        res.status(403).json({ error: 'Forbidden.' });
         return;
       }
-      // Customer self-cancellation
-      if (
-        req.body?.status === 'Cancelled' &&
-        req.auth?.email?.toLowerCase() === order.customerEmail.toLowerCase() &&
-        order.status !== 'Delivered'
-      ) {
-        order.status = 'Cancelled';
-        await saveStoreAsync(store, ['orders']);
-        res.json(order);
-        return;
-      }
-      res.status(403).json({ error: 'Forbidden.' });
+      res.json(outcome.body);
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to update order.' });
     }
@@ -1223,12 +1294,16 @@ export function createApp() {
 
   app.delete('/api/orders/:id', requireAdmin, async (req, res) => {
     try {
-      const store = await loadStoreAsync();
-      if (!deleteOrderRecord(store, asSafeString(req.params.id, 100))) {
+      const deleted = await withStoreLock(async () => {
+        const store = await loadStoreAsync();
+        const ok = deleteOrderRecord(store, asSafeString(req.params.id, 100));
+        if (ok) await saveStoreAsync(store, ['orders']);
+        return ok;
+      });
+      if (!deleted) {
         res.status(404).json({ error: 'Order not found.' });
         return;
       }
-      await saveStoreAsync(store, ['orders']);
       res.json({ ok: true });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to delete order.' });
@@ -1263,31 +1338,151 @@ export function createApp() {
 
   app.put('/api/offers', requireAdmin, async (req, res) => {
     try {
-      const store = await loadStoreAsync();
-      const prev = { ...DEFAULT_OFFERS, ...(store.offers || {}) };
-      store.offers = {
-        festiveBadgeText: asSafeString(req.body?.festiveBadgeText, 160) || prev.festiveBadgeText,
-        couponCode: normalizeCouponCode(asSafeString(req.body?.couponCode, 40)),
-        discountPercent: asSafeNumber(req.body?.discountPercent, 0, 0, 80),
-        heroHeadline: asSafeString(req.body?.heroHeadline, 200) || prev.heroHeadline,
-        heroVideoUrl: sanitizeUrl(req.body?.heroVideoUrl),
-        bannerActive: Boolean(req.body?.bannerActive),
-        heroOfferTopLabel: asSafeString(req.body?.heroOfferTopLabel, 30) || 'UP TO',
-        heroOfferPercentText: asSafeString(req.body?.heroOfferPercentText, 24) || '30%',
-        heroOfferBottomLabel: asSafeString(req.body?.heroOfferBottomLabel, 24) || 'OFF',
-        heroOfferExtraPrefix: asSafeString(req.body?.heroOfferExtraPrefix, 30) || '+ EXTRA',
-        heroOfferExtraAmountText: asSafeString(req.body?.heroOfferExtraAmountText, 40) || '₹5,000 OFF',
-        heroOfferSubtitle: asSafeString(req.body?.heroOfferSubtitle, 60),
-        heroOfferShowCoupon: req.body?.heroOfferShowCoupon !== false,
-        coupons: Array.isArray(req.body?.coupons)
-          ? sanitizeCouponList(req.body.coupons)
-          : prev.coupons || [],
-      };
-      await saveStoreAsync(store, ['offers']);
-      res.json(store.offers);
+      const savedOffers = await withStoreLock(async () => {
+        const store = await loadStoreAsync();
+        const prev = { ...DEFAULT_OFFERS, ...(store.offers || {}) };
+        store.offers = {
+          festiveBadgeText: asSafeString(req.body?.festiveBadgeText, 160) || prev.festiveBadgeText,
+          couponCode: normalizeCouponCode(asSafeString(req.body?.couponCode, 40)),
+          discountPercent: asSafeNumber(req.body?.discountPercent, 0, 0, 80),
+          heroHeadline: asSafeString(req.body?.heroHeadline, 200) || prev.heroHeadline,
+          heroVideoUrl: sanitizeUrl(req.body?.heroVideoUrl),
+          bannerActive: Boolean(req.body?.bannerActive),
+          heroOfferTopLabel: asSafeString(req.body?.heroOfferTopLabel, 30) || 'UP TO',
+          heroOfferPercentText: asSafeString(req.body?.heroOfferPercentText, 24) || '30%',
+          heroOfferBottomLabel: asSafeString(req.body?.heroOfferBottomLabel, 24) || 'OFF',
+          heroOfferExtraPrefix: asSafeString(req.body?.heroOfferExtraPrefix, 30) || '+ EXTRA',
+          heroOfferExtraAmountText: asSafeString(req.body?.heroOfferExtraAmountText, 40) || '₹5,000 OFF',
+          heroOfferSubtitle: asSafeString(req.body?.heroOfferSubtitle, 60),
+          heroOfferShowCoupon: req.body?.heroOfferShowCoupon !== false,
+          coupons: Array.isArray(req.body?.coupons)
+            ? sanitizeCouponList(req.body.coupons)
+            : prev.coupons || [],
+        };
+        await saveStoreAsync(store, ['offers']);
+        return store.offers;
+      });
+      res.json(savedOffers);
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to save offers.' });
     }
+  });
+
+  // ---------------- CONTACT ENQUIRIES -> support@drwellmattress.com ----------------
+
+  app.post('/api/contact', async (req, res) => {
+    try {
+      const ip = req.ip || 'unknown';
+      if (!checkRateLimit(`contact:${ip}`)) {
+        res.status(429).json({ error: 'Too many enquiries sent recently. Please try again in a few minutes or call +91 93429 22044.' });
+        return;
+      }
+
+      const name = asSafeString(req.body?.name, 120);
+      const email = asSafeString(req.body?.email, 160).toLowerCase();
+      const phone = asSafeString(req.body?.phone, 40);
+      const message = asSafeString(req.body?.message, 3000);
+
+      if (name.length < 2) {
+        res.status(400).json({ error: 'Please enter your full name.' });
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        res.status(400).json({ error: 'Please enter a valid email address.' });
+        return;
+      }
+      if (message.length < 5) {
+        res.status(400).json({ error: 'Please enter your enquiry message (at least 5 characters).' });
+        return;
+      }
+
+      const id = `ENQ-${Date.now().toString(36).toUpperCase()}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
+      const createdAt = new Date().toISOString();
+      const mailResult = await sendContactEnquiryEmail({
+        id,
+        name,
+        email,
+        phone: phone || undefined,
+        message,
+        createdAt,
+      });
+
+      await withStoreLock(async () => {
+        const store = await loadStoreAsync();
+        const existing = Array.isArray(store.enquiries) ? store.enquiries : [];
+        store.enquiries = [
+          {
+            id,
+            name,
+            email,
+            ...(phone ? { phone } : {}),
+            message,
+            recipient: mailResult.recipient || getContactRecipient(),
+            emailSent: mailResult.sent,
+            ...(mailResult.error ? { deliveryError: mailResult.error } : {}),
+            createdAt,
+          },
+          ...existing,
+        ].slice(0, 500);
+        await saveStoreAsync(store, ['enquiries']);
+      });
+
+      if (mailResult.configured && !mailResult.sent) {
+        res.status(502).json({
+          error: `Could not deliver email to ${mailResult.recipient}: ${mailResult.error || 'mail server error'}. Reference ${id} has been logged.`,
+          id,
+          recipient: mailResult.recipient,
+        });
+        return;
+      }
+
+      res.status(201).json({
+        ok: true,
+        id,
+        recipient: mailResult.recipient,
+        emailSent: mailResult.sent,
+        ...(mailResult.provider ? { provider: mailResult.provider } : {}),
+      });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to submit enquiry.' });
+    }
+  });
+
+  app.get('/api/contact/enquiries', requireAdmin, async (_req, res) => {
+    try {
+      const store = await loadStoreAsync();
+      res.json(store.enquiries || []);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to load enquiries.' });
+    }
+  });
+
+  // Always return JSON errors instead of Express's default HTML error page (e.g., bad JSON / >25MB body)
+  app.use((err: unknown, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (res.headersSent) return next(err);
+    const e = err as { type?: string; status?: number; statusCode?: number; message?: string };
+    const status =
+      e?.type === 'entity.parse.failed'
+        ? 400
+        : e?.type === 'entity.too.large'
+          ? 413
+          : typeof e?.status === 'number'
+            ? e.status
+            : typeof e?.statusCode === 'number'
+              ? e.statusCode
+              : 500;
+    const message =
+      e?.type === 'entity.parse.failed'
+        ? 'Invalid JSON request body.'
+        : e?.type === 'entity.too.large'
+          ? 'Request payload exceeds the 25 MB limit.'
+          : status < 500 && e?.message
+            ? e.message
+            : 'Internal server error.';
+    if (status >= 500) {
+      console.error(`[server] ${req.method} ${req.path} -> ${status}:`, err);
+    }
+    res.status(status).json({ error: message });
   });
 
   return app;
@@ -1299,9 +1494,20 @@ async function startServer() {
   const distDir = path.resolve(process.cwd(), 'dist');
 
   if (isProd && fs.existsSync(distDir)) {
-    app.use(express.static(distDir));
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('index.html')) {
+            res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      })
+    );
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/api/')) return next();
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   } else {

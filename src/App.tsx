@@ -11,6 +11,8 @@ import { HomePage } from './components/HomePage.tsx';
 import { OrangeRibbonBackdrop } from './components/OrangeRibbonBackdrop.tsx';
 import { ProductsPage } from './components/ProductsPage.tsx';
 import { CartDrawer } from './components/CartDrawer.tsx';
+import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { FloatingContactButtons } from './components/FloatingContactButtons.tsx';
 import { getCurrentCustomer, logoutCustomer, saveCustomerOrder, type CustomerUser } from './lib/customerAuth.ts';
 import { storeApi } from './lib/storeApi.ts';
 import { isSupabaseConfigured } from './lib/supabase.ts';
@@ -111,6 +113,32 @@ export default function App() {
       ]);
       setProducts(prodData);
       setMattresses(mattressData);
+      // Reconcile persisted localStorage cart prices & stock limits against live catalog
+      setCart((prev) => {
+        if (prev.length === 0) return prev;
+        let changed = false;
+        const next = prev.map((item) => {
+          if (item.itemType === 'mattress') return item;
+          const product = prodData.find((p) => p.id === item.productId);
+          const variant = product?.variants.find((v) => v.id === item.variantId);
+          if (!product || !variant) return item;
+          const col = normalizeBedCollection(product.collection);
+          const freshPrice =
+            col === 'Solid' && item.woodChoice && item.platformChoice
+              ? computeProductVariantPriceCents(product, variant, item.woodChoice, item.platformChoice)
+              : col === 'Hybrid' && item.legChoice
+                ? computeHybridLegPriceCents(variant.sizeLabel, item.legChoice, variant.priceCents, product)
+                : variant.priceCents;
+          const clampedQty =
+            variant.stockQuantity > 0 ? Math.min(item.quantity, variant.stockQuantity) : item.quantity;
+          if (freshPrice !== item.unitPriceCents || clampedQty !== item.quantity) {
+            changed = true;
+            return { ...item, unitPriceCents: freshPrice, quantity: clampedQty };
+          }
+          return item;
+        });
+        return changed ? next : prev;
+      });
       if (authed) {
         const [orderData, movData] = await Promise.all([
           storeApi.listOrders(),
@@ -447,13 +475,14 @@ export default function App() {
       />
 
       <main id="main-content" className="flex-1">
-        <Suspense
-          fallback={
-            <div className="min-h-[60vh] flex items-center justify-center text-xs text-[#57534E]">
-              Loading…
-            </div>
-          }
-        >
+        <ErrorBoundary resetKey={`${activePage}:${selectedProductId || ''}`}>
+          <Suspense
+            fallback={
+              <div className="min-h-[60vh] flex items-center justify-center text-xs text-[#57534E]">
+                Loading…
+              </div>
+            }
+          >
           {/* HOME */}
           {activePage === 'home' && (
             <HomePage
@@ -650,6 +679,7 @@ export default function App() {
             </div>
           )}
         </Suspense>
+        </ErrorBoundary>
       </main>
 
       {/* FOOTER */}
@@ -724,7 +754,7 @@ export default function App() {
                 Navigate
               </p>
               <div className="w-8 h-px bg-[#EA580C] mt-2 mb-5 mx-auto md:mx-0" aria-hidden="true" />
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:flex md:flex-col gap-2.5 text-sm text-[#3F3F46] justify-items-center md:justify-items-start">
+              <div className="w-fit mx-auto md:w-full md:mx-0 grid grid-cols-2 sm:grid-cols-3 md:flex md:flex-col gap-x-6 gap-y-2.5 sm:gap-x-8 text-sm text-[#3F3F46] justify-items-start">
                 {([
                   ['home', 'Home'],
                   ['storefront', 'Collection'],
@@ -736,7 +766,7 @@ export default function App() {
                     key={page}
                     type="button"
                     onClick={() => handleNavigate(page)}
-                    className="group inline-flex items-center gap-2 text-left hover:text-[#EA580C] transition-colors cursor-pointer"
+                    className="group inline-flex items-center gap-2 text-left whitespace-nowrap hover:text-[#EA580C] transition-colors cursor-pointer"
                   >
                     <ChevronRight
                       className="w-3.5 h-3.5 text-[#EA580C] group-hover:translate-x-0.5 transition-transform"
@@ -846,6 +876,8 @@ export default function App() {
           </p>
         </div>
       </footer>
+
+      <FloatingContactButtons />
 
       <CartDrawer
         isOpen={cartOpen}

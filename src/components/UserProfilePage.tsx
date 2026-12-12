@@ -92,18 +92,24 @@ export function UserProfilePage({
 
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
-    const updated = await updateCustomerProfile(user.email, {
-      name: name.trim() || user.name,
-      phone: phone.trim(),
-      address: address.trim(),
-      city: city.trim(),
-      state: stateName.trim(),
-      postalCode: postalCode.trim(),
-    });
-    if (updated) {
-      onUserUpdated(updated);
-      setSavedNotice(true);
-      setTimeout(() => setSavedNotice(false), 3000);
+    setToast('');
+    try {
+      const updated = await updateCustomerProfile(user.email, {
+        name: name.trim() || user.name,
+        phone: phone.trim(),
+        address: address.trim(),
+        city: city.trim(),
+        state: stateName.trim(),
+        postalCode: postalCode.trim(),
+      });
+      if (updated) {
+        onUserUpdated(updated);
+        setSavedNotice(true);
+        setTimeout(() => setSavedNotice(false), 3000);
+      }
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : 'Unable to save profile details.');
+      setTimeout(() => setToast(''), 4000);
     }
   };
 
@@ -111,15 +117,16 @@ export function UserProfilePage({
     if (!cancelTarget) return;
     setCancelling(true);
     try {
-      let updatedOrder: Order;
-      try {
-        updatedOrder = await storeApi.cancelOrder(cancelTarget.id);
-      } catch {
-        updatedOrder = { ...cancelTarget, status: 'Cancelled' };
-      }
+      const updatedOrder =
+        import.meta.env.VITE_STATIC_CATALOG === '1'
+          ? { ...cancelTarget, status: 'Cancelled' as const }
+          : await storeApi.cancelOrder(cancelTarget.id);
       saveCustomerOrder(updatedOrder);
       setOrders(getCustomerOrders(user.email));
       setToast(`Order ${updatedOrder.orderNumber} has been cancelled.`);
+      setTimeout(() => setToast(''), 4000);
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : 'Unable to cancel order.');
       setTimeout(() => setToast(''), 4000);
     } finally {
       setCancelling(false);

@@ -35,6 +35,18 @@ export interface StoredUser extends AppUser {
   passwordHash: string;
 }
 
+export interface ContactEnquiry {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  message: string;
+  recipient: string;
+  emailSent: boolean;
+  deliveryError?: string;
+  createdAt: string;
+}
+
 export interface StoreData {
   products: WoodBedProduct[];
   orders: Order[];
@@ -42,6 +54,7 @@ export interface StoreData {
   users?: StoredUser[];
   offers?: SiteOffersConfig;
   mattresses?: MattressProduct[];
+  enquiries?: ContactEnquiry[];
 }
 
 export const DEFAULT_OFFERS: SiteOffersConfig = {
@@ -102,8 +115,17 @@ export function loadStore(storePath = getDefaultStorePath()): StoreData {
       return initial;
     }
   }
-  const raw = fs.readFileSync(storePath, 'utf-8');
-  const parsed = JSON.parse(raw) as Partial<StoreData>;
+  let parsed: Partial<StoreData>;
+  try {
+    const raw = fs.readFileSync(storePath, 'utf-8');
+    parsed = JSON.parse(raw) as Partial<StoreData>;
+  } catch (err) {
+    throw new Error(
+      `Failed to read store file (${path.basename(storePath)}): ${
+        err instanceof Error ? err.message : 'Invalid JSON'
+      }`
+    );
+  }
   return {
     products: Array.isArray(parsed.products) ? parsed.products : [],
     orders: Array.isArray(parsed.orders) ? parsed.orders : [],
@@ -113,6 +135,7 @@ export function loadStore(storePath = getDefaultStorePath()): StoreData {
     mattresses: Array.isArray(parsed.mattresses)
       ? parsed.mattresses
       : structuredClone(LOCAL_MATTRESS_CATALOG),
+    enquiries: Array.isArray(parsed.enquiries) ? parsed.enquiries : [],
   };
 }
 

@@ -7,7 +7,14 @@ import { LOCAL_MATTRESS_CATALOG, normalizeLegacyMattressDim } from '../src/lib/m
 import type { MattressProduct, SiteOffersConfig } from '../src/types/inventory.ts';
 import { DEFAULT_OFFERS, loadStore, saveStore, type StoreData } from './store.ts';
 
-export type StoreCollectionKey = 'products' | 'orders' | 'movements' | 'users' | 'offers' | 'mattresses';
+export type StoreCollectionKey =
+  | 'products'
+  | 'orders'
+  | 'movements'
+  | 'users'
+  | 'offers'
+  | 'mattresses'
+  | 'enquiries';
 
 const ALL_COLLECTIONS: StoreCollectionKey[] = [
   'products',
@@ -16,12 +23,29 @@ const ALL_COLLECTIONS: StoreCollectionKey[] = [
   'users',
   'offers',
   'mattresses',
+  'enquiries',
 ];
 
 let cachedClientPromise: Promise<MongoClient> | null = null;
 let cachedUri = '';
 let seedChecked = false;
 let indexesEnsured = false;
+let storeMutationQueue: Promise<void> = Promise.resolve();
+
+/** Serialize load-modify-save operations in this process to prevent lost updates. */
+export async function withStoreLock<T>(fn: () => Promise<T>): Promise<T> {
+  const previous = storeMutationQueue;
+  let release!: () => void;
+  storeMutationQueue = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await previous.catch(() => {});
+  try {
+    return await fn();
+  } finally {
+    release();
+  }
+}
 
 export function isMongoEnabled(): boolean {
   return Boolean(process.env.MONGODB_URI?.trim()) && !process.env.STORE_PATH;
@@ -67,6 +91,7 @@ export async function getMongoDb(): Promise<Db> {
       db.collection('users').createIndex({ id: 1 }, { unique: true }),
       db.collection('users').createIndex({ email: 1 }),
       db.collection('mattresses').createIndex({ slug: 1 }, { unique: true }),
+      db.collection('enquiries').createIndex({ id: 1 }, { unique: true }),
     ]).catch(() => {
       indexesEnsured = false;
     });
@@ -174,6 +199,9 @@ async function syncStoreCollections(
       )
     );
   }
+  if (collections.includes('enquiries')) {
+    tasks.push(syncKeyCollection(db, 'enquiries', 'id', data.enquiries || []));
+  }
   await Promise.all(tasks);
 }
 
@@ -236,13 +264,14 @@ export async function loadStoreAsync(): Promise<StoreData> {
   const db = await getMongoDb();
   await ensureInitialSeed(db);
 
-  const [products, orders, movements, users, offersDoc, mattresses] = await Promise.all([
+  const [products, orders, movements, users, offersDoc, mattresses, enquiries] = await Promise.all([
     db.collection('products').find({}, { projection: { _id: 0 } }).sort({ createdAt: -1 }).toArray(),
     db.collection('orders').find({}, { projection: { _id: 0 } }).sort({ createdAt: -1 }).toArray(),
     db.collection('stock_movements').find({}, { projection: { _id: 0 } }).sort({ createdAt: -1 }).toArray(),
     db.collection('users').find({}, { projection: { _id: 0 } }).toArray(),
     db.collection('settings').findOne({ _id: 'offers' } as Record<string, unknown>, { projection: { _id: 0 } }),
     loadMattressesAsync(),
+    db.collection('enquiries').find({}, { projection: { _id: 0 } }).sort({ createdAt: -1 }).toArray(),
   ]);
 
   return {
@@ -252,6 +281,7 @@ export async function loadStoreAsync(): Promise<StoreData> {
     users: users as unknown as StoreData['users'],
     offers: offersDoc ? { ...DEFAULT_OFFERS, ...(offersDoc as unknown as SiteOffersConfig) } : { ...DEFAULT_OFFERS },
     mattresses,
+    enquiries: enquiries as unknown as StoreData['enquiries'],
   };
 }
 
