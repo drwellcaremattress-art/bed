@@ -229,11 +229,12 @@ export function HomePage({
   }, []);
 
   useEffect(() => {
+    if (!mobileOfferExpanded) return;
     const timer = window.setTimeout(() => {
       setMobileOfferExpanded(false);
-    }, 3600);
+    }, 3500);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [mobileOfferExpanded]);
 
   useEffect(() => {
     if (shouldReduceMotion || heroPaused) return;
@@ -323,7 +324,7 @@ export function HomePage({
                     initial={shouldReduceMotion ? false : { opacity: 0, height: 0, y: -18 }}
                     animate={{ opacity: 1, height: 'auto', y: 0 }}
                     exit={shouldReduceMotion ? undefined : { opacity: 0, height: 0, y: -18 }}
-                    transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
+                    transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
                     className="overflow-hidden flex flex-col items-center pb-1"
                   >
                     <HeroOfferCard
@@ -375,7 +376,7 @@ export function HomePage({
           )}
 
           {/* 2. Centered Sunlit Editorial Headline */}
-          <div className="px-4 pt-3 pb-2 text-center">
+          <div className="relative z-10 px-4 pt-3 pb-5 text-center">
             <AnimatePresence mode="wait">
               <motion.div
                 key={`mob-copy-${activeSlide.id}`}
@@ -411,27 +412,24 @@ export function HomePage({
             </AnimatePresence>
           </div>
 
-          {/* 3. Unobstructed Full Room Photo Stage + Bottom Floor Pagination + Emerald Gold Wave */}
-          <div className="relative w-full h-[250px] sm:h-[300px] overflow-hidden">
-            {HERO_SLIDES.map((slide, idx) => (
-              <div
-                key={`mob-stage-${slide.id}`}
-                className={`absolute inset-0 transition-opacity duration-500 ${
-                  idx === heroIdx ? 'opacity-100 z-0' : 'opacity-0 pointer-events-none -z-10'
-                }`}
-              >
-                <ResilientImage
-                  src={slide.image}
-                  alt={slide.alt}
-                  className="w-full h-full object-cover object-center"
-                />
-              </div>
-            ))}
-            {/* Warm sunlit ivory top melt seamlessly connecting wall to room photo */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-[#F4EBDC] via-[#F4EBDC]/45 to-transparent z-[1]"
-            />
+          {/* 3. Seamless Merged Full Room Photo Stage + Bottom Floor Pagination + Emerald Gold Wave */}
+          <div className="relative -mt-12 w-full h-[290px] sm:h-[340px] overflow-hidden">
+            <div className="absolute inset-0 [-webkit-mask-image:linear-gradient(to_bottom,transparent_0%,rgba(0,0,0,0.45)_24%,black_48%,black_100%)] [mask-image:linear-gradient(to_bottom,transparent_0%,rgba(0,0,0,0.45)_24%,black_48%,black_100%)]">
+              {HERO_SLIDES.map((slide, idx) => (
+                <div
+                  key={`mob-stage-${slide.id}`}
+                  className={`absolute inset-0 transition-opacity duration-500 ${
+                    idx === heroIdx ? 'opacity-100 z-0' : 'opacity-0 pointer-events-none -z-10'
+                  }`}
+                >
+                  <ResilientImage
+                    src={slide.image}
+                    alt={slide.alt}
+                    className="w-full h-full object-cover object-center"
+                  />
+                </div>
+              ))}
+            </div>
 
             {/* Floating Pagination Bar over Floor (< ● ○ ○ ○ >) */}
             <div className="absolute inset-x-0 bottom-7 z-20 flex items-center justify-center gap-2.5">
