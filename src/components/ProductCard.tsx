@@ -134,12 +134,12 @@ export function ProductCard({
         </p>
 
         {/* 3-Item Spec Row with soft circular icon badges */}
-        <div className="mt-4 mb-5 py-1 grid grid-cols-3 divide-x divide-[#E6DFD3] text-left">
-          <div className="flex items-center gap-2 px-1.5 justify-center">
+        <div className="mt-4 mb-5 py-1 grid grid-cols-3 divide-x divide-[#E6DFD3]">
+          <div className="min-w-0 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-1 text-center sm:text-left">
             <span className="w-7 h-7 rounded-full bg-[#FDF2DF] border border-[#EED9B3] flex items-center justify-center shrink-0">
               <TreePine className="w-3.5 h-3.5 text-[#143326]" aria-hidden="true" />
             </span>
-            <div>
+            <div className="min-w-0">
               <p className="text-[11px] font-bold text-[#18181B] leading-tight">
                 {isHybrid ? '5-Yr' : '100%'}
               </p>
@@ -148,28 +148,28 @@ export function ProductCard({
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 px-1.5 justify-center">
+          <div className="min-w-0 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-1 text-center sm:text-left">
             <span className="w-7 h-7 rounded-full bg-[#FDF2DF] border border-[#EED9B3] flex items-center justify-center shrink-0">
               <Layers className="w-3.5 h-3.5 text-[#143326]" aria-hidden="true" />
             </span>
-            <div>
-              <p className="text-[11px] font-bold text-[#18181B] leading-tight whitespace-nowrap">
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold text-[#18181B] leading-tight">
                 {isRecliner ? '160°' : isUpholstery ? 'Fluted' : '18 mm'}
               </p>
-              <p className="text-[10px] text-[#57534E] leading-tight whitespace-nowrap">
+              <p className="text-[10px] text-[#57534E] leading-tight">
                 {isRecliner ? 'Power Recline' : isUpholstery ? 'Velvet Fabric' : 'Plywood Base'}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 px-1.5 justify-center">
+          <div className="min-w-0 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-1 text-center sm:text-left">
             <span className="w-7 h-7 rounded-full bg-[#FDF2DF] border border-[#EED9B3] flex items-center justify-center shrink-0">
               <Columns2 className="w-3.5 h-3.5 text-[#143326]" aria-hidden="true" />
             </span>
-            <div>
-              <p className="text-[11px] font-bold text-[#18181B] leading-tight whitespace-nowrap">
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold text-[#18181B] leading-tight">
                 {isRecliner ? 'Zero' : collection === 'Upholstery Sofa' ? '2 / 3' : isHybrid ? '4×4 / 4×3' : 'Center'}
               </p>
-              <p className="text-[10px] text-[#57534E] leading-tight whitespace-nowrap">
+              <p className="text-[10px] text-[#57534E] leading-tight">
                 {isRecliner ? 'Gravity Lounge' : collection === 'Upholstery Sofa' ? 'Seater' : isHybrid ? 'Leg Build' : 'Support Bar'}
               </p>
             </div>

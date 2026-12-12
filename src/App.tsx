@@ -799,9 +799,6 @@ export default function App() {
                 Policy
               </button>
             </div>
-            <p className="italic text-[#57534E]">
-              Handcrafted in Tamil Nadu — no veneers, no MDF, no shortcuts.
-            </p>
           </div>
 
           {/* Merged Kinetic Brand Wordmark */}
